@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
@@ -79,6 +80,12 @@ class FakeServer {
 
     /** The addon's title search answers after this many ms (a search that is still looking). */
     @Volatile var addonSearchDelayMs: Long = 0
+
+    /**
+     * While set and not opened, the addon's search is not answered (for [SEARCH_HOLD_SEC] at the most): a search that is
+     * still looking for as long as a test needs, whatever the machine's load. [shutdown] opens it.
+     */
+    @Volatile var addonSearchHold: CountDownLatch? = null
 
     /** `GET /api/search` finds nothing in the library. */
     @Volatile var searchLibraryEmpty: Boolean = false
@@ -309,7 +316,11 @@ class FakeServer {
         server.start()
     }
 
-    fun shutdown() = server.shutdown()
+    fun shutdown() {
+        // The mock server waits only a few seconds for an answer in the making.
+        addonSearchHold?.countDown()
+        server.shutdown()
+    }
 
     private fun answer(method: String, fullPath: String): MockResponse {
         val path = fullPath.substringBefore('?')
@@ -537,6 +548,7 @@ class FakeServer {
             addonCalls += "$method ${path.removePrefix("/api/addons/alpha/x/")}${if (query.isEmpty()) "" else "?$query"} $body"
         }
         fun bodyOf(name: String) = Regex("\"$name\"\\s*:\\s*\"([^\"]*)\"").find(body)?.groupValues?.get(1)
+        if (path == "/api/addons/alpha/x/app/search") addonSearchHold?.await(SEARCH_HOLD_SEC, TimeUnit.SECONDS)
         return when {
             path == "/api/addons/web" -> json("""[{"id":"alpha","entry":"/api/addons/alpha/web/index.js"}]""")
             path == "/api/addons/alpha/x/app" -> json(
@@ -873,6 +885,8 @@ class FakeServer {
 
         /** A movie a kid profile may not ask for (above its age limit). */
         const val BLOCKED_TMDB = 9009L
+        private const val SEARCH_HOLD_SEC = 15L
+
         /** The way of the addon's search cards. */
         private const val CARD_WAY = "fetch"
 

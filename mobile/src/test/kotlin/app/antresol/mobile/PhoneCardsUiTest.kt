@@ -43,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.net.URLDecoder
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 
 /**
  * The addons' search cards on the phone against [FakeServer] ("alpha" answers a link with cards): the card's choice and
@@ -162,7 +163,8 @@ class PhoneCardsUiTest {
         paste()
         waitFor(inCard(first, "search-card-action"))
         settle()
-        fake.addonSearchDelayMs = 4_000
+        // The second text's search is not answered while this test looks: what goes, goes without it.
+        fake.addonSearchHold = CountDownLatch(1)
         compose.onNode(hasTestTag("search-field")).performTextReplacement("https://example.com/second")
         settle()
         assertTrue("the old text's cards are gone before the addon answered", !exists(hasTestTag("search-card")))
@@ -210,7 +212,8 @@ class PhoneCardsUiTest {
     @Test
     fun aSlowAddonIsNotNoResults() {
         fake.searchLibraryEmpty = true
-        fake.addonSearchDelayMs = 3_000
+        val answer = CountDownLatch(1)
+        fake.addonSearchHold = answer
         start()
         paste()
         waitUntil { fake.addonCalls.any { it.startsWith("GET app/search?q=") } }
@@ -219,6 +222,7 @@ class PhoneCardsUiTest {
         assertTrue(!exists(noResults))
         assertTrue(!exists(hasTestTag("search-card")))
         shot("card-phone-waiting")
+        answer.countDown()
         waitFor(hasTestTag("search-card"))
         assertTrue(!exists(noResults))
     }

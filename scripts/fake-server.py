@@ -2,6 +2,7 @@
 """A small fake Antresol server for driving the apps by hand (an emulator or a device).
 
     scripts/fake-server.py [--port 8421] [--host 0.0.0.0] [--trailer <YouTube id>] [--rebuild-after <pages>] [--addons] [--kid] [--requests] [--family] [--resume-family] [--lyrics] [--long-titles]
+    scripts/fake-server.py --addons --cards
 
 It answers what test-fixtures' FakeServer answers (passwordless profiles, one with a photo, home, grids, a film and
 a series page, trailers) with the same JSON, plus live channels and the programme guide. In an
@@ -43,6 +44,11 @@ time it opens a choice of a source and a quality, then it plays at once with wha
 chooses again), a way that keeps a copy on the server (a ring shows how far it is and «Cancel» stops it), a
 title search (one title of the library, one that is not: its page comes from `GET /api/title`) and the
 core's input player for what the way plays (the trailer clip). Without the flag the server has no addons.
+
+With --cards (and --addons) the addon's search section is «From a link», and a search text starting with `http` is
+answered with search cards (core's sample: one idle, one working, one in the library, one failed, and broken ones the
+apps drop). A card's button opens a choice of a quality; picking one starts a run that takes half a minute and ends
+with «Open» (`GET .../state?ref=`), unless it is cancelled.
 
 With --requests the server has kids' requests open («Попросить»): a kid profile (--kid) searches the catalogue
 (`GET /api/requests/search`: a film and a series off the library, a film above its age limit, one album), asks
@@ -87,6 +93,10 @@ SERIES, MOVIE, EPISODES = 500, 100, list(range(601, 607))
 SERIES_TMDB, MOVIE_TMDB, OUTSIDE_TMDB = 1399, 603, 9001
 # --addons: the protocol of one addon, "alpha"; what its ways remember and do is kept for the run.
 addon = {"on": False, "remembered": False, "keep": {"since": None}}
+# --cards: what each search card's way "fetch" is doing, by the card's ref: when its run started, or None (cancelled).
+cards = {"on": False, "runs": {}}
+CARDS_SAMPLE = Path(__file__).resolve().parent.parent / "core/src/test/resources/api-samples/app-search-cards.json"
+CARD_RUN_SECONDS = 30
 # --family: the other profiles' places in the library's titles, and the places this profile took from them (item id -> (position, duration)).
 family_state = {"on": False, "taken": {}, "resume": False}
 # --lang: the profile's interface language (the apps show their words in it).
@@ -565,15 +575,55 @@ def epg(query, now_ms):
     return {"from": iso(from_ms), "to": iso(to_ms), "channels": rows}
 
 
+def card_state(ref):
+    """The `state` of the card [ref]: its run's progress, else what its sample card says."""
+    if ref in cards["runs"]:
+        since = cards["runs"][ref]
+        if since is None:
+            return {"active": False}
+        fraction = (datetime.now(timezone.utc).timestamp() - since) / CARD_RUN_SECONDS
+        if fraction >= 1:
+            return {"active": False, "libraryItemId": MOVIE}
+        return {"active": True, "fraction": fraction, "text": f"Downloading {int(fraction * 100)}%", "cancel": True}
+    sample = json.loads(CARDS_SAMPLE.read_text())["cards"]
+    return next((c["state"] for c in sample if isinstance(c, dict) and c.get("ref") == ref and "state" in c), None)
+
+
+def card_answer(path, query, body):
+    """The search cards of --cards: (status, body), or None for what the addon answers as without them."""
+    app = "/api/addons/alpha/x/app"
+    if path == f"{app}/search" and query.get("q", [""])[0].startswith("http"):
+        return 200, json.loads(CARDS_SAMPLE.read_text())
+    if path == f"{app}/state" and "ref" in query:
+        state = card_state(query["ref"][0])
+        return 200, {"ways": {} if state is None else {"fetch": state}}
+    if body.get("way") != "fetch":
+        return None
+    ref = str(body.get("ref", ""))
+    if path == f"{app}/step":
+        return 200, {"title": "Quality", "rows": [
+            {"ref": f"{ref}:1080", "label": "1080p", "detail": "about 450 MB", "current": True, "final": True},
+            {"ref": f"{ref}:720", "label": "720p", "final": True}]}
+    if path == f"{app}/run":
+        cards["runs"][ref.rsplit(":", 1)[0]] = datetime.now(timezone.utc).timestamp()
+        return 200, {"done": "Download started"}
+    if path == f"{app}/cancel":
+        cards["runs"][ref] = None
+        return 200, {"done": "Cancelled"}
+    return None
+
+
 def addon_answer(command, path, query, body):
     """`x/app` of the addon "alpha", `GET /api/title` and the input player: (status, body) or None for another path."""
     if path == "/api/addons/web":
         return 200, [{"id": "alpha", "entry": "/api/addons/alpha/web/index.js"}]
+    if cards["on"] and (reply := card_answer(path, query, body)) is not None:
+        return reply
     if path == "/api/addons/alpha/x/app":
         return 200, {"v": 1, "ways": [
             {"id": "watch", "label": "Watch from a source", "icon": "globe", "role": "watch", "kinds": ["movie", "series"], "scope": "any", "episodes": True},
             {"id": "keep", "label": "Keep on the server", "icon": "download", "role": "keep", "kinds": ["movie", "series"], "scope": "outside", "episodes": False}],
-            "search": {"label": "Find and watch"}}
+            "search": {"label": "From a link" if cards["on"] else "Find and watch"}}
     if path == "/api/addons/alpha/x/app/search":
         return 200, {"titles": [
             {"kind": "movie", "tmdbId": MOVIE_TMDB, "title": "Movie 1", "year": 2019, "poster": f"/api/images/local/{MOVIE}/poster", "inLibrary": True, "libraryItemId": MOVIE},
@@ -865,6 +915,7 @@ if __name__ == "__main__":
     args.add_argument("--clip", type=Path, metavar="MP4", help="the video the trailers and the addon's way play (default: the tiny test clip), "
                       "e.g. a long 1080p file for a memory or decoder soak on an emulator")
     args.add_argument("--addons", action="store_true", help="the server has one addon, \"alpha\", speaking the `x/app` protocol (ways to watch and to keep, a title search)")
+    args.add_argument("--cards", action="store_true", help="with --addons: a search for a link is answered with search cards (see above)")
     args.add_argument("--kid", action="store_true", help="the profile is a kid's (no «Отдельная история»; its writes answer 403)")
     args.add_argument("--requests", action="store_true", help="kids' requests are open (see above): with --kid the profile asks, without it answers")
     args.add_argument("--family", action="store_true", help="other profiles have places in the library's titles («Семья»; see above)")
@@ -882,6 +933,7 @@ if __name__ == "__main__":
     if options.requests:
         sample_requests()
     addon["on"] = options.addons
+    cards["on"] = options.cards
     live_hls[0] = options.live_hls
     if options.clip:
         CLIP = options.clip

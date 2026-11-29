@@ -2175,3 +2175,17 @@ a target itself.
   one not started, runs that episode). The addon's 409 words show under the line (`FamilyModel.refusal`).
 - Tests: `core` `OnlineHomeTest`, `ui-common` `FamilyModelTest` (title), `tv` `TvOnlineHomeUiTest` (FakeServer `onlineHome`,
   `titleFamily`, `adoptedTitles`, `titleAdoptRefusal`), `TvShellUiTest.scrollingDownThroughEveryHomeShelf`.
+
+## Search cards of the addons (29.11)
+
+The phone's search shows the `cards` an addon answers a text with (protocol: docs/API.md §13, «Search cards»); the TV
+does not (`AddonTitleSearch(withCards = false)`). `SearchCardsController` (core) holds the choice sheet and asks
+`state` only between `resume` and `pause`; `SearchCardView` is in the phone's design system.
+
+- The slow HTTP client was built from the client's constructor argument, so slow calls (a way's step and run, an input's
+  play, a trailer's first fetch) went without `Accept-Language` and the capability header. It is now built from
+  `AntresolClient.httpClient`; the search moved to it too.
+- Card items of the search list are keyed by place: a card's `ref` may be 16 KB, and a lazy list saves its keys.
+- UI tests: the list runs on under the floating bottom bar, so `performScrollToNode` alone may leave a button under it
+  and the tap goes to the bar; `PhoneCardsUiTest.tap` scrolls it clear first.
+- `scripts/fake-server.py --addons --cards` serves the cards for a run by hand.

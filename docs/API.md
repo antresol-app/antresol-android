@@ -1248,7 +1248,7 @@ after a profile or server change and on Home's pull to refresh.
 
 | Call | Body or query | Answer |
 |---|---|---|
-| `GET search?q=` | | `{titles: [{kind, tmdbId, title, year?, poster?, overview?, inLibrary, libraryItemId?}]}` |
+| `GET search?q=` | | `{titles: [{kind, tmdbId, title, year?, poster?, overview?, inLibrary, libraryItemId?}], cards?: [Card]}` (see Search cards) |
 | `POST step` | `{way, kind, tmdbId, season?, episode?, ref?}` | `{title, rows: [{ref, label, detail?, badges, current, final}], note?, empty?}` |
 | `POST run` | the same, plus `startSec?`, `maxHeight?`, `quick?`, `refresh?`, `quality?` | one of `{input}`, `{play}`, `{done}`, `{pick: true}` |
 | `PUT progress` | `{session, way, kind, tmdbId, season?, episode?, positionMs, durationMs, finished?}` | 204 |
@@ -1285,6 +1285,42 @@ of the button.
 
 **Titles off the library.** A search result with `inLibrary` opens the library card `libraryItemId`; any other opens
 the page made from `GET /api/title/{kind}/{tmdbId}`, which shows the ways whose `scope` is `any` or `outside`.
+
+### Search cards
+
+An addon may answer a search text with *cards*: things it can do with that very text. They come in the `cards` of
+`GET search?q=` beside `titles` (absent from an addon that has none). The apps know nothing of what a card is about:
+they send the text as it was typed (the search field neither capitalises nor corrects it) and wait up to 90 s for the
+answer. The phone app shows cards; the TV app ignores `cards`.
+
+`Card`: `{ref, way, label, title, detail?, poster?, libraryItemId?, state?}`. `ref`, `way`, `label` and `title` are
+required and not blank; a card that lacks one, or has a field of the wrong type, is dropped alone, and so is a `ref`
+already met in the same answer. A `state` that cannot be read drops only the state. `poster` is a server path or an
+absolute URL; `libraryItemId` of 0 or less means none. A card's `way` is not listed in `AppInfo.ways`.
+
+| Call | Body or query | Answer |
+|---|---|---|
+| `POST step` | `{way, ref}`: first the card's `ref`, then the picked row's | the step shape above |
+| `POST run` | `{way, ref}`: the final row's `ref` | `{done}`; any other 200 answer is a failure, an HTTP error carries `{error}` |
+| `GET state?ref=<card.ref>` | | `{ways: {<wayId>: {active, fraction?, text?, cancel?, libraryItemId?}}}` |
+| `POST cancel` | `{way, ref}`: the card's `ref` | `{done}` |
+
+These bodies carry no `kind` and no `tmdbId`. `ref` is opaque (up to 16 KB): kept and sent as it is. A 404 on `step`
+or `run` closes the choice; any other failure stays in it.
+
+**What a card shows** under its picture, title and `detail`. Take `s`, the newest `state` answer for the card's `way`
+(a way missing from the answer is idle), else `card.state`:
+
+1. `s.active`: a progress ring (`s.fraction`, else turning), `s.text`, and «Cancel» when `s.cancel`;
+2. else `s.libraryItemId`, or the card's `libraryItemId`: «Open», which opens that library item's page;
+3. else the button `card.label`, with `s.text` (why it did not work) above it.
+
+The button opens the step sheet; a final row runs, `done` is shown and the state is asked again. `state` is asked when
+the search page shows cards and every 5 s while the page is in front and a card is active, plus 3 more rounds after a
+`run` or a `cancel` even when nothing is active; a failed question keeps what was shown. Another search text drops the
+old cards at once. Cards show after the library's results under the addon's `search.label` (one heading for an addon
+with both titles and cards), under every search filter. A kid profile and a server without addons show none and ask
+nothing.
 
 ### Trailers
 

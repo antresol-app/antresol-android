@@ -158,7 +158,9 @@ Live UI tests (`TvLiveUiTest`, Robolectric with D-pad key events) write screensh
   a way that keeps a copy on the server is a round button with a progress ring and «Cancel», and a long press on an
   episode lists the ways that run for it. A tap on a way to watch runs it at once; a long press chooses by hand, step
   by step, in a bottom sheet; a tap on a way that keeps a copy always opens that choice. Search adds a section per addon after the library's results; a title off the library opens a page made
-  from `/api/title`. Nothing shows without addons, nor for a kid profile.
+  from `/api/title`. An addon may also answer the search text with cards, shown in its section: the card's button opens
+  the same step sheet, a ring follows what it started (with «Cancel» when offered), and «Open» leads to the library
+  item it made. Nothing shows without addons, nor for a kid profile.
 - **TV (live channels)**: «On Air Now» on Home (after the first shelf; the tab bar keeps five tabs, as
   on the web) opens the TV page: «Continue» on top, section pills and channel cards. The live player
   is a landscape activity; channel up/down buttons and vertical swipes switch channels without a

@@ -1317,7 +1317,8 @@ or `run` closes the choice; any other failure stays in it.
 
 The button opens the step sheet; a final row runs, `done` is shown and the state is asked again. `state` is asked when
 the search page shows cards and every 5 s while the page is in front and a card is active, plus 3 more rounds after a
-`run` or a `cancel` even when nothing is active; a failed question keeps what was shown. Another search text drops the
+`run` (also one whose answer the viewer did not wait for), a `cancel` or a step without rows, even when nothing is
+active; a failed question keeps what was shown. Another search text drops the
 old cards at once. Cards show after the library's results under the addon's `search.label` (one heading for an addon
 with both titles and cards), under every search filter. A kid profile and a server without addons show none and ask
 nothing.

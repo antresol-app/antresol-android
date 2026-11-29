@@ -43,6 +43,10 @@ private class FakeCardsApi : CardsApi {
     /** When set, a state question of this ref waits for it. */
     val stateGates = HashMap<String, CompletableDeferred<Unit>>()
 
+    /** When set, a run or a cancel waits for it. */
+    var runGate: CompletableDeferred<Unit>? = null
+    var cancelGate: CompletableDeferred<Unit>? = null
+
     val stepCalls = CopyOnWriteArrayList<CardCall>()
     val runCalls = CopyOnWriteArrayList<CardCall>()
     val cancelCalls = CopyOnWriteArrayList<CardCall>()
@@ -58,6 +62,7 @@ private class FakeCardsApi : CardsApi {
 
     override suspend fun run(addonId: String, call: CardCall): RunResult {
         runCalls += call
+        runGate?.await()
         runFailure?.let { throw it }
         return runs(call)
     }
@@ -72,6 +77,7 @@ private class FakeCardsApi : CardsApi {
 
     override suspend fun cancel(addonId: String, call: CardCall): RunResult {
         cancelCalls += call
+        cancelGate?.await()
         cancelFailure?.let { throw it }
         return RunResult(done = "Cancelled")
     }
@@ -266,6 +272,110 @@ class SearchCardsControllerTest {
         assertEquals(1, api.asked.size)
         pass(60_000)
         assertEquals(1 + SearchCardsController.SETTLE_ROUNDS, api.asked.size)
+    }
+
+    /** A final run that is on its way when the viewer leaves the sheet may have reached the server already. */
+    private fun TestScope.leftWhileRunning(leave: (SearchCardsController) -> Unit): SearchCardsController {
+        api.runGate = CompletableDeferred()
+        val c = shown(idle)
+        c.start(idle)
+        runCurrent()
+        c.choose(c.picker.value!!.step!!.rows.single())
+        runCurrent()
+        api.asked.clear()
+        api.states["c-idle"] = mapOf("fetch" to working)
+        leave(c)
+        runCurrent()
+        return c
+    }
+
+    @Test
+    fun closingTheSheetDuringTheFinalRunLooksAgain() = runTest {
+        val c = leftWhileRunning { it.dismiss() }
+        assertNull(c.picker.value)
+        assertEquals(1, api.asked.size)
+        assertEquals(working, c.states.value[idle.key])
+    }
+
+    @Test
+    fun backingOutOfTheFinalRunLooksAgain() = runTest {
+        val c = leftWhileRunning { it.back() }
+        val picker = c.picker.value!!
+        assertEquals(false, picker.running)
+        assertEquals(1, api.asked.size)
+        assertEquals(working, c.states.value[idle.key])
+    }
+
+    @Test
+    fun leavingTheSheetDuringTheFinalRunKeepsAskingForAWhile() = runTest {
+        val c = leftWhileRunning { }
+        api.states.clear()
+        c.dismiss()
+        pass(60_000)
+        assertEquals(1 + SearchCardsController.SETTLE_ROUNDS, api.asked.size)
+    }
+
+    @Test
+    fun aStepWithNothingToChooseLooksAgain() = runTest {
+        // «Already in the queue»: the addon answers a step without rows.
+        api.steps = { WayStep(title = "Quality", empty = "Already in the queue") }
+        val c = shown(idle)
+        api.asked.clear()
+        api.states["c-idle"] = mapOf("fetch" to working)
+        c.start(idle)
+        runCurrent()
+        assertEquals("Already in the queue", c.picker.value!!.step?.empty)
+        assertEquals(1, api.asked.size)
+        assertEquals(working, c.states.value[idle.key])
+    }
+
+    @Test
+    fun leavingTheSheetWithNothingSentAsksNothing() = runTest {
+        val c = shown(idle)
+        api.asked.clear()
+        c.start(idle)
+        runCurrent()
+        c.back()
+        c.start(idle)
+        c.dismiss()
+        pass(60_000)
+        assertTrue(api.asked.isEmpty())
+    }
+
+    @Test
+    fun aSecondCancelWhileOneIsOnItsWayIsTheSameTap() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        api.cancelGate = gate
+        val other = card("c-other", working)
+        api.states["c-other"] = mapOf("fetch" to working)
+        val c = shown(busy, other)
+        val outcomes = outcomes(c)
+        c.cancel(busy)
+        c.cancel(busy)
+        runCurrent()
+        c.cancel(busy)
+        // Another card's «Cancel» is its own.
+        c.cancel(other)
+        runCurrent()
+        assertEquals(listOf(CardCall("fetch", "c-busy"), CardCall("fetch", "c-other")), api.cancelCalls.toList())
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(2, outcomes.size)
+        // Answered: the card can be cancelled again (a run that came back, say).
+        c.cancel(busy)
+        runCurrent()
+        assertEquals(3, api.cancelCalls.size)
+    }
+
+    @Test
+    fun aFailedCancelCanBeTriedAgain() = runTest {
+        val c = shown(busy)
+        api.cancelFailure = IOException("offline")
+        c.cancel(busy)
+        runCurrent()
+        c.cancel(busy)
+        runCurrent()
+        assertEquals(2, api.cancelCalls.size)
     }
 
     @Test

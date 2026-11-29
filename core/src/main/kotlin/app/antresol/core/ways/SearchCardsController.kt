@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
  * Everything a search page does with the addons' cards: what each card's way is doing ([states]), the choice sheet
  * behind a card's button ([picker]) and what came of a run or a cancel ([outcomes]). The page says which cards it
  * shows ([show]) and whether it is visible ([resume], [pause]); only then is the state asked: at once, and again
- * every [pollMs] while a card is active, and for [SETTLE_ROUNDS] more rounds after a run or a cancel.
+ * every [pollMs] while a card is active, and for [SETTLE_ROUNDS] more rounds after a run or a cancel (also a run
+ * the viewer did not wait for, and a step that had nothing to choose).
  *
  * Called from one thread; calls are made on [scope].
  */
@@ -49,6 +50,9 @@ class SearchCardsController(
 
     /** The card of the open sheet. */
     private var picked: AddonCard? = null
+
+    /** The cards whose «Cancel» is on its way. */
+    private val cancelling = HashSet<CardKey>()
 
     /** The newest state of each shown card's way; a card not in the map is idle. */
     val states: StateFlow<Map<CardKey, WayState>> = statesFlow.asStateFlow()
@@ -118,6 +122,7 @@ class SearchCardsController(
         if (picker.loading || picker.running) {
             pickerJob?.cancel()
             if (picker.steps.isEmpty()) dismiss() else pickerFlow.update { it?.copy(loading = false, running = false, error = null) }
+            if (picker.running) lookAgain()
             return
         }
         if (picker.canGoBack) pickerFlow.update { it?.copy(steps = it.steps.dropLast(1), error = null) } else dismiss()
@@ -125,12 +130,17 @@ class SearchCardsController(
 
     /** Closes the sheet (and stops what it waits for). */
     fun dismiss() {
+        val running = pickerFlow.value?.running == true
         pickerJob?.cancel()
         close()
+        // A final run that nobody waits for any more may have reached the server all the same.
+        if (running) lookAgain()
     }
 
     /** «Cancel» of a card whose way is active: stops it, says what the server says and looks again. */
     fun cancel(card: AddonCard) {
+        // A tap while the first is still on its way is the same tap twice.
+        if (!cancelling.add(card.key)) return
         scope.launch {
             try {
                 api.cancel(card.addonId, CardCall(card.card.way, card.card.ref)).done?.let { results.trySend(WayOutcome.Done(it)) }
@@ -138,6 +148,8 @@ class SearchCardsController(
                 throw e
             } catch (e: Exception) {
                 results.trySend(WayOutcome.Failed(e))
+            } finally {
+                cancelling -= card.key
             }
             lookAgain()
         }
@@ -147,6 +159,8 @@ class SearchCardsController(
         try {
             val step = api.step(card.addonId, CardCall(card.card.way, ref))
             pickerFlow.update { it?.copy(steps = it.steps + step, loading = false, error = null) }
+            // Nothing to choose («already in the queue», say): the card may no longer be what it shows.
+            if (step.rows.isEmpty()) lookAgain()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

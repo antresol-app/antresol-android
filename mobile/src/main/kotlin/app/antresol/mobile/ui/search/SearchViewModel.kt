@@ -16,7 +16,9 @@ import app.antresol.core.model.toCard
 import app.antresol.core.requests.AskCards
 import app.antresol.core.requests.requestsApi
 import app.antresol.core.ways.AddonSection
+import app.antresol.core.ways.SearchCardsController
 import app.antresol.core.ways.WaysSource
+import app.antresol.core.ways.cardsApi
 import app.antresol.core.ways.waysApi
 import app.antresol.ui.LoadState
 import app.antresol.ui.load
@@ -157,7 +159,10 @@ class SearchViewModel(
     var results: LoadState<SearchResults>? by mutableStateOf(null)
         private set
 
-    private val addons = AddonTitleSearch(client.waysApi(), waysSource, viewModelScope)
+    private val addons = AddonTitleSearch(client.waysApi(), waysSource, viewModelScope, withCards = true)
+
+    /** What the addons' search cards are doing, the choice behind their button and what came of it. */
+    val cards = SearchCardsController(client.cardsApi(), viewModelScope)
 
     /** What the addons' searches found, after the library's results; they arrive one addon at a time, and never fail the page. */
     val addonSections: List<AddonSection> get() = addons.sections

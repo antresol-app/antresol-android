@@ -224,6 +224,22 @@ class TvWaysUiTest {
         waitFor(noResults)
     }
 
+    /** The TV shows no search cards: an addon that answers only cards found nothing here, and no card is asked about. */
+    @Test
+    fun cardsNeverShowOnTheTv() {
+        fake.searchCards = true
+        fake.searchLibraryEmpty = true
+        start()
+        searchFor("http")
+        waitUntil { fake.addonCalls.any { it.startsWith("GET app/search?q=http") } }
+        waitFor(noResults)
+        settle()
+        for (text in listOf("Second clip", "From a link", "Download")) {
+            assertTrue(text, compose.onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        }
+        assertTrue(fake.addonCalls.toString(), fake.addonCalls.none { it.startsWith("GET app/state?ref=") })
+    }
+
     /** Search for "far" and open the title that is not in the library: its page. */
     private fun openTitleOffTheLibrary() {
         searchFor("far")

@@ -288,6 +288,7 @@
     <string name="way_step_back">Назад к предыдущему шагу</string>
     <string name="way_busy">Открываем…</string>
     <string name="way_cancel">Отмена</string>
+    <string name="card_open">Открыть</string>
     <string name="way_empty_step">Выбирать не из чего</string>
     <string name="way_menu_audio_quality">Озвучка и качество…</string>
     <string name="way_hint_globe">Идёт из интернета</string>

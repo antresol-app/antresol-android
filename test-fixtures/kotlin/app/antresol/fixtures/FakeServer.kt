@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import java.io.ByteArrayOutputStream
+import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -84,6 +85,18 @@ class FakeServer {
 
     /** The addon's `run` answers after this many ms (a run that is still waiting). */
     @Volatile var runDelayMs: Long = 0
+
+    /**
+     * With [addons]: the addon's search section is «From a link», a search text starting with `http` is answered with
+     * search cards (the way `fetch`), and that way has a step, a run, a state per card and a cancel.
+     */
+    @Volatile var searchCards: Boolean = false
+
+    /** The state of the way of each card, by the card's ref (a `WayState` as JSON); a ref not here is as its card says. */
+    val cardStates = ConcurrentHashMap<String, String>()
+
+    /** The run of a card is refused (409). */
+    @Volatile var refuseCardRun: Boolean = false
 
     /** The stream the addon serves lists two qualities and the `ref` that plays it in either (a choice in the player). */
     @Volatile var wayQualities: Boolean = false
@@ -531,8 +544,13 @@ class FakeServer {
                     {"id":"watch","label":"Watch from a source","icon":"globe","role":"watch","kinds":["movie","series"],"scope":"any","episodes":true},
                     ${if (secondWay) """{"id":"watch2","label":"Second source","icon":"play","hint":"Plays while it loads","role":"watch","kinds":["movie","series"],"scope":"any","episodes":true},""" else ""}
                     {"id":"keep","label":"Keep on the server","icon":"download","role":"keep","kinds":["movie","series"],"scope":"outside","episodes":false}
-                   ],"search":{"label":"Find and watch"}}""",
+                   ],"search":{"label":"${if (searchCards) "From a link" else "Find and watch"}"}}""",
             )
+            path == "/api/addons/alpha/x/app/search" && searchCards && query.substringAfter("q=").startsWith("http") ->
+                json(CARDS_SEARCH).setBodyDelay(addonSearchDelayMs, TimeUnit.MILLISECONDS)
+            bodyOf("way") == CARD_WAY && path.startsWith("/api/addons/alpha/x/app/") -> card(path.substringAfterLast('/'), bodyOf("ref").orEmpty())
+            path == "/api/addons/alpha/x/app/state" && query.startsWith("ref=") ->
+                cardState(URLDecoder.decode(query.removePrefix("ref="), "UTF-8"))
             path == "/api/addons/alpha/x/app/search" -> json(
                 """{"titles":[
                     {"kind":"movie","tmdbId":$MOVIE_TMDB,"title":"Movie 1","year":2019,"poster":"/api/images/local/$MOVIE_ID/poster","inLibrary":true,"libraryItemId":$MOVIE_ID},
@@ -653,6 +671,31 @@ class FakeServer {
             }
             else -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
         }
+    }
+
+    /** A card's `step`, `run` and `cancel`. */
+    private fun card(call: String, ref: String): MockResponse = when (call) {
+        "step" -> json(
+            """{"title":"Quality","rows":[{"ref":"c-idle:1080","label":"1080p","detail":"about 450 MB","current":true,"final":true},""" +
+                """{"ref":"c-idle:720","label":"720p","final":true}]}""",
+        )
+        "run" -> if (refuseCardRun) {
+            json("""{"error":"Not enough free space"}""").setResponseCode(409)
+        } else {
+            cardStates[ref.substringBefore(':')] = """{"active":true,"fraction":0.7,"text":"Downloading 70%","cancel":true}"""
+            json("""{"done":"Download started"}""")
+        }
+        "cancel" -> {
+            cardStates[ref] = """{"active":false}"""
+            json("""{"done":"Cancelled"}""")
+        }
+        else -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+    }
+
+    /** `state?ref=`: what [cardStates] says of the card, else what its sample card says (nothing for most). */
+    private fun cardState(ref: String): MockResponse {
+        val state = cardStates[ref] ?: SAMPLE_CARD_STATES[ref]
+        return json("""{"ways":{${state?.let { """"$CARD_WAY":$it""" }.orEmpty()}}}""")
     }
 
     /** The `play` answer of a run: an MP4 the addon serves under its session [session], with one subtitle. */
@@ -830,6 +873,28 @@ class FakeServer {
 
         /** A movie a kid profile may not ask for (above its age limit). */
         const val BLOCKED_TMDB = 9009L
+        /** The way of the addon's search cards. */
+        private const val CARD_WAY = "fetch"
+
+        private val SAMPLE_CARD_STATES = mapOf(
+            "c-busy" to """{"active":true,"fraction":0.4,"text":"Downloading 40%","cancel":true}""",
+            "c-error" to """{"active":false,"text":"This clip is not available"}""",
+        )
+
+        /** The addon's answer to a link: four good cards (idle, working, in the library, failed) among broken ones. */
+        private val CARDS_SEARCH = """{"titles":[],"cards":[
+            {"ref":"c-idle","way":"fetch","label":"Download","title":"A very long clip title that has to wrap onto a second line and then be cut off at the very end","detail":"Sample channel · 12:34","poster":"/api/images/local/41/poster","extra":true},
+            {"ref":"c-busy","way":"fetch","label":"Download","title":"Second clip","detail":"Sample channel · 1:02:03","state":{"active":true,"fraction":0.4,"text":"Downloading 40%","cancel":true}},
+            {"ref":"c-have","way":"fetch","label":"Download","title":"Third clip","detail":"Already in the library","libraryItemId":42},
+            {"ref":"c-error","way":"fetch","label":"Download","title":"Fourth clip","state":{"active":false,"text":"This clip is not available"}},
+            "junk", 7, null,
+            {"way":"fetch","label":"Download","title":"No ref"},
+            {"ref":"c-noway","label":"Download","title":"No way"},
+            {"ref":"c-blank","way":"fetch","label":"  ","title":"Blank label"},
+            {"ref":"c-number","way":"fetch","label":"Download","title":7},
+            {"ref":"c-idle","way":"fetch","label":"Download","title":"Same ref again"}
+        ]}""".trimIndent()
+
         const val MOVIE_COUNT = 23
         const val SHOW_COUNT = 30
         val EPISODE_IDS = (601L..606L).toList()

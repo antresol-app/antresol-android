@@ -289,6 +289,7 @@
     <string name="way_busy">Opening…</string>
     <string name="way_cancel">Cancel</string>
     <string name="way_empty_step">Nothing to choose from</string>
+    <string name="card_open">Open</string>
     <string name="way_menu_audio_quality">Audio &amp; quality…</string>
     <string name="way_hint_globe">Streams from the internet</string>
     <string name="way_hint_play">Plays in the app</string>

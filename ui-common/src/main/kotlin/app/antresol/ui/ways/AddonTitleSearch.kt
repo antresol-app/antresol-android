@@ -13,15 +13,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The title searches of the server's addons for a search page, the part both apps share: what each
- * addon found (a section apiece, as it answers) and whether any addon is still looking. Nothing here
- * ever fails the page: an addon that does not answer simply adds nothing.
+ * The searches of the server's addons for a search page, the part both apps share: what each addon
+ * found (a section apiece, as it answers) and whether any addon is still looking. Nothing here ever
+ * fails the page: an addon that does not answer simply adds nothing.
  */
 class AddonTitleSearch(
     private val api: WaysApi,
     /** The addons' ways of the session; null: there are none, so nothing is searched. */
     private val source: WaysSource?,
     private val scope: CoroutineScope,
+    /** The page shows the addons' cards; without it they are left out. */
+    private val withCards: Boolean = false,
 ) {
     /** What the addons found so far, in the addons' order. */
     var sections: List<AddonSection> by mutableStateOf(emptyList())
@@ -33,6 +35,9 @@ class AddonTitleSearch(
 
     private var job: Job? = null
 
+    /** The text of the last search asked for. */
+    private var asked: String? = null
+
     /** Counts the searches asked for: the one that ends is the newest, or it leaves [searching] to the newer. */
     private var round = 0
 
@@ -41,21 +46,27 @@ class AddonTitleSearch(
         round++
         job?.cancel()
         job = null
+        asked = null
         sections = emptyList()
         searching = false
     }
 
-    /** Searches [query] after [debounceMs] (typing again within it restarts); the old answers stay until the new search starts. */
+    /**
+     * Searches [query] after [debounceMs] (typing again within it restarts). The old titles stay until the new search
+     * starts; the old cards go at once when the text is another one, since a card is an offer for exactly its text.
+     */
     fun start(query: String, debounceMs: Long) {
         job?.cancel()
         val source = source ?: return
         val mine = ++round
+        if (query != asked) sections = sections.map { it.copy(cards = emptyList()) }.filter { it.titles.isNotEmpty() }
+        asked = query
         searching = true
         job = scope.launch {
             try {
                 delay(debounceMs)
                 sections = emptyList()
-                source.get().search(api, query).collect { sections = it }
+                source.get().search(api, query, withCards).collect { sections = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

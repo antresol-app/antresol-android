@@ -4,6 +4,7 @@ import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.AddonSearch
 import app.antresol.core.model.AddonWay
+import app.antresol.core.model.SearchCard
 import app.antresol.core.model.WayRole
 import app.antresol.core.model.WayScope
 import app.antresol.core.model.WayTitle
@@ -30,8 +31,8 @@ data class WayTarget(
     val backdrop: String = "",
 )
 
-/** One title section of an addon's search. */
-data class AddonSection(val addonId: String, val label: String, val titles: List<WayTitle>)
+/** One section of an addon's search: the titles it found, and the cards for a page that shows them. */
+data class AddonSection(val addonId: String, val label: String, val titles: List<WayTitle>, val cards: List<SearchCard> = emptyList())
 
 /**
  * What the profile's addons offer the apps, in the order of the addons' ids (as the web orders
@@ -65,18 +66,23 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>) {
 
     fun keepWays(target: WayTarget): List<AddonWay> = forTarget(target).filter { it.isKeep }
 
-    /** Runs every addon's title search for [query]; emits the sections found so far, after each addon answers. */
-    fun search(api: WaysApi, query: String): Flow<List<AddonSection>> = channelFlow {
+    /**
+     * Runs every addon's search for [query]; emits the sections found so far, after each addon answers. Cards are
+     * kept only [withCards]: a page that cannot show them gets no section for them either.
+     */
+    fun search(api: WaysApi, query: String, withCards: Boolean = false): Flow<List<AddonSection>> = channelFlow {
         for (search in searches) {
             launch {
-                val titles = try {
-                    api.search(search.addonId, query).titles.filter { it.tmdbId > 0 && it.kind.isNotBlank() }.distinctBy { it.kind to it.tmdbId }
+                val found = try {
+                    api.search(search.addonId, query)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    emptyList()
+                    return@launch
                 }
-                if (titles.isNotEmpty()) send(AddonSection(search.addonId, search.label, titles))
+                val titles = found.titles.filter { it.tmdbId > 0 && it.kind.isNotBlank() }.distinctBy { it.kind to it.tmdbId }
+                val cards = if (withCards) found.cards else emptyList()
+                if (titles.isNotEmpty() || cards.isNotEmpty()) send(AddonSection(search.addonId, search.label, titles, cards))
             }
         }
     }.scan(emptyList()) { sections, next -> (sections + next).sortedBy { section -> searches.indexOfFirst { it.addonId == section.addonId } } }

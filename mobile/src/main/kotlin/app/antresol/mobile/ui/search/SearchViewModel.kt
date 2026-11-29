@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.antresol.core.api.AntresolClient
+import app.antresol.core.model.AddonCard
 import app.antresol.core.model.Card
 import app.antresol.core.model.Kind
 import app.antresol.core.model.KidCandidate
@@ -41,28 +42,34 @@ enum class SearchFilter {
     }
 }
 
-/** One result section: cards in a row, or songs as a list. [label] is the section's own title (an addon's), else the screen names it by [id]. */
+/**
+ * One result section: cards in a row, or songs as a list. [label] is the section's own title (an addon's), else the
+ * screen names it by [id]. [actions] are an addon's search cards, shown one under another after the row.
+ */
 data class SearchSection(
     val id: String,
     val cards: List<Card> = emptyList(),
     val songs: List<Track> = emptyList(),
     val label: String? = null,
+    val actions: List<AddonCard> = emptyList(),
 )
 
 /**
- * The sections the addons' searches add after the library's, for [filter]: movies and shows only
- * (what an addon finds are titles), the movies or the shows of each when the filter says so.
+ * The sections the addons' searches add after the library's, for [filter]. Their titles are movies and shows only
+ * (the movies or the shows of each when the filter says so); their cards show under every filter.
  */
 fun List<AddonSection>.sections(filter: SearchFilter): List<SearchSection> {
     val kinds = when (filter) {
         SearchFilter.All -> null
         SearchFilter.Movies -> setOf(Kind.MOVIE)
         SearchFilter.Shows -> setOf(Kind.SERIES)
-        SearchFilter.Music, SearchFilter.Books -> return emptyList()
+        SearchFilter.Music, SearchFilter.Books -> emptySet()
     }
     return mapNotNull { section ->
         val titles = section.titles.filter { kinds == null || it.kind in kinds }
-        titles.takeIf { it.isNotEmpty() }?.let { SearchSection("addon-${section.addonId}", cards = it.map { title -> title.toCard() }, label = section.label) }
+        val actions = section.cards.map { AddonCard(section.addonId, it) }
+        if (titles.isEmpty() && actions.isEmpty()) return@mapNotNull null
+        SearchSection("addon-${section.addonId}", cards = titles.map { it.toCard() }, label = section.label, actions = actions)
     }
 }
 

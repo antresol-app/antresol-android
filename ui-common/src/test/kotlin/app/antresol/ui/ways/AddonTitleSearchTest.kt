@@ -4,6 +4,7 @@ import app.antresol.core.model.AddonSearch
 import app.antresol.core.model.AppInfo
 import app.antresol.core.model.RunRequest
 import app.antresol.core.model.RunResult
+import app.antresol.core.model.SearchCard
 import app.antresol.core.model.StepRequest
 import app.antresol.core.model.WayCancelRequest
 import app.antresol.core.model.WaySearchResults
@@ -33,13 +34,14 @@ class AddonTitleSearchTest {
         val gates = HashMap<String, CompletableDeferred<Unit>>()
         val found = HashMap<String, List<WayTitle>>()
         val asked = ArrayList<String>()
+        val cards = HashMap<String, List<SearchCard>>()
 
         fun gate(addon: String) = gates.getOrPut(addon) { CompletableDeferred() }
 
         override suspend fun search(addonId: String, query: String): WaySearchResults {
             asked += "$addonId $query"
             gate(addonId).await()
-            return WaySearchResults(found[addonId].orEmpty())
+            return WaySearchResults(found[addonId].orEmpty(), cards[addonId].orEmpty())
         }
 
         override suspend fun addons(): List<String> = error("not used")
@@ -58,7 +60,79 @@ class AddonTitleSearchTest {
         override fun invalidate() {}
     }
 
-    private fun TestScope.search(api: WaysApi, source: WaysSource?) = AddonTitleSearch(api, source, this)
+    private fun card(ref: String) = SearchCard(ref = ref, way = "fetch", label = "Download", title = "Clip $ref")
+
+    private fun TestScope.search(api: WaysApi, source: WaysSource?, withCards: Boolean = false) =
+        AddonTitleSearch(api, source, this, withCards)
+
+    /** Both addons answer at once: alpha a title and a card, beta only a card. */
+    private fun answeringWithCards() = Addons().apply {
+        found["alpha"] = listOf(title(1, "One"))
+        cards["alpha"] = listOf(card("a"))
+        cards["beta"] = listOf(card("b"))
+        gate("alpha").complete(Unit)
+        gate("beta").complete(Unit)
+    }
+
+    @Test
+    fun cardsAreKeptOnlyWhenAskedFor() = runTest(StandardTestDispatcher()) {
+        val without = search(answeringWithCards(), source)
+        without.start("https://example.com/v", debounceMs = 0)
+        runCurrent()
+        // A page that shows no cards (a TV) gets the titles alone, and no section for cards only.
+        assertEquals(listOf("alpha"), without.sections.map { it.addonId })
+        assertTrue(without.sections.single().cards.isEmpty())
+
+        val with = search(answeringWithCards(), source, withCards = true)
+        with.start("https://example.com/v", debounceMs = 0)
+        runCurrent()
+        assertEquals(listOf("alpha", "beta"), with.sections.map { it.addonId })
+        assertEquals(listOf(listOf("a"), listOf("b")), with.sections.map { section -> section.cards.map { it.ref } })
+    }
+
+    @Test
+    fun anotherQueryDropsTheCardsAtOnce() = runTest(StandardTestDispatcher()) {
+        val search = search(answeringWithCards(), source, withCards = true)
+        search.start("https://example.com/1", debounceMs = 0)
+        runCurrent()
+        assertEquals(2, search.sections.size)
+        // The same text again (a retry) leaves them until the new answers.
+        search.start("https://example.com/1", debounceMs = 300)
+        assertEquals(2, search.sections.size)
+        assertEquals(1, search.sections.first().cards.size)
+        // Another text: the old text's cards go before anything is asked; titles stay as they did.
+        search.start("https://example.com/2", debounceMs = 300)
+        assertEquals(listOf("alpha"), search.sections.map { it.addonId })
+        assertTrue(search.sections.single().cards.isEmpty())
+        assertEquals(1, search.sections.single().titles.size)
+        advanceTimeBy(301)
+        runCurrent()
+        assertEquals(2, search.sections.size)
+    }
+
+    @Test
+    fun aSearchStartedBeforeTheAddonsAreKnownWaitsForThem() = runTest(StandardTestDispatcher()) {
+        val known = CompletableDeferred<Unit>()
+        val late = object : WaysSource {
+            override suspend fun get(): AddonWays {
+                known.await()
+                return ways
+            }
+
+            override fun invalidate() {}
+        }
+        val api = answeringWithCards()
+        val search = search(api, late, withCards = true)
+        search.start("https://example.com/v", debounceMs = 300)
+        advanceTimeBy(40_000)
+        runCurrent()
+        assertTrue(search.searching)
+        assertTrue(api.asked.isEmpty())
+        known.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("a"), search.sections.first().cards.map { it.ref })
+        assertFalse(search.searching)
+    }
 
     @Test
     fun searchingLastsUntilEveryAddonAnsweredAndTheAnswersCameInOrder() = runTest(StandardTestDispatcher()) {

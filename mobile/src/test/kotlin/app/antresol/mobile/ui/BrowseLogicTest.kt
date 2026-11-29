@@ -1,10 +1,14 @@
 package app.antresol.mobile.ui
 
+import app.antresol.core.model.AddonCard
 import app.antresol.core.model.Card
 import app.antresol.core.model.Kind
+import app.antresol.core.model.SearchCard
 import app.antresol.core.model.SearchResults
 import app.antresol.core.model.ShelfId
 import app.antresol.core.model.Track
+import app.antresol.core.model.WayTitle
+import app.antresol.core.ways.AddonSection
 import app.antresol.mobile.ui.browse.GridSource
 import app.antresol.mobile.ui.browse.ShelfPage
 import app.antresol.mobile.ui.search.SECTION_ARTISTS
@@ -51,5 +55,34 @@ class BrowseLogicTest {
         assertEquals(listOf(2L), results.sections(SearchFilter.Shows).single { it.id == SECTION_SHOWS }.cards.map { it.id })
         assertEquals(listOf(SECTION_ARTISTS, SECTION_SONGS), results.sections(SearchFilter.Music).map { it.id })
         assertEquals(emptyList<String>(), results.sections(SearchFilter.Books).map { it.id })
+    }
+
+    @Test
+    fun addonCardsShowUnderEveryFilter() {
+        val card = SearchCard(ref = "c", way = "fetch", label = "Download", title = "Clip")
+        val both = AddonSection(
+            "alpha", "From a link",
+            titles = listOf(WayTitle("movie", 1, "Film"), WayTitle("series", 2, "Show")),
+            cards = listOf(card),
+        )
+        val titlesOnly = AddonSection("beta", "Find", titles = listOf(WayTitle("movie", 3, "Other")))
+        val found = listOf(both, titlesOnly)
+        val shown = mapOf(
+            SearchFilter.All to listOf("Film", "Show"),
+            SearchFilter.Movies to listOf("Film"),
+            SearchFilter.Shows to listOf("Show"),
+            SearchFilter.Music to emptyList(),
+            SearchFilter.Books to emptyList(),
+        )
+        for ((filter, titles) in shown) {
+            val alpha = found.sections(filter).first { it.id == "addon-alpha" }
+            assertEquals(filter.name, titles, alpha.cards.map { it.title })
+            assertEquals(filter.name, listOf(AddonCard("alpha", card)), alpha.actions)
+            assertEquals(filter.name, "From a link", alpha.label)
+        }
+        assertEquals(listOf("addon-alpha"), found.sections(SearchFilter.Music).map { it.id })
+        assertEquals(listOf("addon-alpha"), found.sections(SearchFilter.Books).map { it.id })
+        assertEquals(listOf("addon-alpha"), found.sections(SearchFilter.Shows).map { it.id })
+        assertEquals(listOf("addon-alpha", "addon-beta"), found.sections(SearchFilter.Movies).map { it.id })
     }
 }

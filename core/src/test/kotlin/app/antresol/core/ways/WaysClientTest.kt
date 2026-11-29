@@ -65,6 +65,16 @@ class WaysClientTest {
         assertEquals("/api/addons/alpha/x/app", server.takeRequest().path)
     }
 
+    /** The calls that may take long go through another client, which must say the same about the app as the usual one. */
+    @Test
+    fun slowCallsKeepTheLanguageAndTheToken() = runTest {
+        enqueue("""{"title":"Source"}""")
+        client.wayStep("alpha", StepRequest("watch", "movie", 603))
+        val step = server.takeRequest()
+        assertEquals("ru", step.getHeader("Accept-Language"))
+        assertEquals("Bearer tok", step.getHeader("Authorization"))
+    }
+
     @Test
     fun addonIdIsASegmentOfItsOwn() = runTest {
         enqueue("""{"v":1}""")

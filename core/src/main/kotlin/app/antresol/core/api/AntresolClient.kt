@@ -156,9 +156,10 @@ class AntresolClient(
         .addInterceptor(AntresolHeadersInterceptor({ urls.baseUrl }, { token }, language))
         .build()
 
-    /** For calls the server may take long to answer (a trailer's first fetch). */
+    /** For calls the server may take long to answer (a trailer's first fetch, an addon that asks elsewhere). */
     private val slowHttpClient: OkHttpClient by lazy {
-        httpClient.newBuilder().readTimeout(SLOW_READ_TIMEOUT_SEC, TimeUnit.SECONDS).build()
+        // From this client's [httpClient], not the constructor's: these calls say who and in which language they ask too.
+        this.httpClient.newBuilder().readTimeout(SLOW_READ_TIMEOUT_SEC, TimeUnit.SECONDS).build()
     }
 
     /** «Экономия трафика» is on for this device now: video is asked for at 480p (see [DataSaver]). */

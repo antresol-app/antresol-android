@@ -505,7 +505,8 @@ class AntresolClientTest {
         client.subtitlePart("/api/subs/12/6.vtt")
         client.subtitleVtt("/api/subs/12/6.vtt") // one answer: held by the server until whole
         assertEquals("external-audio,subs-partial", server.takeRequest().getHeader("X-Vault-Caps"))
-        assertNull(server.takeRequest().getHeader("X-Vault-Caps")) // (the app's interceptor adds the usual one)
+        // a request that does not ask again carries the usual one, which the client's own interceptor adds (slow calls too)
+        assertEquals("external-audio", server.takeRequest().getHeader("X-Vault-Caps"))
     }
 
     @Test

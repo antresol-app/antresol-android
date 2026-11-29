@@ -1,8 +1,17 @@
 package app.antresol.core.model
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 
 // The `x/app` protocol of the server's addons: what an addon offers to the apps as «ways» (to watch
 // a title, to keep a copy on the server), the steps that lead to a choice, and how a chosen way runs.
@@ -85,7 +94,79 @@ data class AddonSearch(val addonId: String, val label: String)
 
 /** `GET /api/addons/{id}/x/app/search?q=`. */
 @Serializable
-data class WaySearchResults(val titles: List<WayTitle> = emptyList())
+data class WaySearchResults(
+    val titles: List<WayTitle> = emptyList(),
+    /** What the addon offers to do with the searched text; absent from an addon that offers nothing of the kind. */
+    @Serializable(with = SearchCardsSerializer::class) val cards: List<SearchCard> = emptyList(),
+)
+
+/**
+ * A card of an addon's search: one thing the addon can act on. [ref] is opaque (sent back as it came), [way] names
+ * the action and [label] its button; every text is the server's own.
+ */
+@Serializable
+data class SearchCard(
+    val ref: String = "",
+    val way: String = "",
+    val label: String = "",
+    val title: String = "",
+    /** A second line. */
+    val detail: String? = null,
+    /** An absolute URL or a path of the server. */
+    val poster: String? = null,
+    /** The library item the thing already is; 0 or less: none. */
+    val libraryItemId: Long? = null,
+    /** What the action was doing when the card was found. */
+    val state: WayState? = null,
+) {
+    val isValid: Boolean get() = ref.isNotBlank() && way.isNotBlank() && label.isNotBlank() && title.isNotBlank()
+}
+
+/**
+ * The `cards` of a search answer, read one by one so that one broken card costs only itself: anything but a list is no
+ * cards; a card that cannot be read or lacks a required text is left out, as is a [SearchCard.ref] met before. A
+ * [SearchCard.state] that cannot be read leaves its card without one.
+ */
+object SearchCardsSerializer : KSerializer<List<SearchCard>> {
+    private val list = ListSerializer(SearchCard.serializer())
+
+    override val descriptor: SerialDescriptor = list.descriptor
+
+    override fun serialize(encoder: Encoder, value: List<SearchCard>) = list.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): List<SearchCard> {
+        val input = decoder as? JsonDecoder ?: return list.deserialize(decoder)
+        // A JSON array reads as a List of elements; an object or a primitive is not one.
+        val array = input.decodeJsonElement() as? List<*> ?: return emptyList()
+        return array.filterIsInstance<JsonElement>().mapNotNull { input.json.card(it) }.distinctBy { it.ref }
+    }
+
+    private fun Json.card(element: JsonElement): SearchCard? {
+        val fields = element as? JsonObject ?: return null
+        val card = readOrNull(SearchCard.serializer(), JsonObject(fields - "state")) ?: return null
+        val state = fields["state"]?.let { readOrNull(WayState.serializer(), it) }
+        return card.copy(state = state).takeIf { it.isValid }
+    }
+
+    private fun <T> Json.readOrNull(serializer: KSerializer<T>, element: JsonElement): T? = try {
+        decodeFromJsonElement(serializer, element)
+    } catch (e: IllegalArgumentException) {
+        // A SerializationException is one too.
+        null
+    }
+}
+
+/** Body of a card's `step`, `run` and `cancel`: the way and a ref, nothing of a title. */
+@Serializable
+data class CardCall(val way: String, val ref: String)
+
+/** What tells a card from every other: its addon and its ref. */
+data class CardKey(val addonId: String, val ref: String)
+
+/** A card with the addon that found it. */
+data class AddonCard(val addonId: String, val card: SearchCard) {
+    val key: CardKey get() = CardKey(addonId, card.ref)
+}
 
 /** A title an addon found: opens the library card ([libraryItemId]) or the page of a title outside it. */
 @Serializable
@@ -270,6 +351,8 @@ data class WayState(
     val text: String? = null,
     /** The way can be cancelled: «Cancel» joins its menu. */
     val cancel: Boolean = false,
+    /** A search card's way: the library item it made. */
+    val libraryItemId: Long? = null,
 )
 
 /** Body of `POST x/app/cancel`. */

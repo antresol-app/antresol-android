@@ -12,6 +12,7 @@ import app.antresol.core.model.ArtistDetail
 import app.antresol.core.model.AutoSkipRequest
 import app.antresol.core.model.BookDetail
 import app.antresol.core.model.Card
+import app.antresol.core.model.CardCall
 import app.antresol.core.model.ChannelEpg
 import app.antresol.core.model.ChannelGuide
 import app.antresol.core.model.ChannelList
@@ -680,9 +681,9 @@ class AntresolClient(
     /** `GET x/app` of an addon: what it offers the apps. 404 when it has no part for them. */
     suspend fun appInfo(addonId: String): AppInfo = send("GET", addonUrl(addonId, "app"), null)
 
-    /** `GET x/app/search?q=`: the titles an addon finds. */
+    /** `GET x/app/search?q=`: the titles and cards an addon finds; it may take long. */
     suspend fun waySearch(addonId: String, query: String): WaySearchResults =
-        send("GET", addonUrl(addonId, "app", "search") { addQueryParameter("q", query) }, null)
+        sendSlow("GET", addonUrl(addonId, "app", "search") { addQueryParameter("q", query) }, null)
 
     /** `POST x/app/step`: one step of a choice; it may take seconds (the addon looks for sources). */
     suspend fun wayStep(addonId: String, request: StepRequest): WayStep =
@@ -742,6 +743,22 @@ class AntresolClient(
     /** `POST x/app/cancel`: stops what a way started (`done` says what to show). */
     suspend fun wayCancel(addonId: String, request: WayCancelRequest): RunResult =
         send("POST", addonUrl(addonId, "app", "cancel"), jsonBody(request))
+
+    /** `POST x/app/step` of a search card: one step of its choice, from the card's ref or a row's. */
+    suspend fun cardStep(addonId: String, call: CardCall): WayStep =
+        sendSlow("POST", addonUrl(addonId, "app", "step"), jsonBody(call))
+
+    /** `POST x/app/run` of a search card, with the final row's ref; `done` says what to show. */
+    suspend fun cardRun(addonId: String, call: CardCall): RunResult =
+        sendSlow("POST", addonUrl(addonId, "app", "run"), jsonBody(call))
+
+    /** `GET x/app/state?ref=`: the state of the way of the card [ref]. */
+    suspend fun cardState(addonId: String, ref: String): WayStateResponse =
+        send("GET", addonUrl(addonId, "app", "state") { addQueryParameter("ref", ref) }, null)
+
+    /** `POST x/app/cancel` of a search card, with the card's ref. */
+    suspend fun cardCancel(addonId: String, call: CardCall): RunResult =
+        send("POST", addonUrl(addonId, "app", "cancel"), jsonBody(call))
 
     /** `GET /api/play/input/{id}`: what the input is and where it starts; 404 when it is gone. */
     suspend fun inputInfo(id: String): InputInfo = send("GET", url(listOf("api", "play", "input", id)), null)

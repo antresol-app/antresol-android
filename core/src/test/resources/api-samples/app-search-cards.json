@@ -1,0 +1,12 @@
+{"titles":[],"cards":[
+ {"ref":"c-idle","way":"fetch","label":"Download","title":"A very long clip title that has to wrap onto a second line and then be cut off at the very end","detail":"Sample channel · 12:34","poster":"/api/images/local/41/poster","extra":true},
+ {"ref":"c-busy","way":"fetch","label":"Download","title":"Second clip","detail":"Sample channel · 1:02:03","state":{"active":true,"fraction":0.4,"text":"Downloading 40%","cancel":true}},
+ {"ref":"c-have","way":"fetch","label":"Download","title":"Third clip","detail":"Already in the library","libraryItemId":42},
+ {"ref":"c-error","way":"fetch","label":"Download","title":"Fourth clip","state":{"active":false,"text":"This clip is not available"}},
+ "junk", 7, null,
+ {"way":"fetch","label":"Download","title":"No ref"},
+ {"ref":"c-noway","label":"Download","title":"No way"},
+ {"ref":"c-blank","way":"fetch","label":"  ","title":"Blank label"},
+ {"ref":"c-number","way":"fetch","label":"Download","title":7},
+ {"ref":"c-idle","way":"fetch","label":"Download","title":"Same ref again"}
+]}

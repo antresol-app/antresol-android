@@ -79,6 +79,7 @@ class SampleDecodingTest {
         "app-run-pick" to serializer<RunResult>(),
         "app-run-play" to serializer<RunResult>(),
         "app-search" to serializer<WaySearchResults>(),
+        "app-search-cards" to serializer<WaySearchResults>(),
         "app-state" to serializer<WayStateResponse>(),
         "app-step" to serializer<WayStep>(),
         "input-info" to serializer<InputInfo>(),

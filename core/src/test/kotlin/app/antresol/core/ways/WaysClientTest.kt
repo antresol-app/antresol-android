@@ -3,6 +3,7 @@ package app.antresol.core.ways
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
 import app.antresol.core.api.ServerLanguage
+import app.antresol.core.model.CardCall
 import app.antresol.core.model.InputPlay
 import app.antresol.core.model.InputProgressBody
 import app.antresol.core.model.PlayRequest
@@ -17,6 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -28,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /** The `x/app` calls and the core's input player: paths, queries, bodies and how answers are read. */
 class WaysClientTest {
@@ -122,6 +125,63 @@ class WaysClientTest {
         val cancel = server.takeRequest()
         assertEquals("POST /api/addons/alpha/x/app/cancel", "${cancel.method} ${cancel.path}")
         assertEquals("keep", json(cancel)["way"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun cardCallsSendWayAndRefOnly() = runTest {
+        enqueue("""{"title":"Quality","rows":[{"ref":"c-idle:1080","label":"1080p","final":true}]}""")
+        assertEquals("c-idle:1080", client.cardStep("alpha", CardCall("fetch", "c-idle")).rows.single().ref)
+        enqueue("""{"done":"Download started"}""")
+        assertEquals("Download started", client.cardRun("alpha", CardCall("fetch", "c-idle:1080")).done)
+        enqueue("""{"ways":{"fetch":{"active":false,"libraryItemId":43}}}""")
+        assertEquals(43L, client.cardState("alpha", "r&1+2#3").ways.getValue("fetch").libraryItemId)
+        enqueue("""{"done":"Cancelled"}""")
+        assertEquals("Cancelled", client.cardCancel("alpha", CardCall("fetch", "c-idle")).done)
+
+        for ((path, ref) in listOf("step" to "c-idle", "run" to "c-idle:1080")) {
+            val request = server.takeRequest()
+            assertEquals("POST /api/addons/alpha/x/app/$path", "${request.method} ${request.path}")
+            assertEquals("ru", request.getHeader("Accept-Language"))
+            val body = json(request)
+            assertEquals(setOf("way", "ref"), body.keys)
+            assertEquals("fetch", body["way"]!!.jsonPrimitive.content)
+            assertEquals(ref, body["ref"]!!.jsonPrimitive.content)
+        }
+        val state = server.takeRequest()
+        assertEquals("GET", state.method)
+        assertEquals("/api/addons/alpha/x/app/state", state.requestUrl!!.encodedPath)
+        assertEquals(setOf("ref"), state.requestUrl!!.queryParameterNames)
+        assertEquals("r&1+2#3", state.requestUrl!!.queryParameter("ref"))
+        val cancel = server.takeRequest()
+        assertEquals("POST /api/addons/alpha/x/app/cancel", "${cancel.method} ${cancel.path}")
+        assertEquals(setOf("way", "ref"), json(cancel).keys)
+    }
+
+    @Test
+    fun theSearchTextIsEncodedWhole() = runTest {
+        val hostile = "https://example.com/v?x=1&y=a+b%20#t=5 мир"
+        for (query in listOf(hostile, hostile + "a+&%#".repeat(400))) {
+            enqueue("""{"titles":[]}""")
+            client.waySearch("alpha", query)
+            val request = server.takeRequest()
+            val sent = request.path!!
+            assertTrue(sent, sent.startsWith("/api/addons/alpha/x/app/search?q="))
+            val encoded = sent.substringAfter("?q=")
+            for (escape in listOf("%2B", "%26", "%23", "%2520", "%3F", "%3D")) assertTrue("$escape in $encoded", escape in encoded)
+            for (raw in listOf("+", "&", "#", " ", "?")) assertFalse("a raw '$raw' in $encoded", raw in encoded)
+            assertEquals(query, request.requestUrl!!.queryParameter("q"))
+        }
+    }
+
+    @Test
+    fun aSearchSlowerThanTheUsualTimeoutIsWaitedFor() = runTest {
+        val impatient = OkHttpClient.Builder().readTimeout(200, TimeUnit.MILLISECONDS).build()
+        val slow = AntresolClient(server.url("/").toString(), impatient, language = { ServerLanguage.RU }, token = "tok")
+        server.enqueue(MockResponse().setBody("""{"titles":[]}""").setBodyDelay(600, TimeUnit.MILLISECONDS))
+        assertTrue(slow.waySearch("alpha", "clip").titles.isEmpty())
+        val request = server.takeRequest()
+        assertEquals("ru", request.getHeader("Accept-Language"))
+        assertEquals("Bearer tok", request.getHeader("Authorization"))
     }
 
     @Test
@@ -232,6 +292,6 @@ class WaysClientTest {
         val title = client.title("movie", 603)
         assertEquals(42L, title.libraryItemId)
         assertEquals("/api/title/movie/603", server.takeRequest().path)
-        assertNull(server.takeRequest(10, java.util.concurrent.TimeUnit.MILLISECONDS))
+        assertNull(server.takeRequest(10, TimeUnit.MILLISECONDS))
     }
 }

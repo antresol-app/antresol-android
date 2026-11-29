@@ -117,7 +117,7 @@ class PhoneCardsUiTest {
         shot("card-phone-running")
 
         fake.cardStates["c-idle"] = """{"active":false,"libraryItemId":${FakeServer.MOVIE_ID}}"""
-        waitFor(inCard(first, "search-card-open"))
+        waitAcrossRounds { exists(inCard(first, "search-card-open")) }
         settle()
         shot("card-phone-ready")
         tap(first, "search-card-open")
@@ -163,10 +163,11 @@ class PhoneCardsUiTest {
         waitFor(inCard(first, "search-card-action"))
         settle()
         fake.addonSearchDelayMs = 4_000
-        val questions = stateQuestions()
         compose.onNode(hasTestTag("search-field")).performTextReplacement("https://example.com/second")
         settle()
         assertTrue("the old text's cards are gone before the addon answered", !exists(hasTestTag("search-card")))
+        // One of them was working: nothing is asked about it any more.
+        val questions = stateQuestions()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
         settle()
         assertEquals(questions, stateQuestions())
@@ -179,7 +180,7 @@ class PhoneCardsUiTest {
         paste()
         waitFor(inCard(first, "search-card-action"))
         // One card is working: it is asked about again and again.
-        waitUntil { fake.addonCalls.count { it.startsWith("GET app/state?ref=c-busy") } >= 3 }
+        waitAcrossRounds { fake.addonCalls.count { it.startsWith("GET app/state?ref=c-busy") } >= 3 }
         compose.onNode(hasTestTag("tab-Home")).performClick()
         waitFor(hasText("Continue Watching"))
         settle()
@@ -330,6 +331,12 @@ class PhoneCardsUiTest {
     }
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 15_000) = waitUntil(timeoutMs) { exists(matcher) }
+
+    /** [waitUntil] for what only a later round of state questions brings: the app's clock runs ten times as fast. */
+    private fun waitAcrossRounds(condition: () -> Boolean) = waitUntil {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(450))
+        condition()
+    }
 
     private fun shot(name: String) {
         compose.waitForIdle()

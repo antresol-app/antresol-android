@@ -62,4 +62,54 @@ class WebVttTest {
         assertEquals(true, WebVtt.hasCue(vtt, 3_621_000, 3_700_000))
         assertEquals(false, WebVtt.hasCue("WEBVTT\n\n", 0, 10_000_000))
     }
+
+    /** A cue every ten seconds over each of the stretches (seconds). */
+    private fun cues(vararg stretches: IntRange): String =
+        "WEBVTT\n\n" + stretches.flatMap { it.step(10) }.joinToString("") { sec ->
+            "${WebVtt.formatTimestamp(sec * 1_000L)} --> ${WebVtt.formatTimestamp(sec * 1_000L + 4_000)}\ncue $sec\n\n"
+        }
+
+    @Test
+    fun aReloadIsMeasuredAgainstWhatThePlayerHolds() {
+        // the player was given a text with cues to 790 s; the server's later answers hold more
+        val held = cues(0..300, 690..790)
+        val before = cues(0..400, 690..1290) // the answer before: not loaded (it had cues there already)
+        val fresh = cues(0..500, 690..1290)
+        // against the answer before, nothing would be new at 800 s; the player has no cue there
+        assertEquals(false, WebVtt.hasCue(held, 795_000, 860_000))
+        assertEquals(true, WebVtt.hasCue(before, 795_000, 860_000))
+        assertEquals(true, WebVtt.reloadHelps(held, fresh, 800_000))
+        // while the player's text has cues around the playhead, no reload
+        assertEquals(false, WebVtt.reloadHelps(held, fresh, 730_000))
+        // nothing to gain from a text without cues there
+        assertEquals(false, WebVtt.reloadHelps(held, cues(0..500), 800_000))
+        // nothing loaded yet
+        assertEquals(true, WebVtt.reloadHelps(null, fresh, 800_000))
+    }
+
+    @Test
+    fun aMovingPlayheadKeepsCuesAroundItAsTheAnswersGrow() {
+        // answers of a track the server extracts: its head grows, and quick passes add stretches ahead
+        val answers = listOf(
+            cues(0..100, 700..1300),
+            cues(0..200, 700..1300),
+            cues(0..300, 700..1300),
+            cues(0..400, 700..1300, 1250..1850),
+            cues(0..500, 700..1300, 1250..1850),
+            cues(0..600, 700..1300, 1250..1850, 1800..2400),
+        )
+        var held: String? = null
+        var reloads = 0
+        answers.forEachIndexed { i, text ->
+            val at = (720_000L + i * 250_000L) // the viewer moves on 250 s per answer
+            if (WebVtt.reloadHelps(held, text, at)) {
+                held = text
+                reloads++
+            }
+            if (WebVtt.hasCue(text, at - WebVtt.NEAR_BEHIND_MS, at + WebVtt.NEAR_AHEAD_MS)) {
+                assertEquals("cues around ${at / 1000} s", true, WebVtt.hasCue(held.orEmpty(), at - WebVtt.NEAR_BEHIND_MS, at + WebVtt.NEAR_AHEAD_MS))
+            }
+        }
+        assertEquals(true, reloads in 2..4) // reloaded when needed, not at every answer
+    }
 }

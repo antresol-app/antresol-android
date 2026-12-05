@@ -379,6 +379,9 @@ open class VideoPlayerViewModel(
     private var reporter: PlaybackReporter? = null
     private val rawSubtitles = HashMap<String, String>()
 
+    /** The text of each track in [rawSubtitles] the player was last given (the file written for it): behind [rawSubtitles] while the server delivers a track in parts. */
+    private val loadedSubtitles = HashMap<String, String>()
+
     /** The subtitle URLs whose text in [rawSubtitles] is the whole track (the server may answer with the cues extracted so far). */
     private val wholeSubtitles = HashSet<String>()
     private var skip: SkipTracker? = null
@@ -653,6 +656,7 @@ open class VideoPlayerViewModel(
         session = newSession
         selectedSubtitle = null
         rawSubtitles.clear()
+        loadedSubtitles.clear()
         wholeSubtitles.clear()
         val opened = openOrStop(newSession) { newSession.open(startMs) }
         val duration = opened.play.durationMs.takeIf { it > 0 } ?: fallbackDurationMs
@@ -776,6 +780,7 @@ open class VideoPlayerViewModel(
         endedPlayback = false
         selectedSubtitle = null
         rawSubtitles.clear()
+        loadedSubtitles.clear()
         wholeSubtitles.clear()
         val key = client.mediaKeys.get(Duration.ofMillis((play.durationMs - startMs).coerceAtLeast(0) + DIRECT_KEY_MARGIN_MS))
         val subtitles = play.subtitles.filter { it.url.isNotBlank() }.map { track ->
@@ -1061,28 +1066,24 @@ open class VideoPlayerViewModel(
     /**
      * A track the server has extracted only in part (the first extraction of a file reads all of it,
      * minutes) is asked for again until it is whole. The stream is loaded again with the new text when
-     * the current position has cues in it now and had none before, and with the whole track. Runs in
-     * [subtitleJob]: choosing another track ends it, and what is shown stays when an ask fails.
+     * the current position has cues in it and the text the player holds has none there
+     * ([loadedSubtitles], not the answer before), and with the whole track. Runs in [subtitleJob]:
+     * choosing another track ends it, and what is shown stays when asking fails.
      */
     private suspend fun followSubtitles(url: String, first: SubtitlePart) {
         try {
             val whole = SubtitleFetch.whole(first, { client.subtitlePart(url) }, { text ->
-                val at = currentFileMs()
-                val before = rawSubtitles[url].orEmpty()
                 rawSubtitles[url] = text
-                if (!WebVtt.hasCue(before, at - SUBTITLE_NEAR_BEHIND_MS, at + SUBTITLE_NEAR_AHEAD_MS) &&
-                    WebVtt.hasCue(text, at - SUBTITLE_NEAR_BEHIND_MS, at + SUBTITLE_NEAR_AHEAD_MS)
-                ) {
-                    reloadSubtitles(url)
-                }
+                // against what the player holds, not the answer before: that one may be ahead of it
+                if (WebVtt.reloadHelps(loadedSubtitles[url], text, currentFileMs())) reloadSubtitles(url)
             })
             rawSubtitles[url] = whole
             wholeSubtitles += url
-            reloadSubtitles(url)
+            if (loadedSubtitles[url] != whole) reloadSubtitles(url)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // choosing the track again asks again
+            // given up (or the track is gone): what is shown stays; choosing the track again asks again
         }
     }
 
@@ -1476,6 +1477,7 @@ open class VideoPlayerViewModel(
     private suspend fun subtitleConfiguration(opened: VideoSource): MediaItem.SubtitleConfiguration? {
         val track = selectedSubtitle ?: return null
         val raw = rawSubtitles[track.url] ?: return null
+        track.url?.let { loadedSubtitles[it] = raw }
         val file = File(subtitleDir, "${session?.fileId}-${track.index}-${opened.timeline.startMs}.vtt")
         withContext(Dispatchers.IO) {
             subtitleDir.mkdirs()
@@ -1694,9 +1696,6 @@ open class VideoPlayerViewModel(
         private const val END_GUARD_MS = 1_000L
         private const val MAX_RECOVERIES = 2
         private const val HEALTHY_PLAYBACK_MS = 30_000L
-        /** The cues a partial subtitle answer must hold around the position to be worth loading the stream again for. */
-        private const val SUBTITLE_NEAR_BEHIND_MS = 5_000L
-        private const val SUBTITLE_NEAR_AHEAD_MS = 60_000L
         private const val SUBTITLE_ID = "antresol-subtitle"
         private const val HTTP_GONE = 410
         private const val DIRECT_KEY_MARGIN_MS = 60 * 60 * 1000L

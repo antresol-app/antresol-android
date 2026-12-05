@@ -344,7 +344,8 @@ class AntresolClient(
      * so far, marked partial; ask again after [SubtitlePart.retryAfterSec] (see [SubtitleFetch]).
      */
     suspend fun subtitlePart(url: String): SubtitlePart {
-        val response = execute(Request.Builder().url(requireNotNull(urls.resolve(url))).get().build())
+        // the server holds the answer up to ~25 s while it extracts: not under the 30 s of the usual client
+        val response = execute(Request.Builder().url(requireNotNull(urls.resolve(url))).get().build(), http = slowHttpClient)
         return SubtitlePart(
             text = response.body,
             partial = response.headers["X-Vault-Partial"] == "1",

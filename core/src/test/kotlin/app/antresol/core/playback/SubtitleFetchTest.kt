@@ -82,4 +82,81 @@ class SubtitleFetchTest {
         assertEquals(emptyList<String>(), seen) // nothing new came: nothing to show
         assertEquals(3, s.asked)
     }
+
+    @Test
+    fun theFirstAnswerRetriesATimeoutAfterAGrowingPause() = runTest {
+        val s = Script(ArrayDeque(listOf(java.net.SocketTimeoutException("timeout"), java.net.SocketTimeoutException("timeout"), part("cues so far", partial = true))))
+        assertEquals("cues so far", SubtitleFetch.first(s::ask, s::pause).text)
+        assertEquals(listOf(3L, 6L), s.pauses)
+    }
+
+    @Test
+    fun theFirstAnswerGivesUpOnTimeoutsAfterTheAttempts() = runTest {
+        val s = Script(ArrayDeque(List(SubtitleFetch.FIRST_ATTEMPTS) { java.net.SocketTimeoutException("timeout") }))
+        try {
+            SubtitleFetch.first(s::ask, s::pause)
+            fail("expected the error")
+        } catch (e: java.net.SocketTimeoutException) {
+            assertEquals(SubtitleFetch.FIRST_ATTEMPTS, s.asked)
+        }
+    }
+
+    @Test
+    fun backoffGrowsToThirtySeconds() {
+        assertEquals(listOf(3L, 6L, 12L, 24L, 30L, 30L), (1..6).map(SubtitleFetch::backoffSec))
+    }
+
+    @Test
+    fun aTrackIsLetGoAfterTheFailuresInARow() = runTest {
+        val s = Script(ArrayDeque(List(SubtitleFetch.MAX_FAILURES + 3) { java.io.IOException("offline") }))
+        val seen = ArrayList<String>()
+        try {
+            SubtitleFetch.whole(part("so far", partial = true, retry = 5), s::ask, { seen += it }, s::pause)
+            fail("expected the error")
+        } catch (e: java.io.IOException) {
+            assertEquals("offline", e.message)
+        }
+        assertEquals(SubtitleFetch.MAX_FAILURES, s.asked)
+        assertEquals(listOf(5L, 3L, 6L, 12L, 24L, 30L), s.pauses)
+        assertEquals(emptyList<String>(), seen)
+    }
+
+    @Test
+    fun aGoodAnswerStartsTheCountAgain() = runTest {
+        val n = SubtitleFetch.MAX_FAILURES - 1
+        val answers = ArrayList<Any>()
+        repeat(n) { answers += java.io.IOException("offline") }
+        answers += part("more", partial = true, retry = 1)
+        repeat(n) { answers += ApiException(status = 502, message = "bad gateway") }
+        answers += part("whole")
+        val s = Script(ArrayDeque(answers))
+        assertEquals("whole", SubtitleFetch.whole(part("so far", partial = true, retry = 1), s::ask, {}, s::pause))
+    }
+
+    @Test
+    fun aMissingOrForbiddenTrackIsNotAskedForAgain() = runTest {
+        for (status in listOf(401, 403, 404, 410)) {
+            val s = Script(ArrayDeque(listOf<Any>(ApiException(status = status, message = "no"), part("never"))))
+            try {
+                SubtitleFetch.whole(part("so far", partial = true, retry = 1), s::ask, {}, s::pause)
+                fail("expected the error for $status")
+            } catch (e: ApiException) {
+                assertEquals(status, e.status)
+            }
+            assertEquals("asks for $status", 1, s.asked)
+        }
+    }
+
+    @Test
+    fun aTimeoutOrARateLimitIsAskedAgain() = runTest {
+        val s = Script(ArrayDeque(listOf<Any>(ApiException(status = 408, message = "timeout"), ApiException(status = 429, message = "slow down"), part("whole"))))
+        assertEquals("whole", SubtitleFetch.whole(part("so far", partial = true, retry = 1), s::ask, {}, s::pause))
+    }
+
+    @Test
+    fun aBusyServerIsWaitedOutHoweverLong() = runTest {
+        val s = Script(ArrayDeque<Any>(List(SubtitleFetch.MAX_FAILURES * 3) { busy(2) } + part("whole")))
+        assertEquals("whole", SubtitleFetch.whole(part("so far", partial = true, retry = 1), s::ask, {}, s::pause))
+        assertEquals(true, s.pauses.drop(1).all { it == 2L })
+    }
 }

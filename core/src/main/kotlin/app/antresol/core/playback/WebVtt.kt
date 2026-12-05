@@ -52,6 +52,23 @@ object WebVtt {
         return false
     }
 
+    /** How far behind and ahead of the playhead a text the player holds should have cues. */
+    const val NEAR_BEHIND_MS = 5_000L
+    const val NEAR_AHEAD_MS = 60_000L
+
+    /**
+     * Whether giving a player that holds [loaded] (the text it was last given, null for none) the
+     * [fresh] text of a track the server delivers in parts brings it cues it lacks around [atMs] (file
+     * time). Loading restarts the stream, so it is done only when it helps: the text the player holds
+     * has no cue near the playhead and the fresh one has. (The text asked for last time is not the
+     * one the player holds: it may be ahead of it.)
+     */
+    fun reloadHelps(loaded: String?, fresh: String, atMs: Long): Boolean {
+        val from = atMs - NEAR_BEHIND_MS
+        val to = atMs + NEAR_AHEAD_MS
+        return !hasCue(loaded.orEmpty(), from, to) && hasCue(fresh, from, to)
+    }
+
     /** Parses `hh:mm:ss.ttt` or `mm:ss.ttt` into milliseconds. */
     fun parseTimestamp(text: String): Long? {
         val parts = text.trim().split(':')

@@ -37,6 +37,12 @@ class AntresolHeadersInterceptor(
 const val CAPS_HEADER = "X-Vault-Caps"
 const val CAPS = "external-audio"
 
+/**
+ * [CAPS] and "subs-partial": the caller asks again for a subtitle track the server answers partly (marked
+ * `X-Vault-Partial`), so the server may answer with the cues so far at once instead of holding the request.
+ */
+const val CAPS_SUBS_PARTIAL = "$CAPS,subs-partial"
+
 /** Same scheme, host and port: the only URLs that may receive the device token. */
 internal fun HttpUrl.isSameOrigin(other: HttpUrl): Boolean =
     scheme == other.scheme && host == other.host && port == other.port

@@ -56,17 +56,21 @@ object WebVtt {
     const val NEAR_BEHIND_MS = 5_000L
     const val NEAR_AHEAD_MS = 60_000L
 
+    /** Where the player's text should still have cues ahead: from this far to [NEAR_AHEAD_MS] (a reload takes seconds). */
+    const val HORIZON_MS = 20_000L
+
     /**
      * Whether giving a player that holds [loaded] (the text it was last given, null for none) the
      * [fresh] text of a track the server delivers in parts brings it cues it lacks around [atMs] (file
      * time). Loading restarts the stream, so it is done only when it helps: the text the player holds
-     * has no cue near the playhead and the fresh one has. (The text asked for last time is not the
-     * one the player holds: it may be ahead of it.)
+     * has no cue in the stretch ahead of the playhead ([HORIZON_MS] to [NEAR_AHEAD_MS], before it runs
+     * out under the viewer) or none near it at all (after a seek), and the fresh one has. (The text
+     * asked for last time is not the one the player holds: it may be ahead of it.)
      */
     fun reloadHelps(loaded: String?, fresh: String, atMs: Long): Boolean {
-        val from = atMs - NEAR_BEHIND_MS
-        val to = atMs + NEAR_AHEAD_MS
-        return !hasCue(loaded.orEmpty(), from, to) && hasCue(fresh, from, to)
+        val held = loaded.orEmpty()
+        fun lacks(from: Long, to: Long) = !hasCue(held, atMs + from, atMs + to) && hasCue(fresh, atMs + from, atMs + to)
+        return lacks(-NEAR_BEHIND_MS, NEAR_AHEAD_MS) || lacks(HORIZON_MS, NEAR_AHEAD_MS)
     }
 
     /** Parses `hh:mm:ss.ttt` or `mm:ss.ttt` into milliseconds. */

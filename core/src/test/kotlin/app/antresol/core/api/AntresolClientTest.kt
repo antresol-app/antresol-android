@@ -405,6 +405,17 @@ class AntresolClientTest {
     }
 
     @Test
+    fun aSubtitleRequestSaysItAsksAgainForPartialAnswers() = runTest {
+        client.token = "t"
+        enqueue("WEBVTT\n")
+        enqueue("WEBVTT\n")
+        client.subtitlePart("/api/subs/12/6.vtt")
+        client.subtitleVtt("/api/subs/12/6.vtt") // one answer: held by the server until whole
+        assertEquals("external-audio,subs-partial", server.takeRequest().getHeader("X-Vault-Caps"))
+        assertNull(server.takeRequest().getHeader("X-Vault-Caps")) // (the app's interceptor adds the usual one)
+    }
+
+    @Test
     fun noSubtitleCueYetIsA503WithRetryAfter() = runTest {
         client.token = "t"
         enqueue("""{"error":"busy"}""", code = 503, headers = mapOf("Retry-After" to "5"))

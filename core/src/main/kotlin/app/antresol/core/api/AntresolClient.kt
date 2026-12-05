@@ -335,17 +335,22 @@ class AntresolClient(
         throw error
     }
 
-    /** Downloads a WebVTT subtitle (`SubTrack.url`); subtitles need the Bearer header, not `mk`. */
-    suspend fun subtitleVtt(url: String): String = subtitlePart(url).text
+    /** Downloads a WebVTT subtitle (`SubTrack.url`); subtitles need the Bearer header, not `mk`. One answer, as the server has it. */
+    suspend fun subtitleVtt(url: String): String = subtitlePart(url, asksAgain = false).text
 
     /**
      * A subtitle track as the server has it now. An embedded track the server is still extracting
      * is answered with a 503 (no cue yet: [ApiException.retryAfterSec]) and then with the cues read
      * so far, marked partial; ask again after [SubtitlePart.retryAfterSec] (see [SubtitleFetch]).
+     * [asksAgain]: the caller does that, so the request says so (`subs-partial`) and the server may
+     * answer with the cues so far at once; otherwise it holds the request until the track is whole.
      */
-    suspend fun subtitlePart(url: String): SubtitlePart {
+    suspend fun subtitlePart(url: String, asksAgain: Boolean = true): SubtitlePart {
         // the server holds the answer up to ~25 s while it extracts: not under the 30 s of the usual client
-        val response = execute(Request.Builder().url(requireNotNull(urls.resolve(url))).get().build(), http = slowHttpClient)
+        val request = Request.Builder().url(requireNotNull(urls.resolve(url))).get()
+            .apply { if (asksAgain) header(CAPS_HEADER, CAPS_SUBS_PARTIAL) }
+            .build()
+        val response = execute(request, http = slowHttpClient)
         return SubtitlePart(
             text = response.body,
             partial = response.headers["X-Vault-Partial"] == "1",

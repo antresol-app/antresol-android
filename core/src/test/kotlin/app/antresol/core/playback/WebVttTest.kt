@@ -79,12 +79,24 @@ class WebVttTest {
         assertEquals(false, WebVtt.hasCue(held, 795_000, 860_000))
         assertEquals(true, WebVtt.hasCue(before, 795_000, 860_000))
         assertEquals(true, WebVtt.reloadHelps(held, fresh, 800_000))
-        // while the player's text has cues around the playhead, no reload
+        // while the player's text has cues ahead of the playhead, no reload
         assertEquals(false, WebVtt.reloadHelps(held, fresh, 730_000))
         // nothing to gain from a text without cues there
         assertEquals(false, WebVtt.reloadHelps(held, cues(0..500), 800_000))
         // nothing loaded yet
         assertEquals(true, WebVtt.reloadHelps(null, fresh, 800_000))
+    }
+
+    @Test
+    fun aReloadComesBeforeTheHeldTextRunsOut() {
+        val held = cues(0..300, 690..790)
+        val fresh = cues(0..500, 690..1290)
+        // playing on from 700 s, 5 s at a time: the reload is not left until the held cues are used up
+        val at = (700_000L..800_000L step 5_000L).first { WebVtt.reloadHelps(held, fresh, it) }
+        assertEquals(775_000L, at) // no cue of the held text in [at + 20 s, at + 60 s] from here on
+        assertEquals(true, WebVtt.hasCue(held, at, at + 10_000)) // the viewer still sees cues
+        // a silent stretch the fresh text has no cue in either is no reason to reload
+        assertEquals(false, WebVtt.reloadHelps(held, held, 775_000))
     }
 
     @Test

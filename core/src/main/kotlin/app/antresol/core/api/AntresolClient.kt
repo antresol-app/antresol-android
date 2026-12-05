@@ -88,6 +88,7 @@ import app.antresol.core.model.WayProgressBody
 import app.antresol.core.model.WaySearchResults
 import app.antresol.core.model.WayStateResponse
 import app.antresol.core.model.WayStep
+import app.antresol.core.playback.SubtitlePart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -335,8 +336,21 @@ class AntresolClient(
     }
 
     /** Downloads a WebVTT subtitle (`SubTrack.url`); subtitles need the Bearer header, not `mk`. */
-    suspend fun subtitleVtt(url: String): String =
-        execute(Request.Builder().url(requireNotNull(urls.resolve(url))).get().build()).body
+    suspend fun subtitleVtt(url: String): String = subtitlePart(url).text
+
+    /**
+     * A subtitle track as the server has it now. An embedded track the server is still extracting
+     * is answered with a 503 (no cue yet: [ApiException.retryAfterSec]) and then with the cues read
+     * so far, marked partial; ask again after [SubtitlePart.retryAfterSec] (see [SubtitleFetch]).
+     */
+    suspend fun subtitlePart(url: String): SubtitlePart {
+        val response = execute(Request.Builder().url(requireNotNull(urls.resolve(url))).get().build())
+        return SubtitlePart(
+            text = response.body,
+            partial = response.headers["X-Vault-Partial"] == "1",
+            retryAfterSec = response.headers["Retry-After"]?.trim()?.toLongOrNull(),
+        )
+    }
 
     // endregion
 

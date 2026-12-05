@@ -392,6 +392,32 @@ class AntresolClientTest {
     }
 
     @Test
+    fun aSubtitleAnswerSaysWhetherItIsPartial() = runTest {
+        client.token = "t"
+        enqueue("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n", headers = mapOf("X-Vault-Partial" to "1", "Retry-After" to "5"))
+        enqueue("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n")
+        val part = client.subtitlePart("/api/subs/12/6.vtt")
+        assertTrue(part.partial)
+        assertEquals(5L, part.retryAfterSec)
+        val whole = client.subtitlePart("/api/subs/12/6.vtt")
+        assertFalse(whole.partial)
+        assertNull(whole.retryAfterSec)
+    }
+
+    @Test
+    fun noSubtitleCueYetIsA503WithRetryAfter() = runTest {
+        client.token = "t"
+        enqueue("""{"error":"busy"}""", code = 503, headers = mapOf("Retry-After" to "5"))
+        try {
+            client.subtitlePart("/api/subs/12/6.vtt")
+            fail("expected 503")
+        } catch (e: ApiException) {
+            assertEquals(503, e.status)
+            assertEquals(5L, e.retryAfterSec)
+        }
+    }
+
+    @Test
     fun tokenIsNeverSentToAnotherHost() = runTest {
         val other = MockWebServer().apply { start() }
         try {

@@ -41,6 +41,17 @@ object WebVtt {
         return out.joinToString("\n\n")
     }
 
+    /** Whether a cue of [vtt] is on screen at some moment of [fromMs, toMs] (file times). */
+    fun hasCue(vtt: String, fromMs: Long, toMs: Long): Boolean {
+        for (line in vtt.lineSequence()) {
+            val match = TIMING.find(line) ?: continue
+            val start = parseTimestamp(match.groupValues[2]) ?: continue
+            val end = parseTimestamp(match.groupValues[4]) ?: continue
+            if (start <= toMs && end >= fromMs) return true
+        }
+        return false
+    }
+
     /** Parses `hh:mm:ss.ttt` or `mm:ss.ttt` into milliseconds. */
     fun parseTimestamp(text: String): Long? {
         val parts = text.trim().split(':')

@@ -50,4 +50,16 @@ class WebVttTest {
         assertNull(WebVtt.parseTimestamp("garbage"))
         assertEquals("01:02:03.004", WebVtt.formatTimestamp(3_723_004))
     }
+
+    @Test
+    fun findsACueInAStretch() {
+        // the cues: 1.000-3.500, 9.000-12.250 and 1:00:20.500-1:00:22.000
+        assertEquals(true, WebVtt.hasCue(vtt, 0, 1_000))
+        assertEquals(false, WebVtt.hasCue(vtt, 4_000, 8_900))
+        assertEquals(true, WebVtt.hasCue(vtt, 4_000, 9_000))
+        assertEquals(true, WebVtt.hasCue(vtt, 12_000, 60_000))
+        assertEquals(false, WebVtt.hasCue(vtt, 13_000, 3_600_000))
+        assertEquals(true, WebVtt.hasCue(vtt, 3_621_000, 3_700_000))
+        assertEquals(false, WebVtt.hasCue("WEBVTT\n\n", 0, 10_000_000))
+    }
 }

@@ -96,7 +96,9 @@ The answers cover the phone and TV builds.
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (music and audiobooks in the background), `POST_NOTIFICATIONS` (phone,
   playback controls), `WAKE_LOCK` (playback), `CHANGE_WIFI_MULTICAST_STATE` (a Wi-Fi multicast lock while
   looking for servers on the home network; no location permission), `CAMERA` (phone only, asked on the
-  «Sign in a TV» screen to read the TV's QR code; the camera is not required, the code can be typed).
+  «Sign in a TV» screen to read the TV's QR code; the camera is not required, the code can be typed). No microphone
+  permission: the TV's voice search button hands the voice to the system's speech recognizer and the app gets only the
+  text it heard (the button is shown only where the TV has such a recognizer).
 
 ## TV home screen (Watch Next, the «Antresol» channel): permissions
 

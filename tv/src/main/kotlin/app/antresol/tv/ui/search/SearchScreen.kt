@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -50,6 +52,7 @@ import app.antresol.tv.ui.components.FocusMemory
 import app.antresol.tv.ui.components.LoadingView
 import app.antresol.tv.ui.components.MessageView
 import app.antresol.tv.ui.components.OptionsPanel
+import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.SegmentedPills
 import app.antresol.tv.ui.components.ShelfRow
@@ -57,6 +60,7 @@ import app.antresol.tv.ui.components.TvIcons
 import app.antresol.tv.ui.components.TvTextField
 import app.antresol.tv.ui.components.VerticalShelfScrolling
 import app.antresol.tv.ui.components.rememberFocusMemory
+import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.tv.ui.components.remembersFocus
 import app.antresol.tv.ui.components.remembersGroupFocus
 import app.antresol.tv.ui.components.trapHorizontalFocus
@@ -71,15 +75,18 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlinx.coroutines.launch
 
 private const val FIELD_KEY = "search/field"
+private const val VOICE_KEY = "search/voice"
 
 /** The Browse tiles under an empty search: where each one leads. */
 enum class BrowseTarget { Movies, Shows, Music }
 
 /**
- * Search: the page title, a text field (OK opens the keyboard), scope pills and, while the query is
- * blank, the Browse tiles of every library; then result rows by section. OK on a song plays it, long
+ * Search: the page title, a text field (OK opens the keyboard) with a microphone button beside it (voice search,
+ * only where the TV has a speech recognizer), scope pills and, while the query is blank, the Browse tiles of
+ * every library; then result rows by section. OK on a song plays it, long
  * press opens its album.
  */
 @Composable
@@ -94,6 +101,12 @@ fun SearchScreen(
     onPanelOpenChanged: (Boolean) -> Unit = {},
 ) {
     val focus = rememberFocusMemory()
+    val uiScope = rememberCoroutineScope()
+    // The phrase searches as if typed; the recognizer's window closed (a phrase or not), focus is back on the button.
+    val speak = rememberVoiceSearch(
+        onSpoken = viewModel::onQueryChange,
+        onReturned = { uiScope.launch { focus.requester(VOICE_KEY).tryRequestFocus() } },
+    )
     LaunchedEffect(viewModel.sheetOf != null) { onPanelOpenChanged(viewModel.sheetOf != null) }
     // Back from a title page: what the kid asked there shows on the results.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshAsks() }
@@ -121,17 +134,32 @@ fun SearchScreen(
                 Box(Modifier.fillMaxWidth().padding(horizontal = ScreenPaddingH)) {
                     Column(Modifier.width(FIELD_WIDTH), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(stringResource(R.string.nav_search), style = Antresol.typography.pageTitle)
-                        TvTextField(
-                            value = viewModel.query,
-                            onValueChange = viewModel::onQueryChange,
-                            placeholder = stringResource(TvR.string.search_tv_hint),
-                            onSubmit = {},
-                            imeAction = ImeAction.Search,
-                            leadingIcon = AntresolIcons.Search,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .remembersFocus(focus, FIELD_KEY),
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TvTextField(
+                                value = viewModel.query,
+                                onValueChange = viewModel::onQueryChange,
+                                placeholder = stringResource(TvR.string.search_tv_hint),
+                                onSubmit = {},
+                                imeAction = ImeAction.Search,
+                                leadingIcon = AntresolIcons.Search,
+                                focusRightAtEnd = speak != null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .remembersFocus(focus, FIELD_KEY),
+                            )
+                            if (speak != null) {
+                                // As tall as the field, round.
+                                PillButton(
+                                    text = "",
+                                    onClick = speak,
+                                    icon = AntresolIcons.Mic,
+                                    contentDescription = stringResource(TvR.string.search_voice),
+                                    modifier = Modifier
+                                        .size(VOICE_BUTTON_SIZE)
+                                        .remembersFocus(focus, VOICE_KEY),
+                                )
+                            }
+                        }
                         SegmentedPills(
                             options = scopeLabels,
                             selectedIndex = viewModel.scope.ordinal,
@@ -320,6 +348,9 @@ private val BrowseTarget.gradient: String
     }
 
 private val FIELD_WIDTH = 720.dp
+
+/** The microphone button: the height of the field beside it. */
+private val VOICE_BUTTON_SIZE = 52.dp
 
 @Composable
 private fun Placeholder(content: @Composable () -> Unit) {

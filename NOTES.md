@@ -244,7 +244,14 @@ Running log between milestones. Newest entries at the bottom.
   - Background (ON_STOP): pause, flush, DELETE the HLS session; ON_START reopens it paused at the same spot.
   - Next episode: on end, "Up Next" with a 10 s countdown (Play Now / Back), then the next episode resumes.
 - `TvTextField`: Up/Down leave the field (a single-line field otherwise eats them), so search results are
-  reachable with the D-pad.
+  reachable with the D-pad. With `focusRightAtEnd` a Right at the end of the text goes on to the control beside the
+  field (the field keeps the cursor as a `TextFieldValue` to know where it is; a text the screen sets puts it at the end).
+- Voice search (Search page): a round glass microphone button (`PillButton`, `AntresolIcons.Mic`) right of the field, shown
+  only when `queryIntentActivities(RECOGNIZE_SPEECH)` finds an app (the `<queries>` entry in the TV manifest; a box without
+  Google's has none). It starts `ACTION_RECOGNIZE_SPEECH` (free-form, one result, `EXTRA_LANGUAGE` = the activity resources' locale, which
+  is the profile's interface language, not the TV's) through `rememberLauncherForActivityResult`; the first phrase goes to
+  `SearchViewModel.onQueryChange`, a cancel or a blank changes nothing, and focus returns to the button either way. The system's
+  recognizer hears the voice, so there is no `RECORD_AUDIO`. Tests: `VoiceSearchTest`, `TvVoiceSearch{En,Ru}UiTest`.
 - Tests: `VideoInfoTest` (JVM, Play target / watched rules). `TvLiveUiTest.searchDetailActionsAndPlayer` (live):
   search → movie detail (facts, watchlist toggled and back) → player controls → back → series detail (season
   pills, episode cards) → episode → player with Next Episode. It snapshots and restores the progress of the items

@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,9 +49,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
@@ -104,6 +107,9 @@ internal object TvKeyboard {
  * Addresses and passwords get no word suggestions ([suggestions]): autocorrect off is not enough
  * for Gboard, it needs `TYPE_TEXT_FLAG_NO_SUGGESTIONS`, which Compose never sets.
  * A screen with the field low on the page moves it up while [rememberTvKeyboardOpen].
+ *
+ * Left/Right move the cursor; with [focusRightAtEnd] a Right at the end of the text (nothing left for it to move)
+ * goes on to the control beside the field, as the search page's microphone button.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -118,13 +124,14 @@ fun TvTextField(
     imeAction: ImeAction = ImeAction.Done,
     leadingIcon: ImageVector? = null,
     suggestions: Boolean = !password && keyboardType == KeyboardType.Text,
+    focusRightAtEnd: Boolean = false,
 ) {
     InterceptPlatformTextInput(
         interceptor = { request, nextHandler ->
             nextHandler.startInputMethod(if (suggestions) request else NoSuggestions(request))
         },
     ) {
-        Field(value, onValueChange, placeholder, onSubmit, modifier, password, keyboardType, imeAction, leadingIcon)
+        Field(value, onValueChange, placeholder, onSubmit, modifier, password, keyboardType, imeAction, leadingIcon, focusRightAtEnd)
     }
 }
 
@@ -151,13 +158,22 @@ private fun Field(
     keyboardType: KeyboardType,
     imeAction: ImeAction,
     leadingIcon: ImageVector?,
+    focusRightAtEnd: Boolean,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
+    // The cursor is the keyboard's and the field's to move; it is held here to know when Right is at the end of the text.
+    // A text the screen changed (a spoken phrase) puts the cursor at its end.
+    var input by remember { mutableStateOf(TextFieldValue(value)) }
+    val shown = if (input.text == value) input else TextFieldValue(value, TextRange(value.length))
+    SideEffect { if (shown !== input) input = shown }
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = shown,
+        onValueChange = {
+            input = it
+            if (it.text != value) onValueChange(it.text)
+        },
         singleLine = true,
         textStyle = Antresol.typography.bodyEmphasis.copy(color = AntresolColors.Label),
         cursorBrush = SolidColor(AntresolColors.Accent),
@@ -194,6 +210,14 @@ private fun Field(
                             focusManager.moveFocus(if (event.key == Key.DirectionDown) FocusDirection.Down else FocusDirection.Up)
                         }
                         true
+                    }
+                    // At the end of the text Right has nothing to move: it goes on to what stands beside the field.
+                    Key.DirectionRight -> {
+                        // `input` is read now: a Left a moment ago moved the cursor before the next frame recomposed.
+                        val cursor = input
+                        focusRightAtEnd && event.type == KeyEventType.KeyDown &&
+                            cursor.selection.collapsed && cursor.selection.end == cursor.text.length &&
+                            focusManager.moveFocus(FocusDirection.Right)
                     }
                     else -> false
                 }

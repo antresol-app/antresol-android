@@ -21,6 +21,15 @@
          provider enforces it on writes) and READ_EPG_DATA (kept as the library has it: the app reads its own rows
          back, and dropping it gains nothing). -->
 
+    <!-- Voice search: the system's speech recognizer (RECOGNIZE_SPEECH) hears the voice and gives the app text, so no
+         RECORD_AUDIO. The Search page shows its microphone button only when this action has an app to answer it (a TV
+         without Google's has none), and package visibility needs it declared. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <uses-feature
         android:name="android.software.leanback"
         android:required="true" />

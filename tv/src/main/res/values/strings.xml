@@ -84,6 +84,8 @@
     <string name="setup_qr_description">QR code to set up this TV with your phone</string>
     <string name="search_tv_hint">Movies, shows, music</string>
     <string name="search_tv_prompt">Find movies, shows and music in your library.</string>
+    <string name="search_voice">Voice search</string>
+    <string name="search_voice_prompt">Say a movie, show or artist</string>
 
     <!-- Autostart: open the app when the TV or box starts or wakes -->
     <string name="settings_on">On</string>

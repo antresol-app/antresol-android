@@ -77,6 +77,8 @@
     <string name="setup_qr_description">QR-код для настройки телевизора с телефона</string>
     <string name="search_tv_hint">Фильмы, сериалы, музыка</string>
     <string name="search_tv_prompt">Ищите фильмы, сериалы и музыку в своей медиатеке.</string>
+    <string name="search_voice">Голосовой поиск</string>
+    <string name="search_voice_prompt">Назовите фильм, сериал или исполнителя</string>
 
     <!-- Автозапуск: открыть приложение, когда телевизор или приставка включаются -->
     <string name="settings_on">Вкл.</string>

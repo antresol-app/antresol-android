@@ -25,6 +25,22 @@ object AntresolIcons {
         lineTo(20f, 20f)
     }
 
+    /** A microphone: the capsule, the cup under it and the stem. */
+    val Mic: ImageVector = lineIcon("Mic") {
+        // Capsule
+        moveTo(9f, 6f)
+        arcToRelative(3f, 3f, 0f, false, true, 6f, 0f)
+        lineTo(15f, 11f)
+        arcToRelative(3f, 3f, 0f, false, true, -6f, 0f)
+        close()
+        // Cup
+        moveTo(5.5f, 11f)
+        arcToRelative(6.5f, 6.5f, 0f, false, false, 13f, 0f)
+        // Stem
+        moveTo(12f, 17.5f)
+        lineTo(12f, 21f)
+    }
+
     val Info: ImageVector = lineIcon("Info") {
         moveTo(12f, 3f)
         arcToRelative(9f, 9f, 0f, true, true, 0f, 18f)

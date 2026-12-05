@@ -239,8 +239,15 @@ open class VideoPlayerViewModel(
     var bufferedMs: Long by mutableLongStateOf(0)
         private set
 
+    /**
+     * The length of the video the controls show: the answer's or the file's, else what the player reads off the stream
+     * ([learnDuration]), else 0 (not known: the controls draw no scale).
+     */
     var durationMs: Long by mutableLongStateOf(0)
         private set
+
+    /** The length the answer or the file said (0: it did not, and [learnDuration] takes the player's). */
+    private var statedDurationMs = 0L
 
     var selectedSubtitle: SubTrack? by mutableStateOf(null)
         private set
@@ -643,7 +650,7 @@ open class VideoPlayerViewModel(
         rawSubtitles.clear()
         val opened = openOrStop(newSession) { newSession.open(startMs) }
         val duration = opened.play.durationMs.takeIf { it > 0 } ?: fallbackDurationMs
-        durationMs = duration
+        stateDuration(duration)
         reporter = PlaybackReporter(
             api = reportApi,
             scope = viewModelScope,
@@ -784,7 +791,7 @@ open class VideoPlayerViewModel(
             quality = QualityInfo(selected = play.quality.current, applied = play.quality.current),
         )
         val opened = VideoSource(response, client.urls.playback(play.url, key), playlist = play.isPlaylist)
-        durationMs = play.durationMs
+        stateDuration(play.durationMs)
         reporter = PlaybackReporter(
             api = client.wayPlaybackApi(direct.addonId, direct.request, play.session) { endedPlayback },
             scope = viewModelScope,
@@ -949,6 +956,26 @@ open class VideoPlayerViewModel(
         val timeline = source?.timeline ?: return 0
         val playerDuration = player.duration
         return if (playerDuration == C.TIME_UNSET) 0 else timeline.fileMs(playerDuration)
+    }
+
+    /** A new stream's length as its answer or file said it (0: not said); [learnDuration] fills in what is not. */
+    private fun stateDuration(ms: Long) {
+        statedDurationMs = ms
+        durationMs = ms
+    }
+
+    /**
+     * A stream whose answer gave no length (what an addon serves: its length is in its own playlist or file) shows the
+     * length the player reads off it as soon as the player knows one, so the bar, the times and the seeks follow the
+     * position. A playlist without an end tag ([Player.isCurrentMediaItemDynamic]) is only as long as it is so far: that
+     * is shown, but it is not the video's length that the progress writes carry.
+     */
+    private fun learnDuration() {
+        if (statedDurationMs > 0) return
+        val playerMs = player.duration.takeIf { it != C.TIME_UNSET }
+        val learned = source?.timeline?.durationFromPlayer(playerMs) ?: return
+        if (learned != durationMs) durationMs = learned
+        if (!player.isCurrentMediaItemDynamic) reporter?.durationMs = learned
     }
 
     private fun clampTarget(targetMs: Long): Long {
@@ -1600,6 +1627,7 @@ open class VideoPlayerViewModel(
 
     private fun tick() {
         if (released || source == null) return
+        learnDuration()
         val position = currentFileMs()
         lastFileMs = position
         if (pendingSeekMs == null && previewMs == null) positionMs = position

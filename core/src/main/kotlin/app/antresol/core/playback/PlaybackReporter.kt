@@ -69,7 +69,11 @@ class PlaybackReporter(
     private val api: PlaybackApi,
     private val scope: CoroutineScope,
     private val itemId: Long,
-    private val durationMs: Long,
+    /**
+     * The length of the item the writes carry (0: not known). A stream that did not say how long it is
+     * (an addon's) learns it from the player once the player has read it: the next write has it.
+     */
+    @Volatile var durationMs: Long,
     private val positionMs: () -> Long,
     private val isPlaying: () -> Boolean,
     private val timing: PlaybackTiming = PlaybackTiming.VIDEO,
@@ -159,11 +163,12 @@ class PlaybackReporter(
     }
 
     private suspend fun save(minDelta: Long, final: Boolean = false) = saveLock.withLock {
-        val position = positionMs().coerceIn(0, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        val duration = durationMs
+        val position = positionMs().coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
         val last = lastSavedMs
         if (last != null && abs(position - last) < minDelta) return@withLock
         try {
-            if (final) api.saveFinalProgress(itemId, position, durationMs) else api.saveProgress(itemId, position, durationMs)
+            if (final) api.saveFinalProgress(itemId, position, duration) else api.saveProgress(itemId, position, duration)
             lastSavedMs = position
         } catch (e: CancellationException) {
             throw e

@@ -56,7 +56,8 @@ fun TimeSlider(
 ) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = durationMs.coerceAtLeast(1)
-    val shown = dragging?.let { (it * duration).toLong() } ?: positionMs.coerceIn(0, duration)
+    // A length not known yet holds the time at 0:00 no more: the elapsed time runs with the position.
+    val shown = dragging?.let { (it * duration).toLong() } ?: if (durationMs > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
     // TalkBack reads the time instead of a percentage.
     val spoken = stringResource(R.string.time_slider_position, Durations.clock(shown), Durations.clock(durationMs))
     Column(modifier.fillMaxWidth()) {
@@ -98,7 +99,8 @@ fun TimeSlider(
         )
         Row(Modifier.fillMaxWidth()) {
             Text(Durations.clock(shown), style = Antresol.typography.caption, modifier = Modifier.weight(1f))
-            Text("-" + Durations.clock((duration - shown).coerceAtLeast(0)), style = Antresol.typography.caption)
+            // What is left is shown once the length is known; "-0:00" would say the video is over.
+            if (durationMs > 0) Text("-" + Durations.clock((duration - shown).coerceAtLeast(0)), style = Antresol.typography.caption)
         }
     }
 }

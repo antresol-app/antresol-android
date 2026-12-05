@@ -6,6 +6,7 @@ import app.antresol.core.model.PlayResponse
 import app.antresol.core.model.Progress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -40,6 +41,23 @@ class TimelinesTest {
         assertEquals(5_000, timeline.fileMs(5_000))
         assertEquals(30_000, timeline.initialPlayerSeekMs)
         assertFalse(timeline.needsNewSession(0))
+    }
+
+    @Test
+    fun aStreamThatSaidNoLengthTakesTheOneThePlayerReads() {
+        // what an addon serves: played like a file, its player time is the file's
+        val way = StreamTimeline(PlayResponse(mode = "direct", url = "/api/addons/a/x/media/s/index.m3u8"))
+        assertEquals(5_400_000L, way.durationFromPlayer(5_400_000))
+        assertNull(way.durationFromPlayer(null))
+        assertNull(way.durationFromPlayer(0))
+        // a finished playlist of the server's own HLS that starts in the middle of the file: file time
+        val complete = StreamTimeline(
+            PlayResponse(mode = "remux", url = "/api/hls/s/index.m3u8", startSec = 10.0, hlsComplete = true),
+        )
+        assertEquals(70_000L, complete.durationFromPlayer(60_000))
+        // a growing one is only what ffmpeg made so far: not the length of the file
+        val growing = StreamTimeline(PlayResponse(mode = "remux", url = "/api/hls/s/index.m3u8", startSec = 10.0))
+        assertNull(growing.durationFromPlayer(60_000))
     }
 
     @Test

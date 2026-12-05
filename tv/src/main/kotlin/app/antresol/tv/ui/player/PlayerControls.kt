@@ -123,7 +123,8 @@ fun SeekBar(
         Row(Modifier.fillMaxWidth()) {
             Text(Durations.clock(positionMs), style = Antresol.typography.caption)
             Spacer(Modifier.weight(1f))
-            Text("-" + Durations.clock((durationMs - positionMs).coerceAtLeast(0)), style = Antresol.typography.caption)
+            // What is left is shown once the length is known; "-0:00" would say the video is over.
+            if (durationMs > 0) Text("-" + Durations.clock((durationMs - positionMs).coerceAtLeast(0)), style = Antresol.typography.caption)
         }
     }
 }

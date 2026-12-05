@@ -366,12 +366,12 @@ class PhoneWaysUiTest {
         }
     }
 
-    private fun directPlayback(call: WayCall? = null): WayPlayback.Direct {
+    private fun directPlayback(call: WayCall? = null, durationMs: Long = 30_000): WayPlayback.Direct {
         val play = WayPlay(
             url = "/api/addons/alpha/x/media/s1/video.mp4",
             mode = "stream",
             kind = "mp4",
-            durationMs = 30_000,
+            durationMs = durationMs,
             subtitles = listOf(WaySubtitle(index = 0, lang = "en", label = "English", codec = "webvtt", url = "/api/addons/alpha/x/media/s1/subs/0.vtt")),
             quality = WayQuality(listOf("1080p", "720p"), "1080p"),
             session = "s1",
@@ -380,6 +380,32 @@ class PhoneWaysUiTest {
         )
         val request = RunRequest("watch", "movie", FakeServer.MOVIE_TMDB, ref = "r-1")
         return WayPlayback.Direct("alpha", request, play, PlaybackDisplay("Movie 1", kind = "movie"), call)
+    }
+
+    /**
+     * An addon's stream says no length (its answer has `durationMs` 0): the player reads it off the stream, so the bar and
+     * the times have it, and the position written to the addon carries it (it marks the video watched near its end).
+     */
+    @Test
+    fun aStreamThatSaysNoLengthShowsTheLengthThePlayerReadsFromIt() {
+        fake.addons = true
+        fake.start()
+        signIn()
+        val token = WayTicket.put(directPlayback(durationMs = 0))
+        val intent = android.content.Intent(app, VideoPlayerActivity::class.java).putExtra("way", token)
+        val controller = Robolectric.buildActivity(VideoPlayerActivity::class.java, intent).setup().visible()
+        val player = ViewModelProvider(controller.get())[VideoPlayerViewModel::class.java]
+        waitUntil(30_000) { player.durationMs > 0 }
+        // the clip is 30 s long
+        assertEquals(30_000.0, player.durationMs.toDouble(), 1_000.0)
+        controller.get().finish()
+        controller.pause().stop().destroy()
+        shadowOf(Looper.getMainLooper()).idle()
+        waitUntil { fake.addonCalls.any { it.startsWith("PUT app/progress") } }
+        val put = fake.addonCalls.last { it.startsWith("PUT app/progress") }
+        val written = Regex("\"durationMs\":(\\d+)").find(put)?.groupValues?.get(1)?.toLong()
+        assertNotNull(put, written)
+        assertEquals(30_000.0, written!!.toDouble(), 1_000.0)
     }
 
     /**

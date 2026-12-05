@@ -35,11 +35,11 @@ class PlaybackReporterTest {
     private var playing = true
     private val api = FakeApi()
 
-    private fun TestScope.reporter(onLost: (String) -> Unit = {}) = PlaybackReporter(
+    private fun TestScope.reporter(durationMs: Long = 60_000, onLost: (String) -> Unit = {}) = PlaybackReporter(
         api = api,
         scope = backgroundScope,
         itemId = 19,
-        durationMs = 60_000,
+        durationMs = durationMs,
         positionMs = { position },
         isPlaying = { playing },
         onSessionLost = onLost,
@@ -117,5 +117,24 @@ class PlaybackReporterTest {
         position = 75_000
         reporter.stop()
         assertEquals(listOf("progress 19 60000/60000"), api.events)
+    }
+
+    @Test
+    fun aLengthLearnedFromTheStreamGoesIntoTheNextWrites() = runTest {
+        // an addon's stream says no length: the writes carry 0 until the player has read it
+        val reporter = reporter(durationMs = 0)
+        reporter.start()
+        position = 5_000
+        advanceTimeBy(10_001)
+        assertEquals("progress 19 5000/0", api.events.last())
+
+        reporter.durationMs = 90_000
+        position = 20_000
+        advanceTimeBy(10_000)
+        assertEquals("progress 19 20000/90000", api.events.last())
+
+        position = 120_000 // past the end: held to the length now known
+        reporter.stop()
+        assertEquals("progress 19 90000/90000", api.events.last())
     }
 }

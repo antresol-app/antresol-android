@@ -34,6 +34,15 @@ class StreamTimeline(private val play: PlayResponse) {
 
     /** Subtitle cue times are file times; shift them by this to get player times. */
     val subtitleOffsetMs: Long get() = -startMs
+
+    /**
+     * The length of the video (file time) as the player reads it off the stream, for an answer that did not say one:
+     * a stream an addon serves has its length only in its own playlist or file. [playerDurationMs] is the player's
+     * duration (null, or not positive: it knows none yet). Null when nothing is known, or when it is only what the
+     * server's own growing playlist holds so far ([isGrowing]).
+     */
+    fun durationFromPlayer(playerDurationMs: Long?): Long? =
+        playerDurationMs?.takeIf { it > 0 && !isGrowing }?.let(::fileMs)
 }
 
 /** A position inside one part of a multi-file audiobook. */

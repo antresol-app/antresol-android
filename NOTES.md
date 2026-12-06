@@ -1998,9 +1998,13 @@ cold start (`savedInstanceState == null` in `MainActivity.onCreate`: a re-creati
 intent (`AutostartLauncher.isAutostart`), and a profile was restored. With the setting on, `onCreate` shows the splash and `restoreAndAsk` first
 restores the session (waiting for its `/api/me` for at most `RESTORE_WAIT_MS`, so Cancel returns to a profile whose name and kid flag are known),
 then calls `session.switchProfile()`; only then `AntresolTvRoot` is composed, so the shell never shows, and nothing in it starts, before the
-question. The autostart of an app that is already running arrives in `onNewIntent`: the picker opens over it, and the autostart's request (its
-target, which may be a channel that plays by itself) is dropped rather than applied to the profile that was not asked. A tile's deep link stays
-pending and applies only if the profile that is signed in after the question is the tile's (`MainShell` checks `link.userId`).
+question. A cold autostart keeps its target: `autostartRequested` stays pending, the shell that collects it is not composed until a profile is signed in, and
+`AutostartRequest.fresh` (60 s) drops a stale one; it then applies to the profile that was picked (`ChannelAutostart.recordFor` is the picked profile's own last channel,
+and the channel list is asked with the picked profile's own token, so the same gates as any autostart of that profile apply). The autostart of an app that is already running arrives in
+`onNewIntent`: the picker opens over it and the request is not set, because the composed shell would take it (a channel that plays by itself) under the question. A
+tile's deep link stays pending and applies only if the profile that is signed in after the question is the tile's (`MainShell` checks `link.userId`).
+`SessionManager.refreshUser` also writes a late `/api/me` answer into the session the picker is over (`ChooseProfile.switchingFrom`), so Cancel returns to a profile with its
+user and a switch to another profile revokes a password profile's token (`retire` needs `hasPassword`).
 Tests: `LaunchProfileTest` (the sixteen combinations; the session over a MockWebServer), `LaunchProfileUiTest` (the picker first, Back returns to
-the shell), `LaunchProfileActivityTest` (the real `MainActivity`: start, start with the setting off, re-creation, autostart on `onNewIntent`),
+the shell), `LaunchProfileActivityTest` (the real `MainActivity`: start, start with the setting off, re-creation, cold autostart keeps its target and applies it after the pick, autostart on `onNewIntent` drops it),
 `TvShellUiTest.askAtLaunchRowTurnsTheSettingOnAndOff`.

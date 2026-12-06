@@ -4,8 +4,10 @@ import app.antresol.core.api.ApiException
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.Profile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import okhttp3.mockwebserver.MockResponse
@@ -18,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 class SessionManagerTest {
     private lateinit var server: MockWebServer
@@ -210,6 +213,89 @@ class SessionManagerTest {
         assertEquals(signedIn, manager.state.value)
         assertEquals(1, server.requestCount)
         assertFalse(manager.cancelSwitch())
+    }
+
+    /** The server has been asked [count] times (the slow `/api/me` is on its way, so what comes next is not before it). */
+    private suspend fun awaitRequests(count: Int) {
+        repeat(500) {
+            if (server.requestCount >= count) return
+            withContext(Dispatchers.IO) { Thread.sleep(10) }
+        }
+        fail("the server was not asked")
+    }
+
+    /**
+     * A start that asks «Who's watching?» does not wait for a slow `/api/me`: the picker is opened over the restored session
+     * while the answer is still on its way. The answer, when it comes, is kept in the session the picker is over.
+     */
+    private suspend fun TestScope.pickerOpenedBeforeMeAnswered(token: String): SessionManager {
+        signedInAdmin(token)
+        val manager = manager()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(user(1, "Admin")).setBodyDelay(600, TimeUnit.MILLISECONDS))
+        val restoring = launch { manager.restore() }
+        runCurrent()
+        awaitRequests(1)
+        assertNull("the answer is still on its way", (manager.state.value as AuthState.SignedIn).user)
+        manager.switchProfile()
+        assertNull((manager.state.value as AuthState.ChooseProfile).switchingFrom?.user)
+        repeat(500) {
+            if (restoring.isCompleted) return@repeat
+            advanceUntilIdle()
+            withContext(Dispatchers.IO) { Thread.sleep(10) }
+        }
+        assertTrue("restore did not finish", restoring.isCompleted)
+        return manager
+    }
+
+    @Test
+    fun aLateMeAnswerIsKeptInTheSessionThePickerIsOpenOver() = runTest {
+        val manager = pickerOpenedBeforeMeAnswered("tok")
+        val chooser = manager.state.value as AuthState.ChooseProfile
+        assertEquals("Admin", chooser.switchingFrom?.user?.name)
+        assertEquals(true, chooser.switchingFrom?.user?.hasPassword)
+        assertTrue(manager.cancelSwitch())
+        val back = manager.state.value as AuthState.SignedIn
+        assertEquals("tok", back.session.token)
+        assertEquals("Admin", back.user?.name)
+    }
+
+    @Test
+    fun aLateMeAnswerLetsASwitchRevokeAPasswordProfileToken() = runTest {
+        val manager = pickerOpenedBeforeMeAnswered("tok-admin")
+        enqueue("""{"token":"tok-kid","user":${user(2, "Kiddo").replace("\"hasPassword\":true", "\"hasPassword\":false")}}""")
+        enqueue("", 204)
+        assertTrue(manager.resume(kid))
+        assertEquals("tok-kid", (manager.state.value as AuthState.SignedIn).session.token)
+        // takeRequest with a timeout: a revoke that never comes must fail the test, not hang it
+        server.takeRequest(5, TimeUnit.SECONDS) // the delayed /api/me
+        assertEquals("/api/auth/token", server.takeRequest(5, TimeUnit.SECONDS)?.path)
+        val logout = server.takeRequest(5, TimeUnit.SECONDS)
+        assertEquals("the password profile's token was not revoked", "/api/logout", logout?.path)
+        assertEquals("Bearer tok-admin", logout?.getHeader("Authorization"))
+        assertNull("the password profile's token stays saved", store.load().tokenFor("srv1", 1))
+    }
+
+    @Test
+    fun aMeAnswerForASessionThePickerIsNoLongerOverIsDropped() = runTest {
+        signedInAdmin("tok-admin")
+        val manager = manager()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(user(1, "Admin")).setBodyDelay(600, TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"token":"tok-kid","user":${user(2, "Kiddo")}}"""))
+        val restoring = launch { manager.restore() }
+        runCurrent()
+        awaitRequests(1)
+        manager.switchProfile()
+        // another profile signs in before the slow answer: the answer is not the new session's
+        manager.signIn(Profile(2, "Kiddo", "grad-4"), null)
+        repeat(500) {
+            if (restoring.isCompleted) return@repeat
+            advanceUntilIdle()
+            withContext(Dispatchers.IO) { Thread.sleep(10) }
+        }
+        assertTrue(restoring.isCompleted)
+        val now = manager.state.value as AuthState.SignedIn
+        assertEquals("tok-kid", now.session.token)
+        assertEquals("the slow answer was Admin's, not the new session's", "Kiddo", now.user?.name)
     }
 
     @Test

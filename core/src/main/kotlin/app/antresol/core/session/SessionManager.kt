@@ -325,9 +325,18 @@ class SessionManager(
         _state.value = AuthState.NoServer
     }
 
-    /** Re-reads `/api/me` for the signed-in profile (name, avatar, photo, kid flag). Network errors are ignored. */
+    /**
+     * Re-reads `/api/me` for the signed-in profile (name, avatar, photo, kid flag), or for the one the picker
+     * [switchProfile] opened is over: an answer that comes after the picker opened (a start that asks «Who's watching?»
+     * does not wait for a slow server) is kept in [AuthState.ChooseProfile.switchingFrom], so [cancelSwitch] returns to a
+     * profile whose user is known and [retire] knows whether it has a password. Network errors are ignored.
+     */
     suspend fun refreshUser() {
-        val signedIn = _state.value as? AuthState.SignedIn ?: return
+        val signedIn = when (val current = _state.value) {
+            is AuthState.SignedIn -> current
+            is AuthState.ChooseProfile -> current.switchingFrom ?: return
+            else -> return
+        }
         val user = try {
             requireClient().me()
         } catch (_: IOException) {
@@ -335,11 +344,21 @@ class SessionManager(
         }
         val session = signedIn.session.copy(userName = user.name, avatar = user.avatar, photo = user.photo)
         mutex.withLock {
-            val current = (_state.value as? AuthState.SignedIn)?.session
-            if (current?.token != session.token) return
-            // Nothing to write when the name, avatar and photo are the stored ones (every launch).
-            if (session != current) store.update { it.signedIn(session) }
-            _state.value = AuthState.SignedIn(session, user)
+            when (val now = _state.value) {
+                is AuthState.SignedIn -> {
+                    if (now.session.token != session.token) return
+                    // Nothing to write when the name, avatar and photo are the stored ones (every launch).
+                    if (session != now.session) store.update { it.signedIn(session) }
+                    _state.value = AuthState.SignedIn(session, user)
+                }
+                is AuthState.ChooseProfile -> {
+                    val from = now.switchingFrom ?: return
+                    if (from.session.token != session.token) return
+                    if (session != from.session) store.update { it.signedIn(session) }
+                    _state.value = now.copy(switchingFrom = AuthState.SignedIn(session, user))
+                }
+                else -> return
+            }
         }
     }
 

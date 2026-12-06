@@ -101,7 +101,7 @@ launcher (banner) and also runs on Google TV and other Android TV devices (minSd
   channel is retried automatically; other server refusals are shown with Try Again.
 - **Ask who's watching at launch** (Settings, off by default, kept on this TV): a start of the app, and the autostart,
   open «Who's watching?» over the profile the app restored; Back there returns to that profile. Coming back from the
-  background never asks. The autostart's target (a channel that would play by itself) is not applied when it asks.
+  background never asks. A cold autostart keeps its target (the TV tab, the last channel) for the profile that is picked; the autostart of an app that is already running only asks.
 - **Autostart** (Settings, off by default): «Open Antresol at power on» brings the app to the front when the TV or
   box starts and (optionally) when the screen comes back on after standby, to where it was left, the TV tab or the
   last channel playing. Android 10+ lets an app start its screen from the background only with «Display over other

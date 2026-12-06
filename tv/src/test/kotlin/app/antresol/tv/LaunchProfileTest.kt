@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -147,17 +149,29 @@ class LaunchProfileTest {
         assertTrue(manager.state.value is AuthState.SignedIn)
     }
 
-    /** A server that is slow to answer `/api/me` holds the start only for the wait; the question still comes. */
+    /**
+     * A server that is slow to answer `/api/me` holds the start only for the wait; the question still comes, and the answer
+     * that arrives while the picker is open is kept, so Cancel returns to a profile whose user is known.
+     */
     @Test
     fun aSlowServerDelaysTheQuestionOnlyForTheWait() {
         saved()
-        server.enqueue(MockResponse().setBody(me(1, "Anna")).setBodyDelay(1_500, java.util.concurrent.TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setBody(me(1, "Anna")).setBodyDelay(800, java.util.concurrent.TimeUnit.MILLISECONDS))
         val manager = manager()
         val before = System.nanoTime()
         assertTrue(ask(manager, waitMs = 100))
-        assertTrue("waited for the server", System.nanoTime() - before < 1_000_000_000L)
+        assertTrue("waited for the server", System.nanoTime() - before < 700_000_000L)
         val chooser = manager.state.value as AuthState.ChooseProfile
         assertEquals(1L, chooser.switchingFrom?.session?.userId)
         assertNull("not read back yet", chooser.switchingFrom?.user)
+        // the late answer reaches the session the picker is over
+        val known = runBlocking {
+            withTimeout(10_000) { manager.state.first { (it as? AuthState.ChooseProfile)?.switchingFrom?.user != null } }
+        } as AuthState.ChooseProfile
+        assertEquals("Anna", known.switchingFrom?.user?.name)
+        assertTrue(runBlocking { manager.cancelSwitch() })
+        val back = manager.state.value as AuthState.SignedIn
+        assertEquals("Anna", back.user?.name)
+        assertEquals(1, server.requestCount)
     }
 }

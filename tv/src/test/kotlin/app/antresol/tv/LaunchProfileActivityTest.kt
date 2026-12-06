@@ -29,7 +29,8 @@ import java.util.concurrent.TimeUnit
 /**
  * `MainActivity`'s side of «Спрашивать профиль при запуске», against [FakeServer] with a profile signed in: a start with
  * the setting on opens the picker, a re-creation of the activity (a new language, the system) does not, and the autostart
- * of an app that is already running opens it and drops its target.
+ * of an app that is already running opens it and drops its target (its shell would take it under the question), while a
+ * cold autostart keeps its target for the profile that is picked.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
@@ -122,13 +123,50 @@ class LaunchProfileActivityTest {
         waitFor("Who’s watching?")
         assertNull("the autostart's target was kept", app.autostartRequested.value)
         assertTrue(app.session.state.value is AuthState.ChooseProfile)
+        // Back to the shell as it was: the target was not applied
+        runBlocking { app.session.cancelSwitch() }
+        waitFor("The Test Show")
+        assertTrue("the target was applied", !shown("No channels yet"))
     }
 
+    /**
+     * The TV came on and started the app (a cold start) with the setting on: the question comes first, the target is kept
+     * until a profile is signed in, and then applies (here the TV tab, which says there are no channels).
+     */
+    @Test
+    fun aColdAutostartKeepsItsTargetUntilAProfileIsPicked() {
+        app.settings.update { it.copy(askProfileAtLaunch = true) }
+        launch(AutostartLauncher.intent(app, AutostartTarget.Tv))
+        waitFor("Who’s watching?")
+        assertEquals("the target was dropped", AutostartTarget.Tv, app.autostartRequested.value?.target)
+        assertTrue("the TV tab showed under the question", !shown("No channels yet"))
+        runBlocking { app.session.cancelSwitch() }
+        waitFor("No channels yet")
+        assertNull("the target was not used", app.autostartRequested.value)
+    }
+
+    /** The target applies to the profile that was picked, with that profile's own data (here a kid's `/api/me` and lists). */
+    @Test
+    fun aColdAutostartTargetAppliesToTheProfilePicked() {
+        app.settings.update { it.copy(askProfileAtLaunch = true) }
+        launch(AutostartLauncher.intent(app, AutostartTarget.Tv))
+        waitFor("Who’s watching?")
+        assertEquals(AutostartTarget.Tv, app.autostartRequested.value?.target)
+        fake.kid = true
+        runBlocking { app.session.signIn(Profile(2, "Kiddo", "grad-4"), null) }
+        waitFor("No channels yet")
+        assertEquals("the picked profile is a kid", true, (app.session.state.value as AuthState.SignedIn).user?.isKid)
+        assertNull("the target was not used", app.autostartRequested.value)
+    }
+
+    /** With the setting off the autostart's target is used at once, as before. */
     @Test
     fun theAutostartWithTheSettingOffOpensItsTarget() {
         launch()
         waitFor("The Test Show")
         autostart(AutostartTarget.Tv)
+        waitFor("No channels yet")
         assertTrue(app.session.state.value is AuthState.SignedIn)
+        assertTrue("it asked with the setting off", !shown("Who’s watching?"))
     }
 }

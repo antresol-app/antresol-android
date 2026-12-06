@@ -43,17 +43,18 @@ class MainActivity : LocalizedActivity() {
         if (coldStart) handle(intent)
         // «Спрашивать профиль при запуске»: a start (not a re-creation by the system) with the setting on decides
         // before the shell shows, so nothing in it starts before the question; the splash holds the screen meanwhile.
-        val deciding = mutableStateOf(coldStart && app.settings.current.askProfileAtLaunch)
+        // The autostart's target (`handle` above) stays pending: the shell collects it once a profile is signed in, so
+        // it applies to the profile picked, under that profile's own gates, if the pick comes within its 60 s.
+        val askAtLaunch = app.settings.current.askProfileAtLaunch
+        val deciding = mutableStateOf(coldStart && askAtLaunch)
         if (deciding.value) {
             lifecycleScope.launch {
-                val asked = LaunchProfilePolicy.restoreAndAsk(
+                LaunchProfilePolicy.restoreAndAsk(
                     app.session, lifecycleScope,
-                    setting = app.settings.current.askProfileAtLaunch,
+                    setting = askAtLaunch,
                     coldStart = true,
                     autostart = AutostartLauncher.isAutostart(intent),
                 )
-                // The autostart's target (a channel that plays by itself) waits for no one: the question comes first.
-                if (asked) app.autostartRequested.value = null
                 deciding.value = false
             }
         }
@@ -80,8 +81,10 @@ class MainActivity : LocalizedActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val app = application as AntresolTvApp
-        // The autostart brought the app forward as it was: with «Спрашивать профиль при запуске» on, «Who's watching?»
-        // opens over it, and the autostart's target (a channel that would play by itself) is not applied.
+        // The autostart brought the running app forward as it was: with «Спрашивать профиль при запуске» on, «Who's
+        // watching?» opens over it, and the autostart's target is not applied: the shell is composed and still collects
+        // requests, so it would take the target (a channel that plays by itself) under the question, for a profile nobody
+        // has confirmed. (A cold start keeps its target: no shell exists until a profile is signed in.)
         val asked = LaunchProfilePolicy.asks(
             setting = app.settings.current.askProfileAtLaunch,
             coldStart = false,

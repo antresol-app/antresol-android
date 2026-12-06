@@ -2,6 +2,7 @@ package app.antresol.ui.family
 
 import android.content.res.Resources
 import app.antresol.core.family.FamilyKind
+import app.antresol.core.family.OwnPlace
 import app.antresol.core.model.Chapter
 import app.antresol.core.model.FamilyMember
 import app.antresol.core.playback.Chapters
@@ -14,6 +15,26 @@ object FamilyTexts {
     /** «С2 Э5», «Спецвыпуск 1». */
     fun code(resources: Resources, m: FamilyMember): String =
         if (m.season == 0) resources.getString(R.string.family_episode_special, m.episode) else resources.getString(R.string.family_episode_code, m.season, m.episode)
+
+    /** A member's own mark: «С1 Э2 0:43», «0:43» for a movie, «С1 Э2 просмотрено». */
+    fun ownPlace(resources: Resources, place: OwnPlace): String = place.text(
+        code = { season, episode -> resources.getString(R.string.family_episode_code, season, episode) },
+        clock = Durations::clock,
+        watched = resources.getString(R.string.family_mark_watched),
+    )
+
+    /** «Моя отметка · С1 Э2 0:43» (the player's prompt). */
+    fun myMark(resources: Resources, place: OwnPlace): String = resources.getString(R.string.family_my_mark, ownPlace(resources, place))
+
+    /** «Вернуться к своей отметке С1 Э2 0:43» (a title's page). */
+    fun backToMyMark(resources: Resources, place: OwnPlace): String = resources.getString(R.string.family_back_to_my_mark, ownPlace(resources, place))
+
+    /**
+     * The start of the Family's place, named: «Продолжить с 12:00 · Семья», or [label] · Семья without a position
+     * («Смотреть · Семья», «Продолжить С1 Э5 · Семья»).
+     */
+    fun viaFamily(resources: Resources, family: String, positionMs: Long, label: String): String =
+        if (positionMs > 0) resources.getString(R.string.family_continue_from_via, Durations.clock(positionMs), family) else "$label · $family"
 
     /** «Том 3» (or the volume's own title); 3.5 stays «3.5». */
     fun volume(resources: Resources, m: FamilyMember): String =

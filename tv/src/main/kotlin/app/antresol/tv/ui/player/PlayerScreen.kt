@@ -119,7 +119,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit) {
         when (phase) {
             PlayerPhase.Loading -> Backdrop(viewModel.item) { Spinner() }
             is PlayerPhase.AskResume -> Backdrop(viewModel.item) {
-                ResumePrompt(viewModel.item, phase, photoUrl = viewModel::familyPhoto, onChoose = viewModel::chooseResume, onFamily = viewModel::chooseFamily)
+                ResumePrompt(
+                    viewModel.item, phase, photoUrl = viewModel::familyPhoto, onChoose = viewModel::chooseResume, onFamily = viewModel::chooseFamily,
+                    onOwnMark = viewModel::chooseOwnMark,
+                )
             }
             PlayerPhase.Playing -> PlayingOverlay(viewModel, onExit)
             is PlayerPhase.UpNext -> UpNextOverlay(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
@@ -203,6 +206,7 @@ internal fun ResumePrompt(
     photoUrl: (FamilyMember) -> String?,
     onChoose: (Boolean) -> Unit,
     onFamily: (FamilyMember) -> Unit,
+    onOwnMark: () -> Unit = {},
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.tryRequestFocus() }
@@ -237,13 +241,30 @@ internal fun ResumePrompt(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.width(PROMPT_ROWS_WIDTH).padding(top = 2.dp)) {
+                val own = prompt.own
+                val family = own?.family
                 ChoiceRow(
-                    text = if (prompt.hasOwnPlace) stringResource(R.string.player_resume_from, Durations.clock(prompt.positionMs)) else stringResource(R.string.action_play),
+                    // A Family member: the place is the Family's, named («Продолжить с 12:00 · Семья»)
+                    text = when {
+                        family != null -> FamilyTexts.viaFamily(
+                            resources, family, if (prompt.hasOwnPlace) prompt.positionMs else 0L, stringResource(R.string.action_play),
+                        )
+                        prompt.hasOwnPlace -> stringResource(R.string.player_resume_from, Durations.clock(prompt.positionMs))
+                        else -> stringResource(R.string.action_play)
+                    },
                     onClick = { onChoose(true) },
                     style = PillStyle.Primary,
                     modifier = Modifier.focusRequester(focus).testTag("resume-own"),
                     leading = { Icon(AntresolIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current) },
                 )
+                if (own != null) {
+                    ChoiceRow(
+                        text = FamilyTexts.myMark(resources, own.place),
+                        onClick = onOwnMark,
+                        modifier = Modifier.testTag("resume-own-mark"),
+                        leading = { Icon(AntresolIcons.Recall, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current) },
+                    )
+                }
                 prompt.family.forEach { member ->
                     ChoiceRow(
                         text = FamilyTexts.resumeRow(resources, member, item?.id ?: 0),

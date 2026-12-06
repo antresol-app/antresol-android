@@ -31,6 +31,7 @@ class PlayerViewModel(
     way: WayPlayback? = null,
     waysSource: WaysSource? = null,
     startAtMs: Long? = null,
+    asksOwnMark: Boolean = true,
 ) : VideoPlayerViewModel(
     context = context,
     client = client,
@@ -48,6 +49,7 @@ class PlayerViewModel(
     way = way,
     waysSource = waysSource,
     firstStartAtMs = startAtMs,
+    asksOwnMark = asksOwnMark,
 ) {
     private var scrubbing = false
     private var scrubJob: Job? = null

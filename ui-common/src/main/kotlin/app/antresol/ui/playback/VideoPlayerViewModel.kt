@@ -34,6 +34,9 @@ import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
 import app.antresol.core.api.attempt
 import app.antresol.core.family.Family
+import app.antresol.core.family.OwnMarkReturn
+import app.antresol.core.family.OwnMarkStart
+import app.antresol.core.family.returnToOwnMark
 import app.antresol.core.family.familyApi
 import app.antresol.core.model.AudioTrack
 import app.antresol.core.model.AutoSkip
@@ -75,6 +78,7 @@ import app.antresol.core.ways.WayOutcome
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WaysController
 import app.antresol.core.ways.WaysSource
+import app.antresol.core.ways.WayTarget
 import app.antresol.core.ways.inputPlaybackApi
 import app.antresol.core.ways.inputVideoApi
 import app.antresol.core.ways.waysApi
@@ -132,7 +136,15 @@ sealed interface PlayerPhase {
      * [family] places offered beside it, most recent first: a row each, chosen with [VideoPlayerViewModel.chooseFamily].
      * Without an own place of its own (a first time) the first row just plays and nothing starts over.
      */
-    data class AskResume(val positionMs: Long, val family: List<FamilyMember> = emptyList()) : PlayerPhase {
+    data class AskResume(
+        val positionMs: Long,
+        val family: List<FamilyMember> = emptyList(),
+        /**
+         * A Family member whose place the Family's watching moved: its own mark, offered under the Family's place («Моя отметка ·
+         * С1 Э2 0:43», chosen with [VideoPlayerViewModel.chooseOwnMark]); null for anyone else.
+         */
+        val own: OwnMarkReturn? = null,
+    ) : PlayerPhase {
         /** This profile has somewhere to continue from (else the first row is a plain «Смотреть» and nothing starts over). */
         val hasOwnPlace: Boolean get() = positionMs >= VideoPlayerViewModel.RESUME_PROMPT_MIN_MS
     }
@@ -199,6 +211,10 @@ open class VideoPlayerViewModel(
     waysSource: WaysSource? = null,
     /** Starts there, asking nothing (a place sent to this TV, «Продолжить на TV»). */
     private val firstStartAtMs: Long? = null,
+    /** The first start may offer a Family member's own mark: not when the page that started it offered it itself. */
+    private val asksOwnMark: Boolean = true,
+    /** The addons' ways of the session: «Моя отметка» puts back the history of those that play the title too. */
+    private val ownMarkWays: WaysSource? = waysSource,
 ) : ViewModel() {
     /**
      * The client for every call of this player (sessions, keepalives, progress, media key, subtitles),
@@ -517,16 +533,22 @@ open class VideoPlayerViewModel(
                 // A series or season plays one of its episodes: the early answer is not that episode's.
                 val asked = early?.takeIf { detail.id == itemId }
                 if (asked == null) early?.cancel()
+                var savedProgress: Progress? = null
                 val saved = when {
                     startAtMs != null -> startAtMs
                     mode == ResumeMode.FromStart -> 0L
-                    asked != null -> savedPositionMs(detail, file) { asked.await().getOrThrow() }
-                    else -> savedPositionMs(detail, file)
+                    asked != null -> savedPositionMs(detail, file) { asked.await().getOrThrow().also { savedProgress = it } }
+                    else -> savedPositionMs(detail, file) { client.progress(detail.id).also { savedProgress = it } }
+                }
+                val own = if (askFamily && asksOwnMark && mode != ResumeMode.FromStart && mode != ResumeMode.Chosen && startAtMs == null) {
+                    ownMarkOnStart(detail, savedProgress, acrossEpisodes = mode == ResumeMode.Resume || detail.id != itemId)
+                } else {
+                    null
                 }
                 val offered = others?.await()?.let { Family.resumeCandidates(it, detail.id, saved) }.orEmpty()
-                if (offered.isNotEmpty()) {
+                if (offered.isNotEmpty() || own != null) {
                     pendingFile = file
-                    phase = PlayerPhase.AskResume(saved, offered)
+                    phase = PlayerPhase.AskResume(saved, offered, own)
                 } else if (mode == ResumeMode.Ask && saved >= RESUME_PROMPT_MIN_MS) {
                     pendingFile = file
                     phase = PlayerPhase.AskResume(saved)
@@ -553,6 +575,68 @@ open class VideoPlayerViewModel(
         throw e
     } catch (e: Exception) {
         emptyList()
+    }
+
+    /**
+     * A Family member's own mark in what starts: the movie's or episode's own (from its saved progress), else, when the app chose
+     * the episode ([acrossEpisodes]), the series' (the episode it was left at). Null for anyone else; the series' answer is
+     * not waited for longer than [FAMILY_ASK_MS].
+     */
+    private suspend fun ownMarkOnStart(detail: ItemDetail, saved: Progress?, acrossEpisodes: Boolean): OwnMarkReturn? {
+        if (detail.kind != Kind.MOVIE && detail.kind != Kind.EPISODE) return null
+        OwnMarkReturn.library(saved, detail.id, detail.seriesId)?.let { return it }
+        val seriesId = detail.seriesId?.takeIf { acrossEpisodes && detail.kind == Kind.EPISODE } ?: return null
+        val series = try {
+            withTimeoutOrNull(FAMILY_ASK_MS) { client.progress(seriesId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return OwnMarkReturn.library(series, seriesId, seriesId)
+    }
+
+    /**
+     * «Моя отметка»: what the Family wrote over this profile's place goes back to its own mark (the library's, and that of the
+     * addons that play the title too), then the mark's episode plays from there; a finished one plays the series on. A refusal
+     * is the error screen.
+     */
+    fun chooseOwnMark() {
+        val prompt = phase as? PlayerPhase.AskResume ?: return
+        val own = prompt.own ?: return
+        pendingFile = null
+        phase = PlayerPhase.Loading
+        startJob = viewModelScope.launch {
+            try {
+                val back = withOwnAddons(own)
+                when (val next = client.returnToOwnMark(back)) {
+                    is OwnMarkStart.Item -> start(next.id, ResumeMode.Chosen, startAtMs = next.positionMs)
+                    is OwnMarkStart.Series -> start(next.id, ResumeMode.Chosen)
+                    is OwnMarkStart.Way -> Unit
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                phase = PlayerPhase.Failed(e)
+            }
+        }
+    }
+
+    /** [own] with the addons that play its title (by the movie's or the series' TMDB id); as it is when none do. */
+    private suspend fun withOwnAddons(own: OwnMarkReturn): OwnMarkReturn {
+        val source = ownMarkWays ?: return own
+        val kind = if (own.seriesId == null) Kind.MOVIE else Kind.SERIES
+        return try {
+            val ways = source.get()
+            if (ways.watchWays(WayTarget(kind, 0, inLibrary = true)).isEmpty()) return own
+            val tmdbId = (own.seriesId?.let { client.item(it).tmdbId } ?: item?.tmdbId)?.takeIf { it > 0 } ?: return own
+            val target = WayTarget(kind, tmdbId, inLibrary = true)
+            own.copy(target = target, addons = ways.watchWays(target).map { it.addonId }.distinct())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            own
+        }
     }
 
     /**

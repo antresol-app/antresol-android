@@ -292,6 +292,11 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         audio.pause()
         navController.navigate(PlayerRoute(id, mode.name))
     }
+    // A title's page offers the member's own mark itself: the player does not ask again.
+    val playFromPage: (Long, ResumeMode) -> Unit = { id, mode ->
+        audio.pause()
+        navController.navigate(PlayerRoute(id, mode.name, askOwn = false))
+    }
     // A way may pick a quality by what the TV shows: the display and the decoder limit it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
         withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(app, limitToDisplay = true).maxHeight }.getOrNull() }
@@ -718,7 +723,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults) },
                         audio = audio,
                         onOpen = open,
-                        onPlay = play,
+                        onPlay = playFromPage,
                         onPlayWay = playWay,
                         onNowPlaying = nowPlaying,
                         onRead = { volumeId, fromStart -> navController.navigate(ComicReaderRoute(volumeId, fromStart)) },
@@ -741,7 +746,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         },
                         audio = audio,
                         onOpen = open,
-                        onPlay = play,
+                        onPlay = playFromPage,
                         onPlayWay = playWay,
                         onNowPlaying = nowPlaying,
                         onRead = { _, _ -> },
@@ -817,7 +822,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             viewModel = viewModel {
                                 PlayerViewModel(
                                     app, client, app.appScope, route.itemId, ResumeMode.valueOf(route.resume), app.settings.current, app.pendingWrites,
-                                    way = way, waysSource = app.ways, startAtMs = route.startAtMs.takeIf { it >= 0 },
+                                    way = way, waysSource = app.ways, startAtMs = route.startAtMs.takeIf { it >= 0 }, asksOwnMark = route.askOwn,
                                 )
                             },
                             onExit = { navController.popBackStack() },

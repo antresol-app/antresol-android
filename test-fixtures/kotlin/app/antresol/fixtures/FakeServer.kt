@@ -150,6 +150,19 @@ class FakeServer {
     /** `POST /api/progress/{id}/adopt` answers 404 whoever is asked (they finished or went on meanwhile). */
     @Volatile var adoptRefused = false
 
+    /**
+     * A Family member's own marks by the item `GET /api/progress/{id}` answers them for (a series' names the episode), with the
+     * Family [FakeOwnMark.family] whose watching the place now is. `POST /api/progress/{id}/own` puts the mark back: its place
+     * becomes this profile's progress and the mark is gone; 404 without one.
+     */
+    val ownMarks: MutableMap<Long, FakeOwnMark> = ConcurrentHashMap()
+
+    /** The items `POST /api/progress/{id}/own` was taken for. */
+    val restoredOwn = CopyOnWriteArrayList<Long>()
+
+    /** A member's own mark: [itemId] (the episode of a series' mark, with its numbers) at [positionMs]. */
+    data class FakeOwnMark(val itemId: Long, val positionMs: Long, val season: Int = 0, val episode: Int = 0, val played: Boolean = false, val family: String = "Family")
+
     /** `POST /api/play/{fileId}` bodies, as `fileId body` (what a player asked for is seen even when nothing plays). */
     val plays = CopyOnWriteArrayList<String>()
 
@@ -207,6 +220,7 @@ class FakeServer {
                 }
                 if (path.startsWith("/api/requests")) return requests(request.method.orEmpty(), path, request.body.readUtf8())
                 if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/adopt"))) return adopt(path, request.body.readUtf8())
+                if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/own"))) return restoreOwn(path.split('/')[3].toLong())
                 if (request.method == "POST" && path.matches(Regex("/api/play/\\d+"))) {
                     val fileId = path.substringAfterLast('/')
                     plays += "$fileId ${request.body.readUtf8()}"
@@ -283,9 +297,22 @@ class FakeServer {
     private fun historyRef(): String = deviceHistory?.let { id -> """{"id":$id,"name":"${histories[id]}"}""" } ?: "null"
 
     private fun progressJson(itemId: Long): String {
-        val (position, duration) = progress[itemId] ?: return """{"positionMs":0,"durationMs":0,"finished":false}"""
+        val own = ownMarks[itemId]?.let { m ->
+            val code = if (m.episode > 0) ""","season":${m.season},"episode":${m.episode}""" else ""
+            ""","own":{"itemId":${m.itemId}$code,"positionMs":${m.positionMs},"played":${m.played}},"viaFamily":{"id":9,"name":"${m.family}"}"""
+        }.orEmpty()
+        val (position, duration) = progress[itemId] ?: return """{"positionMs":0,"durationMs":0,"finished":false$own}"""
         val fraction = if (duration > 0) position.toDouble() / duration else 0.0
-        return """{"positionMs":$position,"durationMs":$duration,"finished":false,"locator":"","fraction":$fraction,"updatedAt":"2026-11-25T19:00:00Z"}"""
+        return """{"positionMs":$position,"durationMs":$duration,"finished":false,"locator":"","fraction":$fraction,"updatedAt":"2026-11-25T19:00:00Z"$own}"""
+    }
+
+    /** `POST /api/progress/{id}/own`: the mark's place is this profile's own again, and there is no mark any more. */
+    private fun restoreOwn(itemId: Long): MockResponse {
+        val mark = ownMarks.remove(itemId) ?: return MockResponse().setResponseCode(404).setBody("""{"error":"Not found"}""")
+        restoredOwn += itemId
+        ownMarks.remove(mark.itemId)
+        progress[mark.itemId] = mark.positionMs to (progress[mark.itemId]?.second ?: 2_700_000L)
+        return json(progressJson(itemId))
     }
 
     /** `GET /api/items/{id}/family`: nobody for a kid; else the profiles set in [family] for the item, most recent first. */

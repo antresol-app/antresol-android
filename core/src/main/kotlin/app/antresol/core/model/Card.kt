@@ -87,8 +87,13 @@ data class Card(
     override val watched: Boolean = false,
     /** A title that is not in the library ([id] 0): its TMDB id, which opens the page of the title. */
     val tmdbId: Long? = null,
+    /** A card of the Family profile's «Продолжить» that is a member's own place: whose it is and where. */
+    val viewer: CardViewer? = null,
 ) : CardFields {
     override fun toCard(): Card = this
+
+    /** The line of a member's card on the Family's «Продолжить» («Anna · 0:43»); null for any other card. */
+    val viewerLine: String? get() = viewer?.takeIf { it.name.isNotEmpty() }?.line
 
     /** A title off the library with a TMDB id the apps can open a page for. */
     val opensTitlePage: Boolean get() = id <= 0 && (tmdbId ?: 0) > 0 && (kind == Kind.MOVIE || kind == Kind.SERIES)

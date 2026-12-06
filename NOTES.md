@@ -2083,3 +2083,33 @@ expired offer sends nothing.
   409 close with the server's text, offline keeps it, nothing while picking, an answer for the last profile dropped, autostart, hides at `expiresAt`),
   `OfferBannerUiTest` (Robolectric over `PlayingOverlayContent` with a ticking clock: the film plays on, Up brings «Watch» focused and the player's
   controls stay hidden, OK watches without pausing; «Not now» gives the player the remote; Back too; en/ru shots `tv/build/screenshots/offer-tv-*.png`).
+
+## The Family's «Продолжить» and the member's own mark (Family & TV)
+
+- Core v0.8.44: a «Продолжить» card of the Family profile that is a member's own place carries `viewer`
+  `{userId, name, avatar, photo, positionMs}` (`Card.viewer`); the TV card's line is then «Anna · 0:43» (`Card.viewerLine`, the
+  name alone at 0), else as before. `GET /api/progress/{id}` gives a member `own` `{itemId, season?, episode?, positionMs,
+  played}` (a series': the episode it was left at) and `viaFamily` `{id, name}`; `POST /api/progress/{id}/own`
+  (`AntresolClient.restoreOwnMark`) puts the rows a Family wrote back (a series: the whole series), 404 without a mark.
+- The online addon (v0.2.1): `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}` (`addonOwn`; 404/405 → null: it keeps
+  no marks); `POST x/app/own {kind, tmdbId}` → 204 (`restoreAddonOwn`), 409 «Своего места здесь нет» when there is nothing to go
+  back to: the server's words are shown (it is not "the way is gone"). `viaFamily` null does not make the place the profile's
+  own: a mark is offered by `own`.
+- `:core` `family/OwnMarks.kt`: `OwnPlace` (what the words are made of), `OwnMarkReturn` (`library(progress, itemId,
+  seriesId)`, `addon(answer, addonId, target)`), `OwnMarkStart`, `AntresolClient.returnToOwnMark`: the library's POST first, then
+  `x/app/own` of each addon that plays the title too (refusals ignored); off the library the addon's POST alone (its refusal is
+  the error). After it: the mark's item from its place, a finished episode plays the series on, a finished movie from 0, an
+  addon's mark runs its way at once (`quick`).
+- Player (`VideoPlayerViewModel`, TV only: `familyResume`): the first start (not from the start, not `Chosen`, not a fixed
+  place, `asksOwnMark`) with an `own` mark shows `AskResume(own = …)`: «Продолжить с 12:00 · Семья» (or «Смотреть · Семья»),
+  «Моя отметка · С1 Э2 0:43» (`resume-own-mark`), the family rows, «С начала». When the app chose the episode and it has no mark
+  of its own, the series' progress is asked (at most `FAMILY_ASK_MS`). `chooseOwnMark` restores (with the addons that play the
+  title, by the movie's or series' TMDB id) and starts the item `Chosen` at the mark.
+- Pages (`DetailScreen`): «Вернуться к своей отметке С1 Э2 0:43» (`action-own-mark`) after Play and the ways' chevron; Play
+  names the Family («Продолжить с 12:00 · Семья», «Продолжить С1 Э2 · Семья»). Series and seasons now ask their own progress
+  too (for `own`/`viaFamily`). Every play from a page goes `PlayerRoute(askOwn = false)`: the page offered the mark itself. A
+  title off the library asks each addon that plays it for `x/app/own`; the first with a mark gets the button (restore, then that
+  addon's way: the remembered one if it is that addon's).
+- Tests: `core` `FamilyContinueTest` (MockWebServer), `tv` `OwnMarkPromptTest` (FakeServer `ownMarks` / `restoredOwn`; shots
+  `own-mark-prompt.png`, `own-mark-series-page.png`).
+- Not done: a library title whose only mark is the addon's shows no button on its library page.

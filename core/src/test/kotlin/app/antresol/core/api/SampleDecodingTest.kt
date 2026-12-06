@@ -1,5 +1,6 @@
 package app.antresol.core.api
 
+import app.antresol.core.model.AddonOwnAnswer
 import app.antresol.core.model.AddonRef
 import app.antresol.core.model.AlbumDetail
 import app.antresol.core.model.AppInfo
@@ -72,6 +73,7 @@ class SampleDecodingTest {
     private val decoders: Map<String, KSerializer<*>> = mapOf(
         "addons-web" to ListSerializer(serializer<AddonRef>()),
         "app-info" to serializer<AppInfo>(),
+        "app-own" to serializer<AddonOwnAnswer>(),
         "app-run-done" to serializer<RunResult>(),
         "app-run-input" to serializer<RunResult>(),
         "app-run-pick" to serializer<RunResult>(),
@@ -100,6 +102,7 @@ class SampleDecodingTest {
         "health" to serializer<Health>(),
         "hls-keepalive" to serializer<HlsStatus>(),
         "home" to serializer<HomeResponse>(),
+        "home-family" to serializer<HomeResponse>(),
         "item-episode" to serializer<ItemDetail>(),
         "item-movie" to serializer<ItemDetail>(),
         "item-season" to serializer<ItemDetail>(),
@@ -131,6 +134,7 @@ class SampleDecodingTest {
         "playlists" to serializer<PlaylistList>(),
         "profiles" to ListSerializer(serializer<Profile>()),
         "progress-get" to serializer<Progress>(),
+        "progress-own" to serializer<Progress>(),
         "family" to serializer<FamilyResponse>(),
         "requests-all" to ListSerializer(serializer<KidRequest>()),
         "requests-count" to serializer<RequestCount>(),

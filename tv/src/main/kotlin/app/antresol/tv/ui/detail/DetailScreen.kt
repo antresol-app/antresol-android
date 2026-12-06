@@ -45,6 +45,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Text
 import app.antresol.core.family.FamilyKind
+import app.antresol.core.family.OwnMarkReturn
+import app.antresol.core.family.OwnMarkStart
 import app.antresol.core.model.Card
 import app.antresol.core.model.FamilyMember
 import app.antresol.core.model.Kind
@@ -60,6 +62,7 @@ import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WayTarget
 import app.antresol.core.ways.defaultWay
 import kotlinx.coroutines.launch
+import app.antresol.ui.family.FamilyTexts
 import app.antresol.ui.ways.Attach
 import app.antresol.ui.ways.busyState
 import app.antresol.ui.ways.defaultKeyState
@@ -135,6 +138,9 @@ private const val TRAILER_KEY = "action/trailer"
 /** Focus keys of the ways' buttons: Play by a way when nothing of the library plays, the menu of the ways, a keep way. */
 private const val WAY_PRIMARY_KEY = "action/way-primary"
 private const val WAYS_KEY = "action/ways"
+
+/** «Вернуться к своей отметке». */
+private const val OWN_MARK_KEY = "action/own-mark"
 private fun keepKey(way: AddonWay) = "action/keep/${way.key}"
 
 /**
@@ -378,6 +384,23 @@ private fun DetailContent(
                                             if (state?.active == true && state.cancel) waysPanel = WaysPanel.Keep(way) else runWay(way, null, null, false, keepKey(way), false)
                                         },
                                     ),
+                                    ownMark = video.ownMark ?: viewModel.addonOwnMark,
+                                    ownMarkBusy = viewModel.returningToOwnMark,
+                                    onOwnMark = {
+                                        viewModel.returnToOwnMark { start ->
+                                            when (start) {
+                                                // The marks are back: the saved place is the own one, and it was chosen.
+                                                is OwnMarkStart.Item -> onPlay(start.id, ResumeMode.Chosen)
+                                                is OwnMarkStart.Series -> onPlay(start.id, ResumeMode.Chosen)
+                                                // The addon's way, at once: it goes on from the own place.
+                                                is OwnMarkStart.Way -> {
+                                                    val way = offer.watch.filter { it.addonId == start.addonId }
+                                                        .let { own -> own.firstOrNull { it.key == defaultWay?.key } ?: own.firstOrNull() }
+                                                    if (way != null) runWay(way, null, null, false, OWN_MARK_KEY, false)
+                                                }
+                                            }
+                                        }
+                                    },
                                 )
                                 wayNotice?.let { Text(it, style = Antresol.typography.caption, color = AntresolColors.Label, modifier = Modifier.testTag("way-notice")) }
                                 if (trailerFailed) {
@@ -730,7 +753,12 @@ private fun VideoActions(
     /** A kid's «Ask a Parent» of this title off the library (null: not a kid's page). */
     request: TitleRequest? = null,
     onAsk: () -> Unit = {},
+    /** A Family member's own mark here: «Вернуться к своей отметке С1 Э2 0:43» after the primary button. */
+    ownMark: OwnMarkReturn? = null,
+    ownMarkBusy: Boolean = false,
+    onOwnMark: () -> Unit = {},
 ) {
+    val resources = LocalContext.current.resources
     val target = video.playTarget
     // Nothing of the library plays: «Play» runs the way of the addons chosen for the title, else the first.
     val primaryWay = ways?.defaultWay.takeIf { target == null }
@@ -756,8 +784,11 @@ private fun VideoActions(
                 resuming -> stringResource(R.string.action_resume)
                 else -> stringResource(R.string.action_play)
             }
+            // A Family member's place here is the Family's: the button names it («Продолжить с 12:00 · Семья»).
+            val family = video.viaFamily?.takeIf { resuming }
+            val episodeLabel = target.season != null && target.episode != null
             PillButton(
-                text = label,
+                text = if (family == null) label else FamilyTexts.viaFamily(resources, family, if (episodeLabel) 0L else target.resumeMs, label),
                 onClick = { onPlay(target.itemId, primaryPlayMode(kind)) },
                 icon = AntresolIcons.Play,
                 style = PillStyle.Primary,
@@ -793,6 +824,15 @@ private fun VideoActions(
                 icon = AntresolIcons.ChevronDown,
                 contentDescription = stringResource(R.string.way_more),
                 modifier = Modifier.remembersFocus(focus, WAYS_KEY).testTag("ways-more"),
+            )
+        }
+        if (ownMark != null) {
+            PillButton(
+                text = if (ownMarkBusy) stringResource(R.string.way_busy) else FamilyTexts.backToMyMark(resources, ownMark.place),
+                onClick = onOwnMark,
+                icon = AntresolIcons.Recall,
+                enabled = !ownMarkBusy,
+                modifier = Modifier.remembersFocus(focus, OWN_MARK_KEY).testTag("action-own-mark"),
             )
         }
         if (video.canWatchlist) {

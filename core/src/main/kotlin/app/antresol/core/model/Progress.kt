@@ -11,6 +11,10 @@ data class Progress(
     val locator: String = "",
     val fraction: Double = 0.0,
     val updatedAt: String? = null,
+    /** A Family member's own mark to go back to (`POST /api/progress/{id}/own`); null for anyone else. */
+    val own: OwnMark? = null,
+    /** The Family whose watching the place comes from (null: the profile's own, or a name not known). */
+    val viaFamily: FamilyRef? = null,
 ) {
     val hasProgress: Boolean get() = updatedAt != null
 }

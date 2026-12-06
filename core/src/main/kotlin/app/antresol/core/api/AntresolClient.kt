@@ -1,5 +1,7 @@
 package app.antresol.core.api
 
+import app.antresol.core.model.AddonOwnAnswer
+import app.antresol.core.model.AddonOwnBody
 import app.antresol.core.model.AddonRef
 import app.antresol.core.model.AlbumDetail
 import app.antresol.core.model.AppInfo
@@ -327,6 +329,12 @@ class AntresolClient(
      */
     suspend fun adoptProgress(itemId: Long, userId: Long): Progress = post("api/progress/$itemId/adopt", jsonBody(AdoptBody(userId)))
 
+    /**
+     * `POST /api/progress/{itemId}/own`: what a Family wrote over this profile's own place in [itemId] (a series or season: in
+     * the whole series) goes back to it. Answers like [progress]; 404 when there is no mark.
+     */
+    suspend fun restoreOwnMark(itemId: Long): Progress = post("api/progress/$itemId/own", null)
+
     suspend fun setWatched(itemId: Long, watched: Boolean) =
         sendNoContent("POST", url("api/items/$itemId/watched"), jsonBody(WatchedRequest(watched)))
 
@@ -615,6 +623,30 @@ class AntresolClient(
             },
             null,
         )
+
+    /**
+     * `GET x/app/own?kind=&tmdbId=`: this profile's own mark in an addon's title; null when the addon keeps no marks (404,
+     * 405: no such route).
+     */
+    suspend fun addonOwn(addonId: String, kind: String, tmdbId: Long): AddonOwnAnswer? = try {
+        send(
+            "GET",
+            addonUrl(addonId, "app", "own") {
+                addQueryParameter("kind", kind)
+                addQueryParameter("tmdbId", tmdbId.toString())
+            },
+            null,
+        )
+    } catch (e: ApiException) {
+        if (e.status == 404 || e.status == 405) null else throw e
+    }
+
+    /**
+     * `POST x/app/own {kind, tmdbId}` → 204: the rows of the title a Family wrote in the addon's history go back to this
+     * profile's own place. 409 («Своего места здесь нет») when there is none: the server's words are the message.
+     */
+    suspend fun restoreAddonOwn(addonId: String, kind: String, tmdbId: Long) =
+        sendNoContent("POST", addonUrl(addonId, "app", "own"), jsonBody(AddonOwnBody(kind, tmdbId)))
 
     /** `POST x/app/cancel`: stops what a way started (`done` says what to show). */
     suspend fun wayCancel(addonId: String, request: WayCancelRequest): RunResult =

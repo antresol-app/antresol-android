@@ -188,7 +188,8 @@ private fun CardCaption(card: Card, focused: Boolean, showBadges: Boolean, cente
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        val secondary = card.subtitle.ifBlank { card.year?.toString().orEmpty() }
+        // A member's place on the Family's «Продолжить» («Anna · 0:43»), else the context line, else the year.
+        val secondary = card.viewerLine ?: card.subtitle.ifBlank { card.year?.toString().orEmpty() }
         if (secondary.isNotEmpty()) {
             Text(text = secondary, style = typography.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

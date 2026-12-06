@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,7 +76,8 @@ import kotlinx.coroutines.delay
 /**
  * The web app's top bar: brand on the left, the centred glass pill of tabs (white = the focused tab,
  * grey = the current one; resting focus on a tab opens it), and on the right the now-playing chip
- * (while music or an audiobook is loaded) and the profile avatar, which opens Settings. Entering the pill from below lands on the current tab.
+ * (while music or an audiobook is loaded), the gear that opens Settings and the profile avatar, which opens «Who's watching?»
+ * (the profile picker over the live session). Entering the pill from below lands on the current tab.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -91,6 +93,9 @@ fun TopNav(
     nowPlayingActive: Boolean,
     onSelect: (NavTab) -> Unit,
     onNowPlaying: () -> Unit,
+    /** The avatar: opens the profile picker over the live session (its Back returns here). */
+    onSwitchProfile: () -> Unit,
+    /** The gear: opens Settings. */
     onSettings: () -> Unit,
     onFocusChanged: (Boolean) -> Unit,
     /** Down from the nav: focuses the current page (its remembered element); false when there is none. */
@@ -164,7 +169,8 @@ fun TopNav(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (nowPlaying != null) NowPlayingChip(nowPlaying, nowPlayingActive, onNowPlaying)
-            AvatarButton(userName, avatar, photoUrl, onSettings)
+            SettingsButton(onSettings)
+            AvatarButton(userName, avatar, photoUrl, onSwitchProfile)
         }
     }
 }
@@ -257,13 +263,51 @@ private fun Bars(color: Color, height: (Int) -> Float) {
 
 private val PausedBars = listOf(0.5f, 1f, 0.7f)
 
+/** The round glass gear beside the avatar; white when focused, like the now-playing chip. */
 @Composable
-private fun AvatarButton(userName: String, avatar: String, photoUrl: String?, onClick: () -> Unit) {
+private fun SettingsButton(onClick: () -> Unit) {
+    val label = stringResource(R.string.nav_settings)
     Surface(
         onClick = onClick,
         modifier = Modifier
             .size(34.dp)
-            .semantics { contentDescription = userName },
+            .semantics { contentDescription = label },
+        shape = ClickableSurfaceDefaults.shape(CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = AntresolColors.Glass,
+            contentColor = AntresolColors.Label,
+            focusedContainerColor = AntresolColors.Label,
+            focusedContentColor = AntresolColors.LabelInverse,
+            pressedContainerColor = AntresolColors.LabelSecondary,
+            pressedContentColor = AntresolColors.LabelInverse,
+        ),
+        border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = CircleShape)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.White.copy(alpha = 0.3f), 10.dp)),
+    ) {
+        Icon(
+            imageVector = AntresolIcons.Settings,
+            contentDescription = null,
+            tint = LocalContentColor.current,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(18.dp),
+        )
+    }
+}
+
+/** The profile's avatar: OK opens «Who's watching?». It is announced as the action, with the profile's name as its state. */
+@Composable
+private fun AvatarButton(userName: String, avatar: String, photoUrl: String?, onClick: () -> Unit) {
+    val label = stringResource(R.string.nav_switch_profile)
+    Surface(
+        onClick = onClick,
+        modifier = Modifier
+            .size(34.dp)
+            .semantics {
+                contentDescription = label
+                stateDescription = userName
+            },
         shape = ClickableSurfaceDefaults.shape(CircleShape),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = Color.Transparent,

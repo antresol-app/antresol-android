@@ -245,7 +245,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         backStack?.destination?.hierarchy?.any { it.hasRoute(tab.route::class) } == true
     }
     // The nearest tab below the current page in the back stack: the section a detail page belongs to.
-    // Settings belongs to the profile avatar, not to the tab it was opened from.
+    // Settings belongs to the gear in the nav, not to the tab it was opened from.
     val stack by navController.currentBackStack.collectAsStateWithLifecycle()
     val inSettings = backStack?.destination?.let { it.hasRoute(SettingsRoute::class) || it.hasRoute(MyRequestsRoute::class) || it.hasRoute(RequestsRoute::class) } == true
     val contextTab = if (inSettings) {
@@ -765,6 +765,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     nowPlayingActive = audio.isPlaying,
                     onSelect = selectTab,
                     onNowPlaying = nowPlaying,
+                    onSwitchProfile = { scope.launch { session.switchProfile() } },
                     onSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
                     onFocusChanged = { navFocused = it },
                     onEnterContent = contentFocus::enter,

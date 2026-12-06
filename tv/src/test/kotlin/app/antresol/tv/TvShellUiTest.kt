@@ -12,8 +12,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -22,8 +20,8 @@ import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
 import app.antresol.tv.ui.components.TopNavHeight
+import app.antresol.tv.ui.root.AntresolTvRoot
 import app.antresol.tv.ui.shell.TAB_RESET_MS
-import app.antresol.tv.ui.shell.MainShell
 import app.antresol.ui.trailers.TrailerEmbed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -70,11 +68,9 @@ class TvShellUiTest {
         // the crossfade: Robolectric draws no animation frames, so a first (not memory-cached) load
         // would stay at the crossfade's start, an empty frame, in the screenshots.
         coil.Coil.setImageLoader(app.newImageLoader().newBuilder().crossfade(false).build())
-        // The session's state as the app's root follows it: a switched device history reaches the shell.
-        compose.setContent {
-            val state by session.state.collectAsState()
-            (state as? AuthState.SignedIn)?.let { AntresolTvTheme { MainShell(session, it) } }
-        }
+        // The app's own root: it follows the session's state (a switched device history reaches the shell) and shows the
+        // picker «Switch Profile» opens over the shell, which keeps its place under it.
+        compose.setContent { AntresolTvTheme { AntresolTvRoot(session, lanAddress = { null }) } }
         waitFor(hasText("The Test Show") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text))
         waitFor(isFocused())
     }
@@ -426,7 +422,7 @@ class TvShellUiTest {
     @Test
     fun settingsHaveNoServerOrDevices() {
         key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 6) // past Music to the avatar
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = GEAR_RIGHTS) // past Music to the gear
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Switch Profile"))
         shot("shell-settings")
@@ -434,6 +430,76 @@ class TvShellUiTest {
             assertTrue("$gone still shown", compose.onAllNodes(hasText(gone, ignoreCase = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         }
         assertTrue(fake.requests.none { it.contains("/api/me/devices") || it.contains("/api/library/status") })
+    }
+
+    /** The avatar is not a link to Settings any more: OK on it opens «Who's watching?» over the signed-in session. */
+    @Test
+    fun avatarOkOpensWhoIsWatching() {
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = AVATAR_RIGHTS) // past Music and the gear to the avatar
+        waitFor(isFocused() and hasContentDescription("Switch Profile"))
+        shot("shell-avatar-focused")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Who’s watching?"))
+        assertTrue("the picker is not over a live session", (app.session.state.value as? AuthState.ChooseProfile)?.switchingFrom != null)
+        assertTrue("the Settings page opened as well", compose.onAllNodes(hasText("Switch Profile"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        shot("shell-avatar-picker")
+    }
+
+    /** The gear beside the avatar is the way into Settings: OK on it opens the page the avatar used to open. */
+    @Test
+    fun gearOpensSettings() {
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = GEAR_RIGHTS)
+        waitFor(isFocused() and hasContentDescription("Settings"))
+        shot("shell-gear-focused")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Switch Profile"))
+        waitFor(isFocused() and hasAnyDescendant(hasText("Switch Profile")))
+        assertTrue("the picker opened instead of Settings", app.session.state.value is AuthState.SignedIn)
+    }
+
+    /**
+     * The picker from the avatar, a password profile picked and its password never entered: Back on the password page
+     * and Back on the picker return to the same profile and the same page (here Shows, not Home), and nothing was
+     * signed in or out on the server.
+     */
+    @Test
+    fun passwordCancelKeepsProfile() {
+        fake.passwordProfile = true
+        // Not on Home: Shows is the page that must be there afterwards.
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 2) // Movies, Shows
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Show 2"))
+        // The avatar is focused directly: Right over TV and Music would open them (focus selects) and Shows would not be the page.
+        compose.onNode(hasContentDescription("Switch Profile") and hasClickAction())
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        waitFor(isFocused() and hasContentDescription("Switch Profile"))
+        val requestsBefore = fake.requests.size
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Who’s watching?"))
+        // Boris has a password: OK on his tile asks for it. (Focus is put on the tile: where the picker starts is not what this tests.)
+        compose.onNode(hasClickAction() and hasContentDescription("Boris"))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Boris")))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Enter the password for Boris"))
+        shot("shell-password-asked")
+        // Cancel: the picker is back, still over Alex's session.
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor(hasText("Who’s watching?"))
+        assertTrue("Alex's session was dropped on cancel", (app.session.state.value as? AuthState.ChooseProfile)?.switchingFrom?.session?.userId == 1L)
+        // Cancel again: the shell, as it was.
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor(hasText("Show 2"))
+        val state = app.session.state.value as AuthState.SignedIn
+        assertEquals("another profile is signed in", 1L, state.session.userId)
+        assertTrue("the picker is still shown", compose.onAllNodes(hasText("Who’s watching?"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue("Home is shown, not Shows", compose.onAllNodes(hasText("Details"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        val sent = fake.requests.drop(requestsBefore)
+        assertTrue("a sign-in or sign-out was sent: $sent", sent.none { it.startsWith("POST /api/auth") })
+        shot("shell-password-cancelled")
     }
 
     /**
@@ -588,9 +654,17 @@ class TvShellUiTest {
 
     // region helpers
 
+    private companion object {
+        /** Right from Home: Movies, Shows, TV, Music, then the gear. */
+        const val GEAR_RIGHTS = 5
+
+        /** One more: the avatar, at the nav's right end. */
+        const val AVATAR_RIGHTS = GEAR_RIGHTS + 1
+    }
+
     private fun openSettings() {
         toNav()
-        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 6) // past Music to the avatar
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = GEAR_RIGHTS) // past Music to the gear
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Switch Profile"))
         waitFor(isFocused() and hasAnyDescendant(hasText("Switch Profile")))

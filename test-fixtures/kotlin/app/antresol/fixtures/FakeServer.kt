@@ -58,6 +58,9 @@ class FakeServer {
     /** The input the way plays is still being prepared for this many asks (answered 202). */
     @Volatile var inputPendingAsks: Int = 0
 
+    /** The picker lists a second profile, «Boris», with a password (the first, «Alex», is the signed-in one). */
+    @Volatile var passwordProfile: Boolean = false
+
     /** The watch way answers `play` (a stream the addon serves itself) instead of an input of the core's player. */
     @Volatile var wayDirect: Boolean = false
 
@@ -241,7 +244,10 @@ class FakeServer {
         return when {
             path == "/api/health" -> json("""{"ok":true,"serverId":"$SERVER_ID","version":"1.5.0"}""")
             path == "/api/setup" -> json("""{"needsSetup":false}""")
-            path == "/api/profiles" -> json("""[{"id":1,"name":"Alex","avatar":"grad-3","hasPassword":false}]""")
+            path == "/api/profiles" -> json(
+                """[{"id":1,"name":"Alex","avatar":"grad-3","hasPassword":false}""" +
+                    (if (passwordProfile) """,{"id":2,"name":"Boris","avatar":"grad-5","hasPassword":true}""" else "") + "]",
+            )
             path == "/api/auth/token" -> json("""{"token":"test-device-token","user":${me()}}""")
             path == "/api/me" -> json(me())
             path == "/api/auth/media-key" -> json("""{"key":"test-mk","expiresAt":"2099-01-01T00:00:00Z"}""")

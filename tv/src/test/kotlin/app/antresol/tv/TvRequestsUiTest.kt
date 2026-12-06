@@ -107,10 +107,10 @@ class TvRequestsUiTest {
         assertFocusedText(label)
     }
 
-    /** Settings from Home: the avatar in the nav. */
+    /** Settings from Home: the gear in the nav (the avatar next to it opens «Who's watching?»). */
     private fun openSettings() {
         key(KeyEvent.KEYCODE_DPAD_UP)
-        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 6) // past Music to the avatar
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 5) // past Movies, Shows, TV and Music to the gear
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Switch Profile"))
         waitFor(isFocused() and hasAnyDescendant(hasText("Switch Profile")))

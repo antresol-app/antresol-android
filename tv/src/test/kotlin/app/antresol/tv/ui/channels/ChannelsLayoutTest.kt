@@ -114,6 +114,7 @@ abstract class ChannelsLayoutBase(private val density: String) {
                                 nowPlayingActive = false,
                                 onSelect = {},
                                 onNowPlaying = {},
+                                onSwitchProfile = {},
                                 onSettings = {},
                                 onFocusChanged = {},
                                 onEnterContent = { false },

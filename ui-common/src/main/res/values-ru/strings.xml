@@ -8,6 +8,7 @@
     <string name="nav_music">Музыка</string>
     <string name="nav_books">Книги</string>
     <string name="nav_settings">Настройки</string>
+    <string name="nav_switch_profile">Сменить профиль</string>
 
     <!-- Сервер и вход -->
     <string name="server_title">Подключение к серверу</string>

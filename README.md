@@ -53,7 +53,8 @@ launcher (banner) and also runs on Google TV and other Android TV devices (minSd
   page's panel and card do), not widths worked out from 960. Use `canvasHeight()`, not the configuration's
   `screenHeightDp`, for a height taken from the screen.
 - **Shell**: a centred glass pill (Search, Home, Movies, Shows, TV, Music), the now-playing chip
-  while music or an audiobook is loaded, and the avatar, which opens Settings. Down from the pills
+  while music or an audiobook is loaded, a gear that opens Settings, and the avatar, which opens «Who's watching?» over
+  the session (Back there returns to the same page). Down from the pills
   enters the page and returns to the element that was focused there. A tab left for another one is
   back at its root (top, first element) when the user returns after more than 5 s; within 5 s it is
   as it was. There are no books on the TV (as on Apple TV): no Books tab, and Home and Search leave

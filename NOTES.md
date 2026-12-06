@@ -1982,3 +1982,11 @@ CI was red on and off since 21.11, a different test each run. Five causes, all f
   `FakeServer.uiLanguage` is now empty, as a fresh app's cache is, so the app never restarts in a test. With 8 `yes` processes beside the loop the class failed in 6 of 8 runs
   before, 0 of 8 after; the whole tv and mobile suites pass under the same load.
 
+## The avatar opens «Who's watching?»; a gear opens Settings (TV)
+
+`TopNav` has two controls at its right end: the gear (`AntresolIcons.Settings`, `nav_settings`) opens `SettingsRoute`, and the avatar
+(`nav_switch_profile`, the profile's name as its state description) calls `session.switchProfile()`: the picker over the live session, whose
+Back returns to the shell where it was (`AntresolTvRoot` keeps the shell's saved state under it) and signs nobody in or out. From Home the gear
+is the 5th key Right (Movies, Shows, TV, Music, gear), the avatar the 6th. `TvShellUiTest` now runs inside `AntresolTvRoot` (it shows the picker),
+and `FakeServer.passwordProfile` adds a second, password-protected profile to the picker for `passwordCancelKeepsProfile`.
+

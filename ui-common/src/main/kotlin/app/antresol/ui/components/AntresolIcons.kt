@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The design's line icons: 24-unit grid, stroke 1.9, round caps and joins. Tint them with the
@@ -128,6 +130,37 @@ object AntresolIcons {
         lineTo(20f, 12f)
         lineTo(16.5f, 15.5f)
     }
+
+    /** A gear: six teeth round a hub (Settings). */
+    val Settings: ImageVector = lineIcon("Settings") {
+        // The hub
+        moveTo(12f, 9.4f)
+        arcToRelative(2.6f, 2.6f, 0f, true, true, 0f, 5.2f)
+        arcToRelative(2.6f, 2.6f, 0f, true, true, 0f, -5.2f)
+        close()
+        // The rim: per tooth a flat top on the outer radius, flanks down to the root radius, and the root to the next tooth.
+        for (tooth in 0 until GEAR_TEETH) {
+            val centre = tooth * 360.0 / GEAR_TEETH
+            val points = listOf(
+                (centre - GEAR_ROOT_HALF_DEG) to GEAR_ROOT,
+                (centre - GEAR_TIP_HALF_DEG) to GEAR_TIP,
+                (centre + GEAR_TIP_HALF_DEG) to GEAR_TIP,
+                (centre + GEAR_ROOT_HALF_DEG) to GEAR_ROOT,
+            )
+            points.forEachIndexed { index, (degrees, radius) ->
+                val x = 12f + radius * cos(Math.toRadians(degrees)).toFloat()
+                val y = 12f + radius * sin(Math.toRadians(degrees)).toFloat()
+                if (tooth == 0 && index == 0) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        close()
+    }
+
+    private const val GEAR_TEETH = 6
+    private const val GEAR_ROOT = 6.8f
+    private const val GEAR_TIP = 9.6f
+    private const val GEAR_ROOT_HALF_DEG = 16.0
+    private const val GEAR_TIP_HALF_DEG = 11.0
 
     val SwitchProfile: ImageVector = lineIcon("SwitchProfile") {
         moveTo(12f, 4f)

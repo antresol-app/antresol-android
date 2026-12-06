@@ -80,6 +80,10 @@
     <string name="search_voice">Голосовой поиск</string>
     <string name="search_voice_prompt">Назовите фильм, сериал или исполнителя</string>
 
+    <!-- Запуск: спрашивать, кто смотрит, когда приложение стартует -->
+    <string name="settings_launch_section">Запуск</string>
+    <string name="settings_ask_profile">Спрашивать профиль при запуске</string>
+
     <!-- Автозапуск: открыть приложение, когда телевизор или приставка включаются -->
     <string name="settings_on">Вкл.</string>
     <string name="settings_autostart_section">Автозапуск</string>

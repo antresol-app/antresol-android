@@ -34,6 +34,9 @@ object AutostartLauncher {
     const val ACTION_AUTOSTART = "app.antresol.tv.action.AUTOSTART"
     const val EXTRA_TARGET = "app.antresol.tv.extra.AUTOSTART_TARGET"
 
+    /** Whether [intent] is the one [launch] makes (the app was opened by the autostart, not by the viewer). */
+    fun isAutostart(intent: Intent?): Boolean = intent?.action == ACTION_AUTOSTART
+
     fun intent(context: Context, target: AutostartTarget): Intent =
         Intent(context, MainActivity::class.java)
             .setAction(ACTION_AUTOSTART)

@@ -87,6 +87,10 @@
     <string name="search_voice">Voice search</string>
     <string name="search_voice_prompt">Say a movie, show or artist</string>
 
+    <!-- Launch: ask who’s watching when the app starts -->
+    <string name="settings_launch_section">Launch</string>
+    <string name="settings_ask_profile">Ask who’s watching at launch</string>
+
     <!-- Autostart: open the app when the TV or box starts or wakes -->
     <string name="settings_on">On</string>
     <string name="settings_autostart_section">Autostart</string>

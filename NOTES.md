@@ -1990,3 +1990,17 @@ Back returns to the shell where it was (`AntresolTvRoot` keeps the shell's saved
 is the 5th key Right (Movies, Shows, TV, Music, gear), the avatar the 6th. `TvShellUiTest` now runs inside `AntresolTvRoot` (it shows the picker),
 and `FakeServer.passwordProfile` adds a second, password-protected profile to the picker for `passwordCancelKeepsProfile`.
 
+## «Спрашивать профиль при запуске» (TV)
+
+Settings → «Launch» has «Ask who’s watching at launch» (`TvPreferences.askProfileAtLaunch`, the key `ask_profile_at_launch`; this TV's, not the
+profile's; off by default). `LaunchProfilePolicy.asks(setting, coldStart, autostart, hasProfile)` is the rule: the setting is on, the start is a
+cold start (`savedInstanceState == null` in `MainActivity.onCreate`: a re-creation for a new language or by the system is not) or the autostart's
+intent (`AutostartLauncher.isAutostart`), and a profile was restored. With the setting on, `onCreate` shows the splash and `restoreAndAsk` first
+restores the session (waiting for its `/api/me` for at most `RESTORE_WAIT_MS`, so Cancel returns to a profile whose name and kid flag are known),
+then calls `session.switchProfile()`; only then `AntresolTvRoot` is composed, so the shell never shows, and nothing in it starts, before the
+question. The autostart of an app that is already running arrives in `onNewIntent`: the picker opens over it, and the autostart's request (its
+target, which may be a channel that plays by itself) is dropped rather than applied to the profile that was not asked. A tile's deep link stays
+pending and applies only if the profile that is signed in after the question is the tile's (`MainShell` checks `link.userId`).
+Tests: `LaunchProfileTest` (the sixteen combinations; the session over a MockWebServer), `LaunchProfileUiTest` (the picker first, Back returns to
+the shell), `LaunchProfileActivityTest` (the real `MainActivity`: start, start with the setting off, re-creation, autostart on `onNewIntent`),
+`TvShellUiTest.askAtLaunchRowTurnsTheSettingOnAndOff`.

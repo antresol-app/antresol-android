@@ -25,6 +25,11 @@ data class TvPreferences(
     val autostartOnWake: Boolean = true,
     /** With [autostart]: what is shown, an [app.antresol.tv.autostart.AutostartTarget] key. */
     val autostartTarget: String = AutostartTarget.Last.key,
+    /**
+     * «Спрашивать профиль при запуске»: a start of the app (or an autostart) opens «Who's watching?» over the
+     * restored profile (off by default; see [LaunchProfilePolicy]).
+     */
+    val askProfileAtLaunch: Boolean = false,
 )
 
 /**
@@ -51,6 +56,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
             .putBoolean(KEY_AUTOSTART, next.autostart)
             .putBoolean(KEY_AUTOSTART_WAKE, next.autostartOnWake)
             .putString(KEY_AUTOSTART_TARGET, next.autostartTarget)
+            .putBoolean(KEY_ASK_PROFILE, next.askProfileAtLaunch)
         // Only the language is written at once (the activity restarts and reads it right after);
         // the rest must not hold the main thread for a disk write.
         if (next.profileLanguage != current.profileLanguage) edit.commit() else edit.apply()
@@ -64,6 +70,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
         autostart = prefs.getBoolean(KEY_AUTOSTART, false),
         autostartOnWake = prefs.getBoolean(KEY_AUTOSTART_WAKE, true),
         autostartTarget = AutostartTarget.fromKey(prefs.getString(KEY_AUTOSTART_TARGET, null)).key,
+        askProfileAtLaunch = prefs.getBoolean(KEY_ASK_PROFILE, false),
     )
 
     companion object {
@@ -74,6 +81,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
         private const val KEY_AUTOSTART = "autostart"
         private const val KEY_AUTOSTART_WAKE = "autostart_on_wake"
         private const val KEY_AUTOSTART_TARGET = "autostart_target"
+        private const val KEY_ASK_PROFILE = "ask_profile_at_launch"
 
         /** Subtitle languages offered in Settings (ISO 639-1). */
         val SUBTITLE_LANGUAGES = listOf("en", "ru", "uk", "de", "fr", "es", "it", "ja")

@@ -467,6 +467,31 @@ class TvShellUiTest {
         assertTrue("the picker opened instead of Settings", app.session.state.value is AuthState.SignedIn)
     }
 
+    /** «Спрашивать профиль при запуске» is a row of Settings: off to start with, OK turns it on and off, and it is kept. */
+    @Test
+    fun askAtLaunchRowTurnsTheSettingOnAndOff() {
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = GEAR_RIGHTS)
+        waitFor(isFocused() and hasContentDescription("Settings"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("settings-ask-profile"))
+        assertEquals("off by default", false, app.settings.current.askProfileAtLaunch)
+        waitFor(hasTestTag("settings-ask-profile") and hasAnyDescendant(hasText("Off")))
+        waitFor(hasText("Ask who’s watching at launch"))
+        // focused directly: the rows above it differ for a kid and for an administrator
+        compose.onNode(hasTestTag("settings-ask-profile"), useUnmergedTree = true)
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        waitFor(isFocused() and hasTestTag("settings-ask-profile"))
+        shot("shell-settings-ask-profile-off")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("settings-ask-profile") and hasAnyDescendant(hasText("On")))
+        assertTrue("OK did not turn it on", app.settings.current.askProfileAtLaunch)
+        shot("shell-settings-ask-profile-on")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("settings-ask-profile") and hasAnyDescendant(hasText("Off")))
+        assertEquals("OK did not turn it off", false, app.settings.current.askProfileAtLaunch)
+    }
+
     /**
      * The picker from the avatar, a password profile picked and its password never entered: Back on the password page
      * and Back on the picker return to the same profile and the same page (here Shows, not Home), and nothing was

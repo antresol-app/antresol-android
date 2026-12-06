@@ -83,7 +83,8 @@ private enum class SettingsMenu {
 
 /**
  * Settings, opened from the avatar: the profile (switch, sign out), playback defaults (video
- * quality, subtitle language), the autostart («Открывать Antresol при включении»: off by default; it
+ * quality, subtitle language), «Спрашивать профиль при запуске» (off by default, this TV's: a start of the app
+ * opens «Who's watching?» over the restored profile), the autostart («Открывать Antresol при включении»: off by default; it
  * guides the viewer to the «Display over other apps» permission it needs), the app language and
  * about the app, and «Отдельная история на этом устройстве» ([deviceHistory]; null for a kid, whose
  * switch is an administrator's): a shared TV writes its own history, picked from the person's or
@@ -217,6 +218,17 @@ fun SettingsScreen(
                             onClick = { channelPrefs.setFavoritesFirst(!on) },
                         )
                     }
+                }
+                // This TV's, not the profile's: a start of the app opens «Who's watching?» over the restored profile.
+                item { Section(stringResource(TvR.string.settings_launch_section)) }
+                item {
+                    SettingRow(
+                        label = stringResource(TvR.string.settings_ask_profile),
+                        value = onOffLabel(preferences.askProfileAtLaunch),
+                        chevron = false,
+                        onClick = { settings.update { it.copy(askProfileAtLaunch = !it.askProfileAtLaunch) } },
+                        modifier = Modifier.testTag("settings-ask-profile"),
+                    )
                 }
                 item { Section(stringResource(TvR.string.settings_autostart_section)) }
                 item {

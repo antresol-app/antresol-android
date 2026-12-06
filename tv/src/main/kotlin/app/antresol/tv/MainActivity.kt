@@ -13,16 +13,20 @@ import androidx.tvprovider.media.tv.TvContractCompat
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 import app.antresol.tv.autostart.AutostartController
 import app.antresol.tv.autostart.AutostartLauncher
 import app.antresol.tv.autostart.AutostartRequest
 import app.antresol.tv.autostart.AutostartTarget
+import app.antresol.core.session.AuthState
 import app.antresol.tv.homechannels.DeepLinkRequest
+import app.antresol.tv.settings.LaunchProfilePolicy
 import app.antresol.tv.settings.TvSettings
 import app.antresol.tv.ui.components.DesignCanvas
 import app.antresol.tv.ui.root.AntresolTvRoot
+import app.antresol.ui.components.BrandSplash
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolTheme
 import app.antresol.ui.theme.AntresolTypography
@@ -35,7 +39,24 @@ class MainActivity : LocalizedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as AntresolTvApp
-        if (savedInstanceState == null) handle(intent)
+        val coldStart = savedInstanceState == null
+        if (coldStart) handle(intent)
+        // «Спрашивать профиль при запуске»: a start (not a re-creation by the system) with the setting on decides
+        // before the shell shows, so nothing in it starts before the question; the splash holds the screen meanwhile.
+        val deciding = mutableStateOf(coldStart && app.settings.current.askProfileAtLaunch)
+        if (deciding.value) {
+            lifecycleScope.launch {
+                val asked = LaunchProfilePolicy.restoreAndAsk(
+                    app.session, lifecycleScope,
+                    setting = app.settings.current.askProfileAtLaunch,
+                    coldStart = true,
+                    autostart = AutostartLauncher.isAutostart(intent),
+                )
+                // The autostart's target (a channel that plays by itself) waits for no one: the question comes first.
+                if (asked) app.autostartRequested.value = null
+                deciding.value = false
+            }
+        }
         // While the app is in front, asks once to let the «Antresol» channel onto the home screen (a system dialog).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -51,14 +72,23 @@ class MainActivity : LocalizedActivity() {
         }
         setContent {
             AntresolTvTheme {
-                AntresolTvRoot(app.session, app.serverFinder, app.pairingTicket)
+                if (deciding.value) BrandSplash() else AntresolTvRoot(app.session, app.serverFinder, app.pairingTicket)
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handle(intent)
+        val app = application as AntresolTvApp
+        // The autostart brought the app forward as it was: with «Спрашивать профиль при запуске» on, «Who's watching?»
+        // opens over it, and the autostart's target (a channel that would play by itself) is not applied.
+        val asked = LaunchProfilePolicy.asks(
+            setting = app.settings.current.askProfileAtLaunch,
+            coldStart = false,
+            autostart = AutostartLauncher.isAutostart(intent),
+            hasProfile = app.session.state.value is AuthState.SignedIn,
+        )
+        if (asked) lifecycleScope.launch { app.session.switchProfile() } else handle(intent)
     }
 
     override fun onStart() {

@@ -219,7 +219,7 @@ private fun ProfilePicker(
         val targetId = (initialFocus?.takeIf { it in requesters } ?: profiles.firstOrNull()?.id) ?: return@LaunchedEffect
         // Ask until the tile really holds focus, not only until the ask went through: the first ask can come while the
         // page that was on screen (the shell under a profile switch, which cross-fades away) still owns focus, and is
-        // then lost. Bounded: once it holds the tile, or after about a second, the user is in charge.
+        // then lost. Bounded: once it holds the tile, or after [INITIAL_FOCUS_ATTEMPTS] frames, the user is in charge.
         repeat(INITIAL_FOCUS_ATTEMPTS) {
             if (focusedTile == targetId) return@LaunchedEffect
             requesters.getValue(targetId).tryRequestFocus()
@@ -376,5 +376,8 @@ private fun PasswordStep(
     }
 }
 
-/** How many frames (about a second) the picker keeps asking for focus on its first tile. */
+/**
+ * How many frames the picker keeps asking for focus on its first tile. A count of frames, not a time: about a second at
+ * 60 fps, up to about 5 s at the low frame rates a busy box can drop to.
+ */
 private const val INITIAL_FOCUS_ATTEMPTS = 60

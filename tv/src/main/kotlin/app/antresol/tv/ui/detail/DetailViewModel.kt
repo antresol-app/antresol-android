@@ -186,7 +186,7 @@ class DetailViewModel(
     /** A kid profile's «Попросить у родителя» on the page of a title off the library; null on any other page. */
     val request: TitleRequest? = if (tmdbId > 0) TitleRequest(client.requestsApi(), viewModelScope) else null
 
-    /** «Семья»: where the other profiles are in what this page shows (nobody for a kid, a title off the library or music). */
+    /** «Семья»: where the other profiles are in what this page shows (nobody for a kid or music; a title off the library: in the addons' histories). */
     val family = FamilyModel(client.familyApi(), viewModelScope)
 
     private val waysOfSession = waysSource
@@ -234,7 +234,12 @@ class DetailViewModel(
         state = loaded
         val model = (loaded as? LoadState.Ready)?.value ?: return
         model.video?.let { request?.load(it.kidRequest) }
-        if (model.familyKind() != null) family.load(model.card.id)
+        when {
+            model.familyKind() == null -> Unit
+            // A title off the library: the others' places are in the addons' histories, by its TMDB id.
+            model.video?.outsideLibrary == true -> model.video.tmdbId?.takeIf { it > 0 }?.let { family.loadTitle(model.card.kind, it) }
+            else -> family.load(model.card.id)
+        }
         model.video?.takeIf { it.outsideLibrary }?.let { loadAddonOwnMark(model) }
     }
 
@@ -489,11 +494,13 @@ class DetailViewModel(
 }
 
 /**
- * What «Семья» is on this page: a library movie, episode, series or season, an audiobook or a comic (its volume). A title off the
- * library has no progress, music none to share, and a book of this TV (no reader) none to continue.
+ * What «Семья» is on this page: a library movie, episode, series or season, an audiobook or a comic (its volume), or a movie or
+ * series off the library (the addons' histories; the page the library has after all shows the library's own). Music has none to
+ * share, and a book of this TV (no reader) none to continue.
  */
 internal fun DetailModel.familyKind(): FamilyKind? = when {
-    video?.outsideLibrary == true || card.kind == Kind.BOOK -> null
+    card.kind == Kind.BOOK -> null
+    video?.outsideLibrary == true -> FamilyKind.of(card.kind)?.takeIf { video.libraryItemId == null && (it == FamilyKind.Movie || it == FamilyKind.Series) }
     else -> FamilyKind.of(card.kind)
 }
 

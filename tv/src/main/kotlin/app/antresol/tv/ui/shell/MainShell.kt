@@ -292,10 +292,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         audio.pause()
         navController.navigate(PlayerRoute(id, mode.name))
     }
-    // A title's page offers the member's own mark itself: the player does not ask again.
-    val playFromPage: (Long, ResumeMode) -> Unit = { id, mode ->
+    // A page that shows the member's own mark itself («Вернуться к своей отметке») says so: the player does not ask again.
+    val playFromPage: (Long, ResumeMode, Boolean) -> Unit = { id, mode, askOwn ->
         audio.pause()
-        navController.navigate(PlayerRoute(id, mode.name, askOwn = false))
+        navController.navigate(PlayerRoute(id, mode.name, askOwn = askOwn))
     }
     // A way may pick a quality by what the TV shows: the display and the decoder limit it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
@@ -578,12 +578,16 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 composable<ShellRootRoute> { Box(Modifier.fillMaxSize()) }
                 page<HomeRoute>(contentFocus) {
                     HomeScreen(
-                        viewModel = viewModel(tabData, key = "tab/home") { HomeViewModel(client, app.pendingWrites) },
+                        viewModel = viewModel(tabData, key = "tab/home") {
+                            HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults)
+                        },
                         onOpen = open,
                         onPlay = playCard,
                         onScrolledToTop = onScrolledToTop,
                         canTakeFocus = LocalPageCanTakeFocus.current,
                         seeAll = seeAll,
+                        onPlayWay = playWay,
+                        onNotice = { notice = it },
                     )
                 }
                 page<MoviesRoute>(contentFocus) {

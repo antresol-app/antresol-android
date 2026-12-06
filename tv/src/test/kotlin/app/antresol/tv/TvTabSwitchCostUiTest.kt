@@ -82,7 +82,7 @@ class TvTabSwitchCostUiTest {
                 sent
             }
         }
-        val second = rounds[1].flatten().filterNot { it.startsWith("GET /api/channels") || it == "GET /api/home" }
+        val second = rounds[1].flatten().filterNot { it.startsWith("GET /api/channels") || it.startsWith("GET /api/home") }
         assertEquals("the second round asked the server again: $second", emptyList<String>(), second)
     }
 

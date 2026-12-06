@@ -2107,9 +2107,29 @@ expired offer sends nothing.
   title, by the movie's or series' TMDB id) and starts the item `Chosen` at the mark.
 - Pages (`DetailScreen`): «Вернуться к своей отметке С1 Э2 0:43» (`action-own-mark`) after Play and the ways' chevron; Play
   names the Family («Продолжить с 12:00 · Семья», «Продолжить С1 Э2 · Семья»). Series and seasons now ask their own progress
-  too (for `own`/`viaFamily`). Every play from a page goes `PlayerRoute(askOwn = false)`: the page offered the mark itself. A
+  too (for `own`/`viaFamily`). A play from a page goes `PlayerRoute(askOwn = false)` only when the page shows the mark itself (`DetailScreen`'s `ownMarkShown`); else the player asks for the mark of what it plays. A
   title off the library asks each addon that plays it for `x/app/own`; the first with a mark gets the button (restore, then that
   addon's way: the remembered one if it is that addon's).
 - Tests: `core` `FamilyContinueTest` (MockWebServer), `tv` `OwnMarkPromptTest` (FakeServer `ownMarks` / `restoredOwn`; shots
   `own-mark-prompt.png`, `own-mark-series-page.png`).
 - Not done: a library title whose only mark is the addon's shows no button on its library page.
+
+## Titles watched outside the library (Family & TV)
+
+- The TV's Home asks `GET /api/home?addons=1&family=1` (`AntresolClient.home(online = true)`; mobile, the Home channels and
+  the grids keep the library's `home()`): the addons' «Продолжить» (cards with id 0, `tmdbId`, `addonId`, `key`), on the
+  Family profile also its members' online places (each with a `viewer`), and a followed title of «New Releases». `Card.opensTitlePage`
+  cards are kept (`Shelf.openable(online = true)`), keyed by `Card.rowKey` (the addon's `key`, else kind/id/TMDB id: the same title
+  from two addons is two cards; `cardFocusKey` follows). The hero and the fallback hero stay in the library.
+- Select on an online card of Continue Watching: `HomeViewModel.playOnline` runs the way of the card's addon at once
+  (`WaysController.start`, `quick`; the way remembered for the title if that addon has it), for the title, not an episode.
+  A Family member's card (`viewer.positionMs > 0`, `Card.onlineStart.adoptFrom`) first takes their place
+  (`AntresolClient.takePlace` → `POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`; 404 is no error, a refusal stops with the
+  addon's words in the notice). When no way can start it here (no addon way yet, a card no addon owns, or the addon answers
+  `pick`: `WaysController.start(onPick)`) the title's page opens, as the long press and every other shelf do.
+- The page of a title off the library (`DetailViewModel.familyKind` now allows it) reads `GET /api/title/{kind}/{tmdbId}/family`
+  (`FamilyModel.loadTitle`; empty for a kid, a library title and an older core): the same line and panel, rows with `itemId` 0 and
+  an `addonId`. `FamilyModel.jump` adopts through `adoptTitle`, then the page runs that addon's way (`quick`; a next episode, or
+  one not started, runs that episode). The addon's 409 words show under the line (`FamilyModel.refusal`).
+- Tests: `core` `OnlineHomeTest`, `ui-common` `FamilyModelTest` (title), `tv` `TvOnlineHomeUiTest` (FakeServer `onlineHome`,
+  `titleFamily`, `adoptedTitles`, `titleAdoptRefusal`), `TvShellUiTest.scrollingDownThroughEveryHomeShelf`.

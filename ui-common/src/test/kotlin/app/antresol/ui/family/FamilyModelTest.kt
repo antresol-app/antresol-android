@@ -115,4 +115,73 @@ class FamilyModelTest {
         runCurrent()
         assertTrue(opened)
     }
+
+    private fun online(userId: Long, positionMs: Long = 0, season: Int = 0, episode: Int = 0, next: Boolean = false) = FamilyMember(
+        userId = userId, name = "Anna", itemId = 0, addonId = "online", positionMs = positionMs, season = season, episode = episode, next = next,
+        updatedAt = "2026-11-25T18:00:00Z",
+    )
+
+    @Test
+    fun theFamilyOfATitleOffTheLibraryIsReadByItsTmdbIdAndNothingOfAnItemStaysShown() = runTest(StandardTestDispatcher()) {
+        val api = FakeFamilyApi().apply {
+            answers[10] = listOf(member(2, positionMs = 5_000))
+            titleAnswers["series/9001"] = listOf(online(3, positionMs = 43_000, season = 1, episode = 2))
+        }
+        val family = model(api)
+        family.load(10)
+        runCurrent()
+        family.loadTitle("series", 9001)
+        assertEquals(emptyList<FamilyMember>(), family.members)
+        runCurrent()
+        assertEquals(listOf("online"), family.members.map { it.addonId })
+        family.refresh()
+        runCurrent()
+        assertEquals(listOf("members 10", "titleMembers series 9001", "titleMembers series 9001"), api.calls)
+    }
+
+    @Test
+    fun continuingFromAPlaceOfATitleAsksTheAddonToTakeItBeforeAnythingPlays() = runTest(StandardTestDispatcher()) {
+        val api = FakeFamilyApi().apply { titleAnswers["series/9001"] = listOf(online(3, positionMs = 43_000, season = 1, episode = 2)) }
+        val family = model(api)
+        family.loadTitle("series", 9001)
+        runCurrent()
+        var opened: FamilyMember? = null
+        family.jump(family.members.single()) { opened = it }
+        runCurrent()
+        assertEquals(3L, opened?.userId)
+        assertEquals(listOf("titleMembers series 9001", "adoptTitle series 9001 3 online"), api.calls)
+    }
+
+    @Test
+    fun aNextEpisodeOfATitleTakesNothing() = runTest(StandardTestDispatcher()) {
+        val api = FakeFamilyApi()
+        val family = model(api)
+        family.loadTitle("series", 9001)
+        runCurrent()
+        var opened = false
+        family.jump(online(3, season = 1, episode = 3, next = true)) { opened = true }
+        runCurrent()
+        assertTrue(opened)
+        assertEquals(listOf("titleMembers series 9001"), api.calls)
+    }
+
+    @Test
+    fun anAddonsRefusalIsShownInItsOwnWordsAndNothingPlays() = runTest(StandardTestDispatcher()) {
+        val api = FakeFamilyApi().apply { adoptFailure = ApiException(409, "Нечего продолжить") }
+        val family = model(api)
+        family.loadTitle("movie", 9003)
+        runCurrent()
+        var opened = false
+        family.jump(online(3, positionMs = 43_000)) { opened = true }
+        runCurrent()
+        assertFalse(opened)
+        assertTrue(family.failed)
+        assertEquals("Нечего продолжить", family.refusal)
+        // A refusal that has no words of its own (the client's «HTTP 409») is the general line.
+        api.adoptFailure = ApiException(409, "HTTP 409")
+        family.jump(online(3, positionMs = 43_000)) { opened = true }
+        runCurrent()
+        assertEquals(null, family.refusal)
+        assertTrue(family.failed)
+    }
 }

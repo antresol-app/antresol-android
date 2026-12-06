@@ -73,6 +73,7 @@ import app.antresol.core.model.SetupStatus
 import app.antresol.core.model.StepRequest
 import app.antresol.core.model.TitleInfo
 import app.antresol.core.model.AdoptBody
+import app.antresol.core.model.AdoptTitleBody
 import app.antresol.core.model.FamilyMember
 import app.antresol.core.model.FamilyResponse
 import app.antresol.core.model.KidAsk
@@ -270,7 +271,19 @@ class AntresolClient(
     // region Library
 
     /** Only the cards an app can open, each once ([HomeResponse.openable]): every screen built on Home relies on it. */
-    suspend fun home(): HomeResponse = get<HomeResponse>("api/home").openable()
+    /**
+     * `GET /api/home`. With [online] (the TV's Home) it also asks for what is watched outside the library: the addons'
+     * «Продолжить» (`addons=1`, with the Family's online places on the Family profile) and the online part of «Семья
+     * смотрит» (`family=1`), and keeps those cards ([HomeResponse.openable]). Left out, it is the library's Home.
+     */
+    suspend fun home(online: Boolean = false): HomeResponse = if (online) {
+        get<HomeResponse>("api/home") {
+            addQueryParameter("addons", "1")
+            addQueryParameter("family", "1")
+        }.openable(online = true)
+    } else {
+        get<HomeResponse>("api/home").openable()
+    }
 
     /** Movies and series. [kind] is `movie`, `series` or null for both; [sort] `recent`, `title` or `year`. */
     suspend fun items(kind: String? = null, sort: String? = null, limit: Int = PAGE_SIZE, offset: Int = 0): Page<Card> =
@@ -328,6 +341,31 @@ class AntresolClient(
      * profile's new progress. 404 when they are not in this profile's family view or have no unfinished position there.
      */
     suspend fun adoptProgress(itemId: Long, userId: Long): Progress = post("api/progress/$itemId/adopt", jsonBody(AdoptBody(userId)))
+
+    /**
+     * `GET /api/title/{kind}/{tmdbId}/family`: where the other profiles stopped in a movie or show the library does not have
+     * (the addons that play it know): each place has `itemId` 0 and the [FamilyMember.addonId] that has it. An older core
+     * (404, 405), a title over the profile's limit (404) and a kid (none are listed) answer an empty list.
+     */
+    suspend fun titleFamily(kind: String, tmdbId: Long): List<FamilyMember> = try {
+        get<FamilyResponse>(titlePath(kind, tmdbId, "family")).members
+    } catch (e: ApiException) {
+        if (e.status == 400 || e.status == 404 || e.status == 405) emptyList() else throw e
+    }
+
+    /**
+     * `POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`: [userId]'s unfinished place in the title of addon [addonId]
+     * becomes this profile's own (the addon copies its record, theirs is never written). 404 when they have no place to
+     * continue from, 409 with the addon's own words when it refuses, 502 when it does not answer.
+     */
+    suspend fun adoptTitle(kind: String, tmdbId: Long, userId: Long, addonId: String) =
+        sendNoContent("POST", url(titlePath(kind, tmdbId, "adopt")), jsonBody(AdoptTitleBody(userId, addonId)))
+
+    /** The core's path of a movie or show by its TMDB id; anything else never becomes a path. */
+    private fun titlePath(kind: String, tmdbId: Long, rest: String): String {
+        require((kind == "movie" || kind == "series") && tmdbId > 0) { "not a title: $kind $tmdbId" }
+        return "api/title/$kind/$tmdbId/$rest"
+    }
 
     /**
      * `POST /api/progress/{itemId}/own`: what a Family wrote over this profile's own place in [itemId] (a series or season: in

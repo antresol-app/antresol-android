@@ -17,6 +17,12 @@ interface FamilyApi {
      * are not in this profile's family view or have no unfinished position there.
      */
     suspend fun adopt(itemId: Long, userId: Long): Progress
+
+    /** The other profiles' places in a movie or show the library does not have (an addon's history); empty for a kid and an older core. */
+    suspend fun titleMembers(kind: String, tmdbId: Long): List<FamilyMember>
+
+    /** [userId]'s unfinished place in the title of addon [addonId] becomes this profile's own. 404: they have none to continue from; 409: the addon's refusal. */
+    suspend fun adoptTitle(kind: String, tmdbId: Long, userId: Long, addonId: String)
 }
 
 fun AntresolClient.familyApi(): FamilyApi = object : FamilyApi {
@@ -24,6 +30,8 @@ fun AntresolClient.familyApi(): FamilyApi = object : FamilyApi {
 
     override suspend fun members(itemId: Long) = client.family(itemId)
     override suspend fun adopt(itemId: Long, userId: Long) = client.adoptProgress(itemId, userId)
+    override suspend fun titleMembers(kind: String, tmdbId: Long) = client.titleFamily(kind, tmdbId)
+    override suspend fun adoptTitle(kind: String, tmdbId: Long, userId: Long, addonId: String) = client.adoptTitle(kind, tmdbId, userId, addonId)
 }
 
 /** What a page is, as far as «Семья» goes: the words of a place and the way to continue from it depend on it. */

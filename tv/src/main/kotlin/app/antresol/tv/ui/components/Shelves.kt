@@ -43,8 +43,13 @@ val ScreenPaddingH = 48.dp
  */
 val TopNavHeight = 76.dp
 
-/** Stable focus key of a card inside a shelf. */
-fun cardFocusKey(shelfId: String, card: Card): String = "$shelfId/${card.kind}/${card.id}${card.tmdbId?.takeIf { card.id <= 0 }?.let { "/$it" }.orEmpty()}"
+/** Stable focus key of a card inside a shelf (an addon's title by its key: two addons may send the same title). */
+fun cardFocusKey(shelfId: String, card: Card): String =
+    if (card.opensTitlePage && card.key.isNotEmpty()) {
+        "$shelfId/${card.key}"
+    } else {
+        "$shelfId/${card.kind}/${card.id}${card.tmdbId?.takeIf { card.id <= 0 }?.let { "/$it" }.orEmpty()}"
+    }
 
 /**
  * A titled horizontal row of cards. D-pad up/down into the row returns to the card that was focused
@@ -89,8 +94,8 @@ fun ShelfRow(
                     .trapHorizontalFocus()
                     .focusRestorer(),
             ) {
-                // A title off the library has id 0: its TMDB id keeps the keys apart.
-                items(cards, key = { "${it.kind}/${it.id}/${it.tmdbId ?: 0}" }) { card ->
+                // A title off the library has id 0: its TMDB id (and an addon's key) keeps the keys apart.
+                items(cards, key = { it.rowKey }) { card ->
                     MediaCard(
                         card = card,
                         onClick = { onOpen(card) },

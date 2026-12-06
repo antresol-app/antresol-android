@@ -88,6 +88,24 @@ class FakeServer {
     /** The `x/app` requests the addon got, `METHOD path?query body`. */
     val addonCalls = CopyOnWriteArrayList<String>()
 
+    /**
+     * Home as the TV asks for it (`addons=1&family=1`): the addon's own «Продолжить» card (a film off the library) and a card of
+     * another profile's place (Anna's, in a show), both first on the shelf, as a Family profile's Continue lists them.
+     */
+    @Volatile var onlineHome: Boolean = false
+
+    /**
+     * «Семья» of a title off the library (`GET /api/title/{kind}/{tmdbId}/family`), by `kind/tmdbId`: the profiles' places in the
+     * addon's history ([FakeFamilyMember.addonId] says whose). Nobody for a kid.
+     */
+    val titleFamily: MutableMap<String, List<FakeFamilyMember>> = ConcurrentHashMap()
+
+    /** `POST /api/title/{kind}/{tmdbId}/adopt` bodies that were taken, as `kind tmdbId userId addonId`. */
+    val adoptedTitles = CopyOnWriteArrayList<String>()
+
+    /** The addon's words when it refuses to hand a place over (the adopt answers 409 with them); null: it takes it. */
+    @Volatile var titleAdoptRefusal: String? = null
+
     private val inputAsks = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** Delay of `GET /api/items/{id}` answers, to land them mid-transition. */
@@ -185,6 +203,8 @@ class FakeServer {
         val done: Int = 0,
         val total: Int = 0,
         val agoMinutes: Long = 120,
+        /** A place in a title off the library ([itemId] 0): the addon that has it. */
+        val addonId: String = "",
     )
 
     /** The body of `GET /api/me/devices` (the signed-in devices of the profile). */
@@ -316,8 +336,10 @@ class FakeServer {
     }
 
     /** `GET /api/items/{id}/family`: nobody for a kid; else the profiles set in [family] for the item, most recent first. */
-    private fun familyJson(itemId: Long): String {
-        val members = if (kid) emptyList() else family[itemId].orEmpty().sortedBy { it.agoMinutes }
+    private fun familyJson(itemId: Long): String = familyJson(family[itemId].orEmpty())
+
+    private fun familyJson(all: List<FakeFamilyMember>): String {
+        val members = if (kid) emptyList() else all.sortedBy { it.agoMinutes }
         return """{"members":[${members.joinToString(",") { m ->
             val at = java.time.Instant.now().minusSeconds(m.agoMinutes * 60).toString()
             val fraction = if (m.durationMs > 0) m.positionMs.toDouble() / m.durationMs else 0.0
@@ -326,7 +348,7 @@ class FakeServer {
             val counts = if (m.total > 0) ""","done":${m.done},"total":${m.total}""" else ""
             """{"userId":${m.userId},"name":"${m.name}"$owner,"avatar":"${m.avatar}","isKid":false,"itemId":${m.itemId},"positionMs":${m.positionMs},
                 "durationMs":${m.durationMs},"fraction":${if (m.finished) 1.0 else fraction},"finished":${m.finished},"updatedAt":"$at"
-                ${if (m.next) ""","next":true""" else ""}$series$counts}"""
+                ${if (m.next) ""","next":true""" else ""}$series$counts${if (m.addonId.isEmpty()) "" else ""","addonId":"${m.addonId}""""}}"""
         }}]}"""
     }
 
@@ -538,6 +560,23 @@ class FakeServer {
                 keepActive = false
                 json("""{"done":"Cancelled"}""")
             }
+            path.matches(Regex("/api/title/(movie|series)/\\d+/family")) -> {
+                val (kind, tmdb) = path.split('/').let { it[3] to it[4] }
+                json(familyJson(titleFamily["$kind/$tmdb"].orEmpty()))
+            }
+            method == "POST" && path.matches(Regex("/api/title/(movie|series)/\\d+/adopt")) -> {
+                val (kind, tmdb) = path.split('/').let { it[3] to it[4] }
+                val userId = Regex(""""userId"\s*:\s*(\d+)""").find(body)?.groupValues?.get(1)?.toLong() ?: 0L
+                val theirs = titleFamily["$kind/$tmdb"].orEmpty().firstOrNull { it.userId == userId && !it.finished && !it.next && it.positionMs > 0 }
+                when {
+                    kid || theirs == null -> MockResponse().setResponseCode(404).setBody("""{"error":"Not found"}""")
+                    titleAdoptRefusal != null -> MockResponse().setResponseCode(409).setHeader("Content-Type", "application/json").setBody("""{"error":"$titleAdoptRefusal"}""")
+                    else -> {
+                        adoptedTitles += "$kind $tmdb $userId ${bodyOf("addonId")}"
+                        MockResponse().setResponseCode(204)
+                    }
+                }
+            }
             path.matches(Regex("/api/title/(movie|series)/\\d+")) -> {
                 val kind = path.split('/')[3]
                 val tmdb = path.substringAfterLast('/').toLong()
@@ -634,11 +673,24 @@ class FakeServer {
 
     // A separate history has its own Continue Watching: what this device watched.
     private val continueCards: String
-        get() = if (deviceHistory != null) {
-            movieCard(MOVIE_ID + 10, progress = 0.6)
-        } else {
-            "${episodeCard(EPISODE_IDS[1], 1, 2, progress = 0.4)},${movieCard(MOVIE_ID, progress = 0.3)}"
+        get() {
+            val own = if (deviceHistory != null) {
+                movieCard(MOVIE_ID + 10, progress = 0.6)
+            } else {
+                "${episodeCard(EPISODE_IDS[1], 1, 2, progress = 0.4)},${movieCard(MOVIE_ID, progress = 0.3)}"
+            }
+            return if (onlineHome) "$onlineCards,$own" else own
         }
+
+    /** The addon's own place in a film off the library, and Anna's in a show (a card of the Family's Continue, with its `viewer`). */
+    private val onlineCards: String
+        get() = listOf(
+            """{"id":0,"kind":"movie","title":"Far Away Film","subtitle":"0:10:00","tmdbKind":"movie","tmdbId":$OUTSIDE_TMDB,"resumeSec":600,"addonId":"alpha",
+                "key":"addon:alpha:movie-$OUTSIDE_TMDB","poster":"/api/images/local/outside/poster","backdrop":"/api/images/local/outside/backdrop"}""",
+            """{"id":0,"kind":"series","title":"Far Away Show","subtitle":"Anna · 0:43","tmdbKind":"series","tmdbId":$OUTSIDE_SERIES_TMDB,"season":1,"episode":2,"addonId":"alpha",
+                "key":"addon:alpha:series-$OUTSIDE_SERIES_TMDB","poster":"/api/images/local/outside/poster","backdrop":"/api/images/local/outside/backdrop",
+                "viewer":{"userId":2,"name":"Anna","avatar":"grad-2","positionMs":43000}}""",
+        ).joinToString(",")
 
     /**
      * «Вышло новое» as the server sends it: a followed title in the library is its own card; one off the library is the

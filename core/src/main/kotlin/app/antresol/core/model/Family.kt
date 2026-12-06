@@ -43,6 +43,8 @@ data class FamilyMember(
     val next: Boolean = false,
     val done: Int = 0,
     val total: Int = 0,
+    /** A title off the library ([itemId] 0): the addon that has the place, the one that plays it on from there; empty for a library place. */
+    val addonId: String = "",
 ) {
     /** What the name line says: «Living Room · Alex» for a device's account, else the profile's name. */
     val displayName: String get() = if (ownerName.isBlank()) name else "$name · $ownerName"
@@ -54,3 +56,7 @@ internal data class FamilyResponse(val members: List<FamilyMember> = emptyList()
 /** Body of `POST /api/progress/{itemId}/adopt`: whose position becomes this profile's own. */
 @Serializable
 internal data class AdoptBody(val userId: Long)
+
+/** Body of `POST /api/title/{kind}/{tmdbId}/adopt`: whose place in which addon's history becomes this profile's own. */
+@Serializable
+internal data class AdoptTitleBody(val userId: Long, val addonId: String)

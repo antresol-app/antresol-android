@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -33,6 +34,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import app.antresol.core.model.Card
 import app.antresol.core.model.HomeContent
 import app.antresol.core.model.ShelfId
+import app.antresol.core.ways.WayPlayback
+import app.antresol.ui.userMessage
+import app.antresol.ui.ways.Attach
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.CardShape
 import app.antresol.tv.ui.components.ErrorView
@@ -69,8 +73,22 @@ fun HomeScreen(
     onScrolledToTop: (Boolean) -> Unit,
     canTakeFocus: () -> Boolean,
     seeAll: (shelfId: String) -> (() -> Unit)? = { null },
+    /** Plays what an addon's way answered with, for a title off the library started from Continue Watching. */
+    onPlayWay: (WayPlayback) -> Unit = {},
+    /** Says why nothing started (an addon's own words, or the way's failure). */
+    onNotice: (String) -> Unit = {},
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
+    val resources = LocalContext.current.resources
+    viewModel.ways.Attach(null, resources, onPlay = onPlayWay, onText = onNotice)
+    viewModel.failure?.let { error ->
+        LaunchedEffect(error) {
+            onNotice(error.userMessage(resources))
+            viewModel.failureShown()
+        }
+    }
+    // A title off the library plays through its addon; when nothing can start it from here, its page opens.
+    val play: (Card) -> Unit = { card -> if (card.opensTitlePage) viewModel.playOnline(card) { onOpen(card) } else onPlay(card) }
     when (val state = viewModel.state) {
         LoadState.Loading -> LoadingView()
         is LoadState.Failed -> ErrorView(state.error, onRetry = viewModel::reload, takeFocus = canTakeFocus())
@@ -79,7 +97,7 @@ fun HomeScreen(
                 LaunchedEffect(Unit) { onScrolledToTop(true) }
                 MessageView(stringResource(R.string.home_empty))
             } else {
-                HomeContentView(state.value, onOpen, onPlay, onScrolledToTop, canTakeFocus, seeAll)
+                HomeContentView(state.value, onOpen, onPlay, play, onScrolledToTop, canTakeFocus, seeAll)
             }
     }
 }
@@ -89,6 +107,7 @@ private fun HomeContentView(
     content: HomeContent,
     onOpen: (Card) -> Unit,
     onPlay: (Card) -> Unit,
+    onPlayContinue: (Card) -> Unit,
     onScrolledToTop: (Boolean) -> Unit,
     canTakeFocus: () -> Boolean,
     seeAll: (shelfId: String) -> (() -> Unit)?,
@@ -204,7 +223,7 @@ private fun HomeContentView(
                         title = shelf.title,
                         cards = shelf.cards,
                         // Continue Watching resumes right away; other shelves open the detail page.
-                        onOpen = if (shelf.id == ShelfId.CONTINUE) onPlay else onOpen,
+                        onOpen = if (shelf.id == ShelfId.CONTINUE) onPlayContinue else onOpen,
                         focus = focus,
                         shapeOf = if (shelf.id == ShelfId.CONTINUE) { _ -> CardShape.Wide } else { card -> card.defaultShape() },
                         // A long press on a Continue card opens its page (Play from Beginning, the series).

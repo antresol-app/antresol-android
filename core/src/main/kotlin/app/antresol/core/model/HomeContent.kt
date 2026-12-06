@@ -22,7 +22,8 @@ data class HomeContent(
             if (response.hero.isNotEmpty()) return HomeContent(response.hero.take(MAX_HERO), null, shelves)
             val fallback = HERO_FALLBACK_SHELVES.firstNotNullOfOrNull { id ->
                 shelves.firstOrNull { it.id == id }?.let { shelf ->
-                    shelf.cards.firstOrNull { it.kind in VIDEO_KINDS }?.let { shelf to it }
+                    // The hero is the library's (its Play and page are the library's); a title off it is not borrowed.
+                    shelf.cards.firstOrNull { it.kind in VIDEO_KINDS && it.id > 0 }?.let { shelf to it }
                 }
             }
             return HomeContent(listOfNotNull(fallback?.second), fallback?.first?.title, shelves)

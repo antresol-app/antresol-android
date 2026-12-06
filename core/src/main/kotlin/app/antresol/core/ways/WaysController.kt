@@ -198,9 +198,10 @@ class WaysController(
      * Runs [call]: at once (`quick`; the addon uses what it remembers or finds best, and opens the
      * choice when it cannot) or, with [choose], through the choice sheet from its first step. A way
      * that keeps a copy on the server always goes through the sheet, as on the web: what is kept (the
-     * quality, the release) is chosen first.
+     * quality, the release) is chosen first. [onPick]: what a screen without the choice sheet does when the quick run
+     * answers that the addon needs a choice (it opens the title's page, which has it) instead of opening the sheet.
      */
-    fun start(call: WayCall, choose: Boolean = false, makeDefault: Boolean = false) {
+    fun start(call: WayCall, choose: Boolean = false, makeDefault: Boolean = false, onPick: (() -> Unit)? = null) {
         if (makeDefault && !call.way.isKeep) rememberDefault(call)
         if (choose || call.way.isKeep) {
             openPicker(call)
@@ -212,7 +213,7 @@ class WaysController(
         quickJob = scope.launch {
             try {
                 val request = call.request(quick = true, maxHeight = maxHeight())
-                deliver(call, request, api.run(call.way.addonId, request), fromPicker = false)
+                deliver(call, request, api.run(call.way.addonId, request), fromPicker = false, onPick = onPick)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -317,13 +318,13 @@ class WaysController(
         }
     }
 
-    private fun deliver(call: WayCall, request: RunRequest, result: RunResult, fromPicker: Boolean) {
+    private fun deliver(call: WayCall, request: RunRequest, result: RunResult, fromPicker: Boolean, onPick: (() -> Unit)? = null) {
         val outcome: WayOutcome? = when {
             result.input != null -> WayOutcome.Play(WayPlayback.Input(result.input, call.display, call))
             result.play != null -> WayOutcome.Play(WayPlayback.Direct(call.way.addonId, request, result.play, call.display, call))
             result.done != null -> WayOutcome.Done(result.done)
             result.pick && !fromPicker -> {
-                openPicker(call)
+                if (onPick != null) onPick() else openPicker(call)
                 return
             }
             else -> null

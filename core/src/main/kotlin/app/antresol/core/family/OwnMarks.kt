@@ -6,6 +6,7 @@ import app.antresol.core.model.AddonPlace
 import app.antresol.core.model.OwnMark
 import app.antresol.core.model.Progress
 import app.antresol.core.ways.WayTarget
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -102,7 +103,17 @@ suspend fun AntresolClient.returnToOwnMark(back: OwnMarkReturn): OwnMarkStart {
         val target = back.target
         if (target != null && back.addons.isNotEmpty()) {
             coroutineScope {
-                back.addons.map { addon -> async { runCatching { restoreAddonOwn(addon, target.kind, target.tmdbId) } } }.awaitAll()
+                back.addons.map { addon ->
+                    async {
+                        try {
+                            restoreAddonOwn(addon, target.kind, target.tmdbId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // no mark in that addon (409), or it does not answer: nothing to put back there
+                        }
+                    }
+                }.awaitAll()
             }
         }
     } else {

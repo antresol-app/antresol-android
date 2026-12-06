@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.Text
+import app.antresol.core.family.Family
 import app.antresol.core.family.FamilyKind
 import app.antresol.core.family.OwnMarkReturn
 import app.antresol.core.family.OwnMarkStart
@@ -153,7 +154,8 @@ fun DetailScreen(
     viewModel: DetailViewModel,
     audio: AudioEngine,
     onOpen: (Card) -> Unit,
-    onPlay: (itemId: Long, mode: ResumeMode) -> Unit,
+    /** Plays a library item; [askOwn]: the player's prompt may offer a Family member's own mark (not when this page shows it). */
+    onPlay: (itemId: Long, mode: ResumeMode, askOwn: Boolean) -> Unit,
     onNowPlaying: () -> Unit,
     onRead: (volumeId: Long, fromStart: Boolean) -> Unit,
     /** A trailer that plays inside the app (own player or embedded), with its display name. */
@@ -200,7 +202,7 @@ fun DetailScreen(
 /** Where the detail page's buttons and cards lead. */
 private class DetailActions(
     val open: (Card) -> Unit,
-    val play: (Long, ResumeMode) -> Unit,
+    val play: (Long, ResumeMode, Boolean) -> Unit,
     val nowPlaying: () -> Unit,
     val read: (Long, Boolean) -> Unit,
     val close: () -> Unit,
@@ -319,16 +321,40 @@ private fun DetailContent(
         else -> model.rows.firstOrNull { it.cards.isNotEmpty() }?.let { cardFocusKey(it.id, it.cards.first()) }
     }
     val onOpen = actions.open
-    val onPlay = actions.play
+    // The player asks for the member's own mark itself unless this page already shows it («Вернуться к своей отметке»).
+    val ownMarkShown = video?.ownMark ?: viewModel.addonOwnMark
+    val onPlay: (Long, ResumeMode) -> Unit = { id, mode -> actions.play(id, mode, ownMarkShown == null) }
+    // What the player does after the own mark was chosen by hand, or a place of the family: nothing asks again.
+    val onPlayChosen: (Long) -> Unit = { id -> actions.play(id, ResumeMode.Chosen, false) }
     val familyKind = model.familyKind()
-    // Continuing from a profile's place: the server copies it into this profile's progress, then it plays from there.
+    // The way of [addonId] that plays this title: the one remembered for it when that addon has it, else its first.
+    val wayOfAddon: (String) -> AddonWay? = { addonId ->
+        offer.watch.filter { it.addonId == addonId }.let { own -> own.firstOrNull { it.key == defaultWay?.key } ?: own.firstOrNull() }
+    }
+    // Continuing from a profile's place: the server copies it into this profile's progress, then it plays from there. On
+    // a title off the library the place is in an addon's history: the addon takes it, and its way plays it on at once.
     val jumpFamily: (FamilyMember) -> Unit = { member ->
-        viewModel.family.jump(member) { place ->
-            when (familyKind) {
-                FamilyKind.Audiobook -> viewModel.listen(fromMs = place.positionMs, onStarted = actions.nowPlaying)
-                FamilyKind.Comic -> actions.read(place.itemId, place.next)
-                // Their place is this profile's own now and was picked by hand: the player asks nothing.
-                else -> onPlay(place.itemId, if (place.next) ResumeMode.FromStart else ResumeMode.Chosen)
+        if (video?.outsideLibrary == true) {
+            val way = wayOfAddon(member.addonId)
+            if (way == null) {
+                // Nothing of that addon plays the title here: nothing is taken.
+                wayNotice = resources.getString(R.string.family_jump_failed)
+            } else {
+                viewModel.family.jump(member) { place ->
+                    panel = null
+                    // A next episode, or one not started, takes nothing and plays that episode; any other place plays on.
+                    val episode = place.takeIf { !Family.adopts(it) && it.season >= 0 && it.episode > 0 && model.card.kind == Kind.SERIES }
+                    runWay(way, episode?.season, episode?.episode, false, FAMILY_KEY, false)
+                }
+            }
+        } else {
+            viewModel.family.jump(member) { place ->
+                when (familyKind) {
+                    FamilyKind.Audiobook -> viewModel.listen(fromMs = place.positionMs, onStarted = actions.nowPlaying)
+                    FamilyKind.Comic -> actions.read(place.itemId, place.next)
+                    // Their place is this profile's own now and was picked by hand: the player asks nothing.
+                    else -> actions.play(place.itemId, if (place.next) ResumeMode.FromStart else ResumeMode.Chosen, false)
+                }
             }
         }
     }
@@ -390,14 +416,10 @@ private fun DetailContent(
                                         viewModel.returnToOwnMark { start ->
                                             when (start) {
                                                 // The marks are back: the saved place is the own one, and it was chosen.
-                                                is OwnMarkStart.Item -> onPlay(start.id, ResumeMode.Chosen)
-                                                is OwnMarkStart.Series -> onPlay(start.id, ResumeMode.Chosen)
+                                                is OwnMarkStart.Item -> onPlayChosen(start.id)
+                                                is OwnMarkStart.Series -> onPlayChosen(start.id)
                                                 // The addon's way, at once: it goes on from the own place.
-                                                is OwnMarkStart.Way -> {
-                                                    val way = offer.watch.filter { it.addonId == start.addonId }
-                                                        .let { own -> own.firstOrNull { it.key == defaultWay?.key } ?: own.firstOrNull() }
-                                                    if (way != null) runWay(way, null, null, false, OWN_MARK_KEY, false)
-                                                }
+                                                is OwnMarkStart.Way -> wayOfAddon(start.addonId)?.let { runWay(it, null, null, false, OWN_MARK_KEY, false) }
                                             }
                                         }
                                     },
@@ -433,7 +455,7 @@ private fun DetailContent(
                                     onClick = { panel = PlaylistPanel.Family },
                                     modifier = Modifier.remembersFocus(focus, FAMILY_KEY).trapHorizontalFocus(),
                                 )
-                                if (viewModel.family.failed) FamilyFailed()
+                                if (viewModel.family.failed) FamilyFailed(viewModel.family.refusal)
                             }
                             if (video != null || music != null || book != null) {
                                 viewModel.actionError?.let { error ->

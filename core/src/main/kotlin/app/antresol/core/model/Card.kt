@@ -64,7 +64,8 @@ interface CardFields {
 
 /**
  * The Card object (spec section 3.1). Image fields are server-relative paths or `""`. [id] 0 is a title off the
- * library (a TMDB card of «Вышло новое»): [Shelf.openable] leaves those out; a card without an id reads as one.
+ * library (a TMDB card of «Вышло новое», an addon's «Продолжить»): [opensTitlePage] says whether it has a TMDB id to
+ * open a page by, and [Shelf.openable] leaves out one that has not; a card without an id reads as one.
  */
 @Serializable
 data class Card(
@@ -89,6 +90,12 @@ data class Card(
     val tmdbId: Long? = null,
     /** A card of the Family profile's «Продолжить» that is a member's own place: whose it is and where. */
     val viewer: CardViewer? = null,
+    /**
+     * A card of an addon's «Продолжить» ([id] 0): the addon that sent it (an id of the data, never named in the app)
+     * and its key as the server namespaced it («addon:<id>:<key>»); empty for any other card.
+     */
+    val addonId: String = "",
+    val key: String = "",
 ) : CardFields {
     override fun toCard(): Card = this
 
@@ -97,7 +104,32 @@ data class Card(
 
     /** A title off the library with a TMDB id the apps can open a page for. */
     val opensTitlePage: Boolean get() = id <= 0 && (tmdbId ?: 0) > 0 && (kind == Kind.MOVIE || kind == Kind.SERIES)
+
+    /**
+     * What a row of cards keys this card by: a library item's kind and id, a title off the library's addon key (the same
+     * title from two addons is two cards), else its kind, id and TMDB id. A shelf row (a lazy list) rejects a key held twice.
+     */
+    val rowKey: String
+        get() = if (opensTitlePage && key.isNotEmpty()) key else "$kind/$id/${tmdbId ?: 0}"
+
+    /** What makes two cards of a shelf the same one: the library's item, or the row key of a title off the library. */
+    internal val identity: Any get() = if (id > 0) kind to id else rowKey
+
+    /** What selecting this card does by itself, or null when it opens its page instead (see [OnlineStart]). */
+    val onlineStart: OnlineStart?
+        get() {
+            if (!opensTitlePage || addonId.isEmpty()) return null
+            // A member who has not started the title (position 0) has no place to take.
+            val from = viewer?.takeIf { it.userId > 0 && it.positionMs > 0 }?.userId
+            return OnlineStart(addonId, kind, tmdbId ?: 0, from)
+        }
 }
+
+/**
+ * What selecting an online card of Home does: the addon that sent it plays the title on from its own record (`quick`). On
+ * the Family's card of a member ([adoptFrom]) their place becomes this profile's own first.
+ */
+data class OnlineStart(val addonId: String, val kind: String, val tmdbId: Long, val adoptFrom: Long? = null)
 
 @Serializable
 data class Shelf(
@@ -106,19 +138,20 @@ data class Shelf(
     val cards: List<Card> = emptyList(),
 ) {
     /**
-     * The cards the apps can show: library items, each once. «Вышло новое» (`tracked-new`) also lists followed
-     * titles that are not in the library as TMDB cards with id 0, which no app page can open, and several of them
-     * share kind and id: a shelf row keyed by them would hold one key twice, which Compose's lazy lists reject
-     * with a crash the moment that row is composed.
+     * The cards the apps can show, each once: library items and, with [online], titles off the library that carry a TMDB
+     * id (an addon's «Продолжить», the Family's online places, a followed title of «Вышло новое»), which open the page of
+     * the title. «Вышло новое» (`tracked-new`) lists followed titles that are not in the library as TMDB cards with id 0:
+     * one without a TMDB id has no page, and several share kind and id: a shelf row keyed by them would hold one key
+     * twice, which Compose's lazy lists reject with a crash the moment that row is composed.
      */
-    fun openable(): Shelf {
-        val kept = cards.filter { it.id > 0 }.distinctBy { it.kind to it.id }
+    fun openable(online: Boolean = false): Shelf {
+        val kept = cards.filter { it.id > 0 || (online && it.opensTitlePage) }.distinctBy { it.identity }
         return if (kept.size == cards.size) this else copy(cards = kept)
     }
 }
 
 /** [Shelf.openable] of every shelf, without the shelves that are left with no card. */
-fun List<Shelf>.openable(): List<Shelf> = mapNotNull { shelf -> shelf.openable().takeIf { it.cards.isNotEmpty() } }
+fun List<Shelf>.openable(online: Boolean = false): List<Shelf> = mapNotNull { shelf -> shelf.openable(online).takeIf { it.cards.isNotEmpty() } }
 
 /** Shelf ids of `GET /api/home`, `GET /api/music/home` and `GET /api/books/home`. */
 object ShelfId {
@@ -143,8 +176,12 @@ data class HomeResponse(
     val hero: List<Card> = emptyList(),
     val shelves: List<Shelf> = emptyList(),
 ) {
-    /** What the apps show: [Shelf.openable] shelves and hero. */
-    fun openable(): HomeResponse = HomeResponse(hero = hero.filter { it.id > 0 }.distinctBy { it.kind to it.id }, shelves = shelves.openable())
+    /**
+     * What the apps show: [Shelf.openable] shelves (with [online]: also the titles off the library) and a hero of library
+     * cards (its page is the library's).
+     */
+    fun openable(online: Boolean = false): HomeResponse =
+        HomeResponse(hero = hero.filter { it.id > 0 }.distinctBy { it.identity }, shelves = shelves.openable(online))
 
     /** Home without book cards, and without shelves that held only books (the TV apps have no books). */
     fun withoutBooks(): HomeResponse = HomeResponse(

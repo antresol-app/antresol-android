@@ -93,11 +93,11 @@ fun FamilyPanel(
 /** Wide enough for a face, a name and the line of what continuing says. */
 val FAMILY_PANEL_WIDTH = 440.dp
 
-/** Under the line: the last continue that did not work. */
+/** Under the line: the last continue that did not work; [refusal] is an addon's own words, when it gave them. */
 @Composable
-fun FamilyFailed() {
+fun FamilyFailed(refusal: String? = null) {
     Text(
-        stringResource(R.string.family_jump_failed),
+        refusal ?: stringResource(R.string.family_jump_failed),
         style = Antresol.typography.caption,
         color = AntresolColors.Red,
         modifier = Modifier.testTag("family-failed"),

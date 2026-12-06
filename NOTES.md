@@ -2022,3 +2022,24 @@ server may have been an older one), so it costs one extra `PATCH` when the flag 
 (bodies of sign-in and pairing, the request, 404/405 are answers, the rest throws), `SessionManagerTest` (restore tells once and not again, 404/405 asked again and then
 taken, failures keep the flag unset and the session, no platform sends nothing, a saved token of another profile uses its own token, calls at once send one),
 `DataStoreSessionStoreTest` (the flag survives; an older state reads as not sent).
+
+## The event stream (Family & TV)
+
+`GET /api/events?lang=` (core, Bearer only; `MediaUrls.events(language)`) is the server's server-sent events. A TV hears two events there, both only on the sessions of
+the TV they name (`auth.IsTV` and the device's key): `sendto.offered` and `sendto.cleared` (`ServerEvent.SENDTO_OFFERED` / `SENDTO_CLEARED`), with `{"deviceKey","id"}`
+(`SendtoEventData`; the offer itself is `GET /api/sendto/pending`). The stream opens with `retry: 5000` and `: connected` and carries a `: ping` every 25 s.
+
+- `:core` `events/`: `EventStreamParser.feed(line)` gives a `ServerEvent(type, data)` at the blank line (multi-line `data:` joined with `\n`, `:` comments skipped,
+  `retry:` kept in `retryMs` when it is digits only, an event without `event:` is `message`, other fields ignored). `Reconnect.delay(attempt, retryMs)`: the stream's `retry:`
+  or 1 s, doubled per attempt, at most 60 s (1, 2, 4, 8, 16, 32, 60, 60). `EventStream.start(client, onConnected, sleep): Flow<ServerEvent>` is the whole life: a blocking
+  `call.execute()` on `Dispatchers.IO` (not `enqueue`: a stream that never ends would hold one of OkHttp's five slots per host that images need), `body.source().readUtf8Line()`
+  line by line, the read timeout 75 s (three beats of the server), no call timeout. A watcher coroutine closes the call when the collector is cancelled (a blocking read does not
+  see the cancellation), and no wait follows a cancel. After an end or a failure it waits `Reconnect.delay` and connects again; a connection that was made starts the count
+  again, the `retry:` is kept across connections (also when a connection breaks half way). `onConnected` runs after every connection (ask for the pending offer there: one sent
+  while the stream was down is missed). A `401` goes to the client's own `onUnauthorized` with the token that was sent (`AntresolClient.reportUnauthorized`, internal) and the
+  stream waits like after any failure; its owner cancels it when the profile is gone. A `200` that is not `text/event-stream` (a captive portal) is a failure, not a connection;
+  no token sends nothing. Each connection reads the client's token and language at that moment. The owner collects it only while the app is on screen (`onStart` to `onStop`).
+- Tests: `EventStreamParserTest` (the two samples in `api-samples`, joins, retry, the waits 1, 2, 4, 8, 16, 32, 60, 60), `EventStreamTest` (MockWebServer, `runTest` virtual time for
+  the waits: events with token and language, a cut stream connects again after the stream's `retry:`, a ten-minute outage waits at most a minute and starts over after a connection,
+  `401`, a `200` of another type, a half event lost with the connection, no token, the token of each connection, a collector that leaves closes the call: a raw socket server
+  sees the client go), `MediaUrlsTest.theEventStreamAsksForTheAppsLanguage`.

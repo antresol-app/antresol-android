@@ -17,6 +17,12 @@ class MediaUrlsTest {
     private val urls = MediaUrls("http://nas.local:8420/")
 
     @Test
+    fun theEventStreamAsksForTheAppsLanguage() {
+        assertEquals("http://nas.local:8420/api/events?lang=ru", urls.events("ru"))
+        assertEquals("http://nas.local:8420/api/events?lang=en", urls.events("en"))
+    }
+
+    @Test
     fun normalizesBaseUrls() {
         assertEquals("http://nas.local:8420", MediaUrls.normalizeBaseUrl("nas.local"))
         assertEquals("http://192.168.1.5:9000", MediaUrls.normalizeBaseUrl(" 192.168.1.5:9000/ "))

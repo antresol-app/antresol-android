@@ -142,6 +142,15 @@ class AntresolClient(
         httpClient.newBuilder().readTimeout(SLOW_READ_TIMEOUT_SEC, TimeUnit.SECONDS).build()
     }
 
+    /** The language the app asks the server for now (`Accept-Language`, and `?lang=` of the event stream). */
+    internal val serverLanguage: String get() = language()
+
+    /**
+     * The event stream's `401` for the token it sent: reported like the one of any call, so the app's usual
+     * path ([onUnauthorized]) decides whether the session is over.
+     */
+    internal fun reportUnauthorized(failedToken: String) = onUnauthorized(failedToken)
+
     /** Media key for `?mk=` URLs, refreshed automatically and bound to the current [token]. */
     val mediaKeys = MediaKeyCache(fetch = ::mediaKey, token = { token })
 

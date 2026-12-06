@@ -57,6 +57,9 @@ class MediaUrls(baseUrl: String) {
         mediaKey: String? = null,
     ): String = build("api", "audio", fileId.toString()) { audioParams(accept, format, startSec, mediaKey) }
 
+    /** The server's event stream (`/api/events?lang=`, server-sent events). Bearer only. */
+    fun events(language: String): String = build("api", "events") { addQueryParameter("lang", language) }
+
     /** A comic page image; [index] is 0-based. Bearer only. */
     fun comicPage(fileId: Long, index: Int): String =
         build("api", "comics", fileId.toString(), "page", index.toString())

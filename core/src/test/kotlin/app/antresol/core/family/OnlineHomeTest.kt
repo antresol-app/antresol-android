@@ -174,6 +174,24 @@ class OnlineHomeTest {
         assertEquals(before, server.requestCount)
     }
 
+    /** A kid's profile: the server sends no addon card and no Family shelf, so none shows, none is startable, and no family is listed. */
+    @Test
+    fun aKidProfileGetsNoAddonOrFamilyCards() = runTest {
+        enqueue(
+            """{"hero":[{"id":5,"kind":"series","title":"Show"}],"shelves":[
+              {"id":"continue","title":"Continue","cards":[{"id":7,"kind":"movie","title":"Film","progress":0.4}]},
+              {"id":"recent-movies","title":"Movies","cards":[{"id":7,"kind":"movie","title":"Film"}]}]}""",
+        )
+        val result = client.home(online = true)
+        assertEquals("GET /api/home?addons=1&family=1", server.takeRequest().let { "${it.method} ${it.path}" })
+        assertNull(result.shelves.firstOrNull { it.id == "family" })
+        val cards = result.shelves.flatMap { it.cards }
+        assertEquals(listOf(7L, 7L), cards.map { it.id })
+        assertTrue(cards.all { !it.opensTitlePage && it.addonId.isEmpty() && it.viewer == null && it.onlineStart == null })
+        enqueue("""{"members":[]}""")
+        assertEquals(emptyList<Any>(), client.titleFamily("series", 9001))
+    }
+
     @Test
     fun aShelfKeepsKindsOfTitlesApart() {
         val shelf = Shelf("continue", "Continue", listOf(Card(id = 0, kind = "series", tmdbId = 1, key = "k"), Card(id = 0, kind = "movie", tmdbId = 1, key = "")))

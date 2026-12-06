@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -213,9 +214,17 @@ private fun ProfilePicker(
     onPhoneSignIn: () -> Unit,
 ) {
     val requesters = remember(profiles) { profiles.associate { it.id to FocusRequester() } }
+    var focusedTile by remember(profiles) { mutableStateOf<Long?>(null) }
     LaunchedEffect(profiles) {
-        val target = requesters[initialFocus] ?: requesters[profiles.firstOrNull()?.id]
-        target?.tryRequestFocus()
+        val targetId = (initialFocus?.takeIf { it in requesters } ?: profiles.firstOrNull()?.id) ?: return@LaunchedEffect
+        // Ask until the tile really holds focus, not only until the ask went through: the first ask can come while the
+        // page that was on screen (the shell under a profile switch, which cross-fades away) still owns focus, and is
+        // then lost. Bounded: once it holds the tile, or after about a second, the user is in charge.
+        repeat(INITIAL_FOCUS_ATTEMPTS) {
+            if (focusedTile == targetId) return@LaunchedEffect
+            requesters.getValue(targetId).tryRequestFocus()
+            withFrameNanos { }
+        }
     }
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -231,7 +240,12 @@ private fun ProfilePicker(
                     onClick = { onSelect(profile) },
                     modifier = Modifier
                         .focusRequester(requesters.getValue(profile.id))
-                        .onFocusChanged { if (it.isFocused) onFocused(profile.id) },
+                        .onFocusChanged {
+                            if (it.isFocused) {
+                                focusedTile = profile.id
+                                onFocused(profile.id)
+                            }
+                        },
                 )
             }
         }
@@ -361,3 +375,6 @@ private fun PasswordStep(
         }
     }
 }
+
+/** How many frames (about a second) the picker keeps asking for focus on its first tile. */
+private const val INITIAL_FOCUS_ATTEMPTS = 60

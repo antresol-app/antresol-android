@@ -178,6 +178,14 @@ fun TopNav(
 /** How long focus rests on a tab before it opens (focus selects). */
 internal const val NAV_SELECT_DELAY_MS = 300L
 
+/**
+ * The most the now-playing chip takes (the title ellipsizes beyond it). The right end of the bar is chip, gear and avatar
+ * (12 dp apart, 34 dp each) against the page margin, and the centred pill of tabs reaches 700 dp of the 960 dp canvas in
+ * Russian (the longest names): 912 - 92 - 708 leaves 112 dp for the chip with 8 dp of air to the pill. `TvTopNavLayoutTest`
+ * measures it in both languages.
+ */
+internal val NOW_PLAYING_MAX_WIDTH = 112.dp
+
 /** The glass chip with the playing song or audiobook; opens Now Playing. */
 @Composable
 private fun NowPlayingChip(title: String, active: Boolean, onClick: () -> Unit) {
@@ -186,7 +194,7 @@ private fun NowPlayingChip(title: String, active: Boolean, onClick: () -> Unit) 
         onClick = onClick,
         modifier = Modifier
             .height(32.dp)
-            .widthIn(max = 190.dp)
+            .widthIn(max = NOW_PLAYING_MAX_WIDTH)
             .semantics { contentDescription = label },
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = ClickableSurfaceDefaults.colors(

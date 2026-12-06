@@ -443,7 +443,15 @@ class TvShellUiTest {
         waitFor(hasText("Who’s watching?"))
         assertTrue("the picker is not over a live session", (app.session.state.value as? AuthState.ChooseProfile)?.switchingFrom != null)
         assertTrue("the Settings page opened as well", compose.onAllNodes(hasText("Switch Profile"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        // The picker starts on the current profile's tile, by itself (no key, no RequestFocus).
+        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Alex")))
         shot("shell-avatar-picker")
+        // Back returns to the shell as it was (Music: focus selects, so the Right presses over the tabs opened it), and
+        // focus is on its page, not nowhere and not on the avatar it came from.
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor(hasText("Shuffle All"))
+        assertFocusOnThePage()
+        shot("shell-avatar-back")
     }
 
     /** The gear beside the avatar is the way into Settings: OK on it opens the page the avatar used to open. */
@@ -479,9 +487,9 @@ class TvShellUiTest {
         val requestsBefore = fake.requests.size
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Who’s watching?"))
-        // Boris has a password: OK on his tile asks for it. (Focus is put on the tile: where the picker starts is not what this tests.)
-        compose.onNode(hasClickAction() and hasContentDescription("Boris"))
-            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        // The picker starts on the current profile (Alex) by itself; Boris, next to him, has a password: OK on his tile asks for it.
+        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Alex")))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
         waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Boris")))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Enter the password for Boris"))
@@ -493,6 +501,7 @@ class TvShellUiTest {
         // Cancel again: the shell, as it was.
         press(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Show 2"))
+        assertFocusOnThePage()
         val state = app.session.state.value as AuthState.SignedIn
         assertEquals("another profile is signed in", 1L, state.session.userId)
         assertTrue("the picker is still shown", compose.onAllNodes(hasText("Who’s watching?"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
@@ -751,6 +760,22 @@ class TvShellUiTest {
         Thread.sleep(150)
         ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
         compose.waitForIdle()
+    }
+
+    /**
+     * Something in the shell's page has focus (the nav, the gear and the avatar do not count): a TV without focus ignores
+     * every key. Waits for it, as the shell settles focus a few frames after its page is back.
+     */
+    private fun assertFocusOnThePage() {
+        val inNav = listOf("Switch Profile", "Settings", "Search", "Home", "Movies", "Shows", "TV", "Music")
+            .map { label -> hasContentDescription(label) or hasAnyDescendant(hasText(label)) }
+            .reduce { any, next -> any or next }
+        try {
+            waitFor(isFocused() and !inNav)
+        } catch (e: Throwable) {
+            val focused = compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().map { it.config.toString() }
+            throw AssertionError("focus is not on the page after Back, focused: $focused", e)
+        }
     }
 
     private fun assertFocusedText(text: String) {

@@ -2,9 +2,11 @@ package app.antresol.core.events
 
 import app.antresol.core.api.AntresolClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -27,9 +29,14 @@ import kotlin.time.Duration
  * and nothing is sent again.
  *
  * Each connection reads the client's token and language at that moment, so a profile that changed the token
- * meanwhile is heard as itself. A `401` goes to the client's own `onUnauthorized` (the session manager decides
- * whether the profile is gone); the stream then waits like after any failure and its owner stops it. A `200`
- * that is not `text/event-stream` (a captive portal's page) is a failure, not a connection.
+ * meanwhile is heard as itself. A `401` goes to the client's own `onUnauthorized` with the token that was sent
+ * (the session manager decides whether the profile is gone) and the flow then **completes**: a token the server
+ * refused is never sent again. Its owner starts a new stream when it has a session. A `200` that is not
+ * `text/event-stream` (a captive portal's page) is a failure, not a connection.
+ *
+ * A cancel always closes the call: the watcher that does it starts at once (not dispatched later, so a cancel that
+ * comes before it ran is not missed), and the read loop checks for a cancel at every line, so even a missed one
+ * is bounded by the server's next ping.
  */
 object EventStream {
     /** A silent connection (the server beats every 25 s) is taken as lost after three beats. */
@@ -57,7 +64,7 @@ object EventStream {
                     val sentToken = client.token ?: throw NotSignedIn()
                     val call = http.newCall(request(client, sentToken))
                     // A blocking read does not see the coroutine's cancellation: closing the call does.
-                    val closer = launch {
+                    val closer = launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
                             awaitCancellation()
                         } finally {
@@ -78,7 +85,10 @@ object EventStream {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Unauthorized) {
+                // The token is refused: say so and stop. Asking again with it helps nobody; the owner decides
+                // (through the usual onUnauthorized) and starts a new stream if it can.
                 client.reportUnauthorized(e.token)
+                return@channelFlow
             } catch (_: Exception) {
                 // The network, the server, the stream: all the same to the listener, try again.
             }
@@ -115,6 +125,7 @@ object EventStream {
         val parser = EventStreamParser()
         while (true) {
             val line = source.readUtf8Line() ?: break
+            currentCoroutineContext().ensureActive()
             val event = parser.feed(line)
             parser.retryMs?.let { pace.retryMs = it }
             if (event != null) send(event)

@@ -2034,12 +2034,13 @@ the TV they name (`auth.IsTV` and the device's key): `sendto.offered` and `sendt
   or 1 s, doubled per attempt, at most 60 s (1, 2, 4, 8, 16, 32, 60, 60). `EventStream.start(client, onConnected, sleep): Flow<ServerEvent>` is the whole life: a blocking
   `call.execute()` on `Dispatchers.IO` (not `enqueue`: a stream that never ends would hold one of OkHttp's five slots per host that images need), `body.source().readUtf8Line()`
   line by line, the read timeout 75 s (three beats of the server), no call timeout. A watcher coroutine closes the call when the collector is cancelled (a blocking read does not
-  see the cancellation), and no wait follows a cancel. After an end or a failure it waits `Reconnect.delay` and connects again; a connection that was made starts the count
+  see the cancellation); it starts `UNDISPATCHED`, so a cancel that comes before an IO thread would have run it is not missed, and the read loop checks for a cancel at every line (a
+  missed one would be bounded by the server's next ping). No wait follows a cancel. After an end or a failure it waits `Reconnect.delay` and connects again; a connection that was made starts the count
   again, the `retry:` is kept across connections (also when a connection breaks half way). `onConnected` runs after every connection (ask for the pending offer there: one sent
   while the stream was down is missed). A `401` goes to the client's own `onUnauthorized` with the token that was sent (`AntresolClient.reportUnauthorized`, internal) and the
-  stream waits like after any failure; its owner cancels it when the profile is gone. A `200` that is not `text/event-stream` (a captive portal) is a failure, not a connection;
+  flow then **completes**: a token the server refused is never sent again; its owner (the session manager decides whether the profile is gone) starts a new stream when it has a session. A `200` that is not `text/event-stream` (a captive portal) is a failure, not a connection;
   no token sends nothing. Each connection reads the client's token and language at that moment. The owner collects it only while the app is on screen (`onStart` to `onStop`).
 - Tests: `EventStreamParserTest` (the two samples in `api-samples`, joins, retry, the waits 1, 2, 4, 8, 16, 32, 60, 60), `EventStreamTest` (MockWebServer, `runTest` virtual time for
   the waits: events with token and language, a cut stream connects again after the stream's `retry:`, a ten-minute outage waits at most a minute and starts over after a connection,
-  `401`, a `200` of another type, a half event lost with the connection, no token, the token of each connection, a collector that leaves closes the call: a raw socket server
+  `401` (reported once, the stream ends, a new one can be started), a cancel right after start at several distances (every connection the server saw is closed by the client), a `200` of another type, a half event lost with the connection, no token, the token of each connection, a collector that leaves closes the call: a raw socket server
   sees the client go), `MediaUrlsTest.theEventStreamAsksForTheAppsLanguage`.

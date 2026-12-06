@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The reconnecting reader against a mock server. The waits between connections run in the test's virtual time
@@ -114,7 +116,7 @@ class EventStreamTest {
         server.enqueue(stream(offer(2)))
         val events = CopyOnWriteArrayList<ServerEvent>()
         val job = collecting(client(), events)
-        awaitReal("both offers") { events.size == 2 }
+        awaitReal("both offers and the wait after the second stream") { events.size == 2 && waits.size >= 2 }
         job.cancelAndJoin()
         assertEquals(listOf(1L, 2L), ids(events))
         assertEquals("the stream's retry: after each of the two connections", listOf(5L, 5L), waits.take(2).map { it.inWholeSeconds })
@@ -158,17 +160,49 @@ class EventStreamTest {
     }
 
     @Test
-    fun anUnauthorizedAnswerGoesToTheClientsOnUnauthorizedAndTheStreamWaits() = runTest {
+    fun anUnauthorizedAnswerGoesToTheClientsOnUnauthorizedAndEndsTheStream() = runTest {
         server.enqueue(refused(401))
+        server.enqueue(stream(offer(3))) // never asked for: the refused token is not sent again
+        val job = collecting(client(), CopyOnWriteArrayList())
+        job.join() // the flow completes by itself
+        assertTrue("it ended, it was not cancelled", job.isCompleted && !job.isCancelled)
+        assertEquals("the token that failed, once", listOf("tok"), unauthorized.toList())
+        assertEquals(1, server.requestCount)
+        assertEquals("and nothing was waited for", 0, waits.size)
+        assertEquals(0, connected.get())
+        withContext(Dispatchers.Default) { delay(200) }
+        assertEquals("no later request", 1, server.requestCount)
+    }
+
+    @Test
+    fun anUnauthorizedAnswerAfterAConnectionEndsTheStreamToo() = runTest {
+        server.enqueue(stream("retry: 1000\n${offer(1)}"))
         server.enqueue(refused(401))
-        server.enqueue(stream(offer(3)))
+        server.enqueue(stream(offer(2)))
         val events = CopyOnWriteArrayList<ServerEvent>()
         val job = collecting(client(), events)
+        job.join()
+        assertEquals(listOf(1L), ids(events))
+        assertEquals(listOf("tok"), unauthorized.toList())
+        assertEquals(2, server.requestCount)
+        assertEquals(1, waits.size) // the one wait between the clean end and the refused attempt
+    }
+
+    @Test
+    fun theOwnerStartsANewStreamAfterA401() = runTest {
+        server.enqueue(refused(401))
+        server.enqueue(stream(offer(5)))
+        val client = client("old")
+        collecting(client, CopyOnWriteArrayList()).join()
+        assertEquals(listOf("old"), unauthorized.toList())
+        client.token = "new"
+        val events = CopyOnWriteArrayList<ServerEvent>()
+        val job = collecting(client, events)
         awaitReal("the offer") { events.isNotEmpty() }
         job.cancelAndJoin()
-        assertEquals("the token that failed, each time", listOf("tok", "tok"), unauthorized.toList())
-        assertEquals("no hot loop on 401", listOf(1L, 2L), waits.take(2).map { it.inWholeSeconds })
-        assertEquals(listOf(3L), ids(events))
+        assertEquals("Bearer old", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer new", server.takeRequest().getHeader("Authorization"))
+        assertEquals(listOf(5L), ids(events))
     }
 
     @Test
@@ -232,6 +266,24 @@ class EventStreamTest {
     }
 
     @Test
+    fun aCancelRightAfterStartStillClosesTheConnection() = runTest(UnconfinedTestDispatcher(), timeout = 60.seconds) {
+        // The collector is started and cancelled at once, at every distance from a few microseconds to a few
+        // milliseconds: before the call exists, while it connects, while it reads. A cancel that is missed leaves a
+        // stream that the server never ends, so cancelAndJoin() would not return; and every connection the
+        // server saw must be seen closed by the client.
+        HoldingServer().use { holding ->
+            val client = AntresolClient(baseUrl = "http://127.0.0.1:${holding.port}", token = "tok")
+            repeat(120) { round ->
+                val job = launch { EventStream.start(client, sleep = { delay(it) }).collect {} }
+                if (round % 4 != 0) withContext(Dispatchers.Default) { delay((round % 4).toLong()) }
+                job.cancelAndJoin()
+            }
+            awaitReal("the server to see every connection closed") { holding.closedByClient.get() == holding.accepted.get() }
+            assertTrue("some connections were made", holding.accepted.get() > 0)
+        }
+    }
+
+    @Test
     fun whenTheCollectorLeavesTheOpenCallIsClosedAndNothingIsSentAgain() = runTest {
         // the server answers and then says nothing: the client sits in a blocking read
         HoldingServer().use { holding ->
@@ -280,7 +332,10 @@ private class HoldingServer : AutoCloseable {
                 val request = StringBuilder()
                 while (!request.endsWith("\r\n\r\n")) {
                     val b = input.read()
-                    if (b < 0) return@use
+                    if (b < 0) {
+                        closedByClient.incrementAndGet()
+                        return@use
+                    }
                     request.append(b.toChar())
                 }
                 connection.getOutputStream().apply {

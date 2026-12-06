@@ -23,7 +23,7 @@ import org.junit.Test
 import java.io.IOException
 
 class PairingTest {
-    private val device = DeviceInfo("test-device-0001", "Гостиная", "Android TV", "3.1.0")
+    private val device = DeviceInfo("test-device-0001", "Гостиная", "Android TV", "3.1.0", DeviceInfo.ANDROID_TV)
     private val kid = Me(id = 3, name = "Kiddo", isKid = true)
 
     /** A scripted server: each `start` hands out the next code; `poll` answers from [polls] in order. */
@@ -197,7 +197,7 @@ class PairingTest {
             assertEquals("/api/auth/pair/start", startRequest.path)
             assertTrue(startRequest.getHeader("Content-Type")!!.startsWith("application/json"))
             assertEquals(
-                """{"device":{"id":"test-device-0001","name":"Гостиная","model":"Android TV","version":"3.1.0"}}""",
+                """{"device":{"id":"test-device-0001","name":"Гостиная","model":"Android TV","version":"3.1.0","platform":"androidtv"}}""",
                 startRequest.body.readUtf8(),
             )
 

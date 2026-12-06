@@ -58,14 +58,28 @@ data class Me(
 @Serializable
 data class HistoryRef(val id: Long, val name: String = "")
 
-/** The device block sent to `POST /api/auth/token`. `id` must match [app.antresol.core.session.DeviceIds.PATTERN]. */
+/**
+ * The device block sent to `POST /api/auth/token` and `POST /api/auth/pair/start`. `id` must match
+ * [app.antresol.core.session.DeviceIds.PATTERN]. [platform] is what the app runs on ([ANDROID_TV] for the TV
+ * app); an app that does not say ("") is never offered by the server as a TV, and an unknown value is kept as "other".
+ */
 @Serializable
 data class DeviceInfo(
     val id: String,
     val name: String = "",
     val model: String = "",
     val version: String = "",
-)
+    val platform: String = "",
+) {
+    companion object {
+        /** [platform] of the Android TV app. */
+        const val ANDROID_TV = "androidtv"
+    }
+}
+
+/** `PATCH /api/me/device`: what the signed-in token's app runs on (a token signed in before the app said it). */
+@Serializable
+data class DevicePlatformRequest(val platform: String)
 
 @Serializable
 data class TokenRequest(

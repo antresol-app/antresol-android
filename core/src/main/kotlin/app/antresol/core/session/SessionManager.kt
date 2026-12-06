@@ -118,6 +118,7 @@ class SessionManager(
         }
         client.token = active.token
         _state.value = AuthState.SignedIn(active, null)
+        reportPlatformInBackground(active)
         refreshUser()
     }
 
@@ -187,6 +188,45 @@ class SessionManager(
 
     /** A `/api/me` check of a 401 is running (tests wait for it). */
     internal fun checkingSession(): Boolean = checking.isNotEmpty()
+
+    /** Profiles (`<serverId>.<userId>`) whose platform is on its way to the server now (one call at a time each). */
+    private val reporting = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** A [reportPlatformIfNeeded] is running (tests wait for it). */
+    internal fun reportingPlatform(): Boolean = reporting.isNotEmpty()
+
+    /**
+     * Tells the server what this app runs on, for a token that has not said so yet (signed in before the app
+     * sent `platform`): `PATCH /api/me/device`, once per profile and server. The flag is kept in the store, and set
+     * only when the server took it: a server without the call (404, 405), a failure or no network leave it
+     * unset, so the next start asks again (a server updated later learns it). A fresh sign-in does not set it
+     * either (the server may have been an older one), so it costs one extra call. Nothing is sent when the
+     * app's [deviceInfo] names no platform. Never throws; true when the server took it now.
+     */
+    internal suspend fun reportPlatformIfNeeded(session: StoredSession): Boolean {
+        val key = "${session.serverId}.${session.userId}"
+        if (!reporting.add(key)) return false
+        try {
+            if (store.load().isPlatformReported(session.serverId, session.userId)) return false
+            val platform = deviceInfo(store.deviceId()).platform.takeIf { it.isNotBlank() } ?: return false
+            // The session's own token on its own client: the shared one may be switched to another profile meanwhile.
+            val took = try {
+                AntresolClient(session.serverUrl, httpClient, language, token = session.token).reportPlatform(platform)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                false // offline, 401, or the server's trouble: nothing is lost, the next start asks again
+            }
+            if (took) store.update { it.platformReported(session.serverId, session.userId) }
+            return took
+        } finally {
+            reporting.remove(key)
+        }
+    }
+
+    private fun reportPlatformInBackground(session: StoredSession) {
+        scope.launch { reportPlatformIfNeeded(session) }
+    }
 
     /** The profile picker of the current server (no auth). */
     suspend fun profiles(): List<Profile> = requireClient().profiles()
@@ -376,6 +416,7 @@ class SessionManager(
         store.update { it.signedIn(session) }
         client?.token = session.token
         _state.value = AuthState.SignedIn(session, user)
+        reportPlatformInBackground(session)
     }
 
     private fun clientFor(baseUrl: String): AntresolClient {

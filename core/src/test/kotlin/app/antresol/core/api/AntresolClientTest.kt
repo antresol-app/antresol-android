@@ -74,6 +74,45 @@ class AntresolClientTest {
     }
 
     @Test
+    fun signInAndPairingBodiesCarryThePlatform() = runTest {
+        enqueue("""{"token":"tok123","user":{"id":1,"name":"Admin","avatar":"grad-1","isAdmin":true}}""")
+        client.signIn(1, "admin123", DeviceInfo("abcd-1234-efgh", "TV", "Model", "0.1.0", DeviceInfo.ANDROID_TV))
+        assertEquals("androidtv", takeJson(server.takeRequest())["device"]!!.jsonObject["platform"]!!.jsonPrimitive.content)
+
+        enqueue("""{"code":"ABC234","secret":"s","expiresAt":"2026-12-06T12:05:00Z","interval":2,"url":"http://x/pair"}""")
+        client.pairStart(DeviceInfo("abcd-1234-efgh", "TV", "Model", "0.1.0", DeviceInfo.ANDROID_TV))
+        val request = server.takeRequest()
+        assertEquals("/api/auth/pair/start", request.path)
+        assertEquals("androidtv", takeJson(request)["device"]!!.jsonObject["platform"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun reportPlatformPatchesTheDeviceAndOlderServersAreAnAnswer() = runTest {
+        client.token = "secret"
+        enqueue("", 204)
+        assertTrue(client.reportPlatform("androidtv"))
+        val request = server.takeRequest()
+        assertEquals("PATCH", request.method)
+        assertEquals("/api/me/device", request.path)
+        assertEquals("Bearer secret", request.getHeader("Authorization"))
+        assertEquals("androidtv", takeJson(request)["platform"]!!.jsonPrimitive.content)
+
+        for (status in listOf(404, 405)) {
+            enqueue("""{"error":"no"}""", status)
+            assertFalse("$status is an older server, not an error", client.reportPlatform("androidtv"))
+        }
+        for (status in listOf(400, 403, 500)) {
+            enqueue("""{"error":"no"}""", status)
+            try {
+                client.reportPlatform("androidtv")
+                fail("$status must throw")
+            } catch (e: ApiException) {
+                assertEquals(status, e.status)
+            }
+        }
+    }
+
+    @Test
     fun passwordlessSignInOmitsPassword() = runTest {
         enqueue("""{"token":"t","user":{"id":2}}""")
         client.signIn(2, "", DeviceInfo("abcd-1234-efgh"))

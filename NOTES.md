@@ -2008,3 +2008,17 @@ user and a switch to another profile revokes a password profile's token (`retire
 Tests: `LaunchProfileTest` (the sixteen combinations; the session over a MockWebServer), `LaunchProfileUiTest` (the picker first, Back returns to
 the shell), `LaunchProfileActivityTest` (the real `MainActivity`: start, start with the setting off, re-creation, cold autostart keeps its target and applies it after the pick, autostart on `onNewIntent` drops it),
 `TvShellUiTest.askAtLaunchRowTurnsTheSettingOnAndOff`.
+
+## `platform` in the session (Family & TV)
+
+The server offers a device as a TV («Continue on TV») only when its token says it is one. `DeviceInfo.platform` (`DeviceInfo.ANDROID_TV` =
+`androidtv`, set in `AntresolTvApp`; the phone's `"android"` comes with the phone plan, until then its `""` means «not said» and sends nothing
+more) goes in the `device` of `POST /api/auth/token` and `POST /api/auth/pair/start` (the TV's QR sign-in). A token signed in before the app said it is told
+once: `SessionManager.reportPlatformIfNeeded(session)` calls `AntresolClient.reportPlatform` (`PATCH /api/me/device {"platform"}`, with the session's own token on
+its own client) after `restore()` and every `activate()` (a sign-in, a QR sign-in, a saved token reused by «Switch Profile»). The flag is `SessionState.platformSent`
+(`<serverId>.<userId>`, in the sealed session state) and is set only when the server took it (2xx). A server without the call (`404`/`405`), any other failure, a `401` or
+no network are silent and leave it unset, so the next start asks again and a server updated later learns it; a fresh sign-in does not set it for the same reason (the
+server may have been an older one), so it costs one extra `PATCH` when the flag is not set yet. One call at a time runs per profile. Tests: `AntresolClientTest`
+(bodies of sign-in and pairing, the request, 404/405 are answers, the rest throws), `SessionManagerTest` (restore tells once and not again, 404/405 asked again and then
+taken, failures keep the flag unset and the session, no platform sends nothing, a saved token of another profile uses its own token, calls at once send one),
+`DataStoreSessionStoreTest` (the flag survives; an older state reads as not sent).

@@ -13,6 +13,7 @@ import app.antresol.core.model.ChannelList
 import app.antresol.core.model.ChannelPrefs
 import app.antresol.core.model.ComicPages
 import app.antresol.core.model.DeviceInfo
+import app.antresol.core.model.DevicePlatformRequest
 import app.antresol.core.model.DeviceSessions
 import app.antresol.core.model.DeviceHistoryRequest
 import app.antresol.core.model.DeviceHistoryResult
@@ -181,6 +182,21 @@ class AntresolClient(
     }
 
     suspend fun mediaKey(): MediaKey = post("api/auth/media-key", null)
+
+    /**
+     * `PATCH /api/me/device {"platform"}`: tells the server what this token's app runs on (the sign-in says
+     * it itself; this is for a token signed in before the app did). True when the server took it; a server
+     * without the call (404 or 405) answers false, silently. Any other failure throws.
+     */
+    suspend fun reportPlatform(platform: String): Boolean {
+        try {
+            sendNoContent("PATCH", url("api/me/device"), jsonBody(DevicePlatformRequest(platform)))
+            return true
+        } catch (e: ApiException) {
+            if (e.status == 404 || e.status == 405) return false
+            throw e
+        }
+    }
 
     suspend fun devices(): DeviceSessions = get("api/me/devices")
 

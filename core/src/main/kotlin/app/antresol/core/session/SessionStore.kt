@@ -26,7 +26,17 @@ data class SessionState(
     val serverId: String? = null,
     val active: StoredSession? = null,
     val saved: List<StoredSession> = emptyList(),
+    /**
+     * Profiles (`<serverId>.<userId>`) whose server took the app's platform (`PATCH /api/me/device`): a token
+     * signed in before the app said what it runs on is told once, and not again after that.
+     */
+    val platformSent: Set<String> = emptySet(),
 ) {
+    fun isPlatformReported(serverId: String, userId: Long): Boolean = platformKey(serverId, userId) in platformSent
+
+    /** The server took the platform of the token of this profile. */
+    fun platformReported(serverId: String, userId: Long): SessionState = copy(platformSent = platformSent + platformKey(serverId, userId))
+
     fun tokenFor(serverId: String, userId: Long): StoredSession? =
         saved.firstOrNull { it.serverId == serverId && it.userId == userId }
 
@@ -54,6 +64,8 @@ data class SessionState(
         saved = saved.filterNot { it.serverId == serverId && it.userId == userId },
     )
 }
+
+private fun platformKey(serverId: String, userId: Long) = "$serverId.$userId"
 
 /** Platform persistence for [SessionState] and the device id. Implementations must be thread-safe. */
 interface SessionStore {

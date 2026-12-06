@@ -4,14 +4,17 @@ import app.antresol.core.api.ApiException
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.Profile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,9 +45,9 @@ class SessionManagerTest {
     private fun enqueue(body: String, code: Int = 200) =
         server.enqueue(MockResponse().setResponseCode(code).setBody(body))
 
-    private fun TestScope.manager() = SessionManager(
+    private fun TestScope.manager(platform: String = "") = SessionManager(
         store = store,
-        deviceInfo = { DeviceInfo(it, "Android TV (Test)", "Test", "0.1.0") },
+        deviceInfo = { DeviceInfo(it, "Android TV (Test)", "Test", "0.1.0", platform) },
         language = { "en" },
         scope = this,
     )
@@ -396,4 +399,162 @@ class SessionManagerTest {
         assertEquals(AuthState.NoServer, manager.state.value)
         assertNull(store.load().serverUrl)
     }
+
+    // region platform: the token tells the server what the app runs on
+
+    /** What `PATCH /api/me/device` answers now; the other paths answer from [serve]. */
+    @Volatile
+    private var patchStatus = 204
+    private val patchRequests = java.util.Collections.synchronizedList(mutableListOf<RecordedRequest>())
+
+    /** `/api/me` and `/api/auth/token` answer whenever asked; the platform call is recorded and answered with [patchStatus]. */
+    private fun serve(signedInAs: Long = 1, token: String = "tok-new") {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.method == "PATCH" && request.path == "/api/me/device" -> {
+                    patchRequests += request
+                    MockResponse().setResponseCode(patchStatus).setBody(if (patchStatus == 204) "" else """{"error":"no"}""")
+                }
+                request.path == "/api/auth/token" -> MockResponse().setBody("""{"token":"$token","user":${user(signedInAs, "Admin")}}""")
+                request.path == "/api/me" -> MockResponse().setBody(user(signedInAs, "Admin"))
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        patchRequests.clear()
+    }
+
+    /** Lets the platform call (real network on MockWebServer) that [restore] or a sign-in started finish. */
+    private suspend fun TestScope.settlePlatform(manager: SessionManager) {
+        repeat(300) {
+            advanceUntilIdle()
+            if (!manager.reportingPlatform()) return
+            withContext(Dispatchers.IO) { Thread.sleep(10) }
+        }
+        fail("the platform call did not finish")
+    }
+
+    @Test
+    fun signInBodyCarriesThePlatform() = runTest {
+        serve()
+        val manager = manager(DeviceInfo.ANDROID_TV)
+        store.update { it.connected(baseUrl, "srv1") }
+        manager.restore()
+        manager.signIn(kid, null)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body, body.contains("\"platform\":\"androidtv\""))
+        settlePlatform(manager)
+    }
+
+    @Test
+    fun aTokenFromBeforeTheUpdateTellsThePlatformOnce() = runTest {
+        serve()
+        store.update { it.connected(baseUrl, "srv1").signedIn(StoredSession(baseUrl, "srv1", 1, "old-tok", "Admin", "grad-1")) }
+        assertFalse(store.load().isPlatformReported("srv1", 1))
+        val manager = manager(DeviceInfo.ANDROID_TV)
+        manager.restore()
+        settlePlatform(manager)
+
+        assertEquals(1, patchRequests.size)
+        val patch = patchRequests.single()
+        assertEquals("Bearer old-tok", patch.getHeader("Authorization"))
+        assertEquals("""{"platform":"androidtv"}""", patch.body.readUtf8())
+        assertTrue(store.load().isPlatformReported("srv1", 1))
+
+        // the next starts: a new manager over the same store, and a sign-in of the same profile; no more calls
+        val again = manager(DeviceInfo.ANDROID_TV)
+        again.restore()
+        settlePlatform(again)
+        again.switchProfile()
+        again.signIn(admin, "admin123")
+        settlePlatform(again)
+        assertEquals("sent once, not again after success", 1, patchRequests.size)
+        assertTrue(again.state.value is AuthState.SignedIn)
+    }
+
+    @Test
+    fun anOlderServerIsSilentlyLeftAloneAndAskedAgainAtTheNextStart() = runTest {
+        for (status in listOf(404, 405)) {
+            store.update { SessionState().connected(baseUrl, "srv1").signedIn(StoredSession(baseUrl, "srv1", 1, "tok", "Admin", "grad-1")) }
+            patchStatus = status
+            serve()
+            val manager = manager(DeviceInfo.ANDROID_TV)
+            manager.restore()
+            settlePlatform(manager)
+            assertTrue("$status: the app goes on", manager.state.value is AuthState.SignedIn)
+            assertFalse("$status: no flag", store.load().isPlatformReported("srv1", 1))
+            assertEquals(1, patchRequests.size)
+
+            val next = manager(DeviceInfo.ANDROID_TV)
+            next.restore()
+            settlePlatform(next)
+            assertEquals("$status: asked again at the next start", 2, patchRequests.size)
+
+            patchStatus = 204 // the server was updated
+            val updated = manager(DeviceInfo.ANDROID_TV)
+            updated.restore()
+            settlePlatform(updated)
+            assertEquals(3, patchRequests.size)
+            assertTrue(store.load().isPlatformReported("srv1", 1))
+        }
+    }
+
+    @Test
+    fun aFailedCallLeavesTheFlagUnsetAndTheSessionAlone() = runTest {
+        for (status in listOf(401, 500, 503)) {
+            store.update { SessionState().connected(baseUrl, "srv1").signedIn(StoredSession(baseUrl, "srv1", 1, "tok", "Admin", "grad-1")) }
+            patchStatus = status
+            serve()
+            val manager = manager(DeviceInfo.ANDROID_TV)
+            manager.restore()
+            settlePlatform(manager)
+            assertFalse("$status", store.load().isPlatformReported("srv1", 1))
+            assertTrue("$status: a 401 here must not end the session", manager.state.value is AuthState.SignedIn)
+            assertEquals("tok", store.load().active?.token)
+        }
+    }
+
+    @Test
+    fun anAppThatNamesNoPlatformSendsNothing() = runTest {
+        serve()
+        store.update { it.connected(baseUrl, "srv1").signedIn(StoredSession(baseUrl, "srv1", 1, "tok", "Admin", "grad-1")) }
+        val manager = manager(platform = "")
+        manager.restore()
+        settlePlatform(manager)
+        assertEquals(0, patchRequests.size)
+        assertFalse(store.load().isPlatformReported("srv1", 1))
+    }
+
+    @Test
+    fun aSavedTokenOfAnotherProfileTellsItsOwnToken() = runTest {
+        // «Switch Profile» into a passwordless profile whose saved token is older than the app's platform field.
+        serve(signedInAs = 2)
+        val adminSession = StoredSession(baseUrl, "srv1", 1, "tok-admin", "Admin", "grad-1")
+        val kidSession = StoredSession(baseUrl, "srv1", 2, "tok-kid", "Kiddo", "grad-4")
+        store.update { it.connected(baseUrl, "srv1").signedIn(kidSession).signedIn(adminSession) }
+        store.update { it.platformReported("srv1", 1) }
+        val manager = manager(DeviceInfo.ANDROID_TV)
+        manager.restore()
+        settlePlatform(manager)
+        assertEquals("the admin's token already said it", 0, patchRequests.size)
+        manager.switchProfile()
+        assertTrue(manager.resume(kid))
+        settlePlatform(manager)
+        assertEquals(1, patchRequests.size)
+        assertEquals("Bearer tok-kid", patchRequests.single().getHeader("Authorization"))
+        assertTrue(store.load().isPlatformReported("srv1", 2))
+    }
+
+    @Test
+    fun callsAtTheSameTimeSendOneRequest() = runTest {
+        serve()
+        val session = StoredSession(baseUrl, "srv1", 1, "tok", "Admin", "grad-1")
+        store.update { it.connected(baseUrl, "srv1").signedIn(session) }
+        val manager = manager(DeviceInfo.ANDROID_TV)
+        val first = async { manager.reportPlatformIfNeeded(session) }
+        val second = async { manager.reportPlatformIfNeeded(session) }
+        assertTrue(first.await() != second.await())
+        assertEquals(1, patchRequests.size)
+    }
+
+    // endregion
 }

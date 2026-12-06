@@ -68,6 +68,17 @@ class DataStoreSessionStoreTest {
     }
 
     @Test
+    fun theSentPlatformFlagSurvivesAndAStateWithoutItReadsAsNotSent() = runBlocking {
+        val store = DataStoreSessionStore(dataStore, FakeCipher())
+        store.update { signedIn.platformReported("srv", 1) }
+        assertTrue(store.load().isPlatformReported("srv", 1))
+        assertFalse(store.load().isPlatformReported("srv", 2))
+        // a state written before the field existed: every token is still to be told
+        dataStore.edit { it[STATE] = """{"serverUrl":"http://nas:8420","serverId":"srv","active":{"serverUrl":"http://nas:8420","serverId":"srv","userId":1,"token":"secret-token"}}""" }
+        assertFalse(DataStoreSessionStore(dataStore, FakeCipher()).load().isPlatformReported("srv", 1))
+    }
+
+    @Test
     fun plainStateFromAnOlderVersionIsMigrated() = runBlocking {
         dataStore.edit { it[STATE] = AntresolClient.json.encodeToString(SessionState.serializer(), signedIn) }
         val store = DataStoreSessionStore(dataStore, FakeCipher())

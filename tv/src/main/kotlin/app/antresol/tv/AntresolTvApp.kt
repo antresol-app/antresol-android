@@ -131,6 +131,7 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
                     name = tvName(),
                     model = Build.MODEL,
                     version = BuildConfig.VERSION_NAME,
+                    platform = DeviceInfo.ANDROID_TV,
                 )
             },
             language = ::serverLanguage,

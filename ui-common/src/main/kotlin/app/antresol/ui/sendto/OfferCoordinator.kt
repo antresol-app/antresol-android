@@ -222,8 +222,8 @@ class OfferCoordinator(
 
     /**
      * «Смотреть»: the server takes the place over for the TV's profile, then [player] plays it from there. A refusal of
-     * the server (403, 409, a gone offer, 503) closes the banner and goes to [onFailure] with the server's text; a
-     * failure to reach the server keeps the banner, so it can be pressed again.
+     * the server (403, 409, a gone offer) closes the banner and goes to [onFailure] with the server's text; a server fault
+     * (5xx) or a failure to reach the server goes there too but keeps the banner, so it can be pressed again.
      */
     suspend fun watch(player: OfferPlayer): AcceptedOffer? {
         val offer = currentFlow.value ?: return null
@@ -235,7 +235,9 @@ class OfferCoordinator(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (e is ApiException && e.status >= 400 && currentFlow.value?.id == offer.id) hide()
+            // A refusal (4xx) is final: the banner closes. A server fault (502 from the addon, 503 from the title service)
+            // and a failure to reach the server leave the offer as it is: the banner stays, to be pressed again.
+            if (e is ApiException && e.status in 400..499 && currentFlow.value?.id == offer.id) hide()
             onFailure(e)
             return null
         } finally {
@@ -252,8 +254,10 @@ class OfferCoordinator(
         return accepted
     }
 
-    /** «Не сейчас»: the banner closes and the server drops the offer. */
+    /** «Не сейчас»: the banner closes and the server drops the offer. Nothing while «Смотреть» waits for its answer. */
     suspend fun notNow() {
+        // While «Смотреть» waits for its answer, a second press (focus moved meanwhile) never declines.
+        if (answeringFlow.value) return
         val offer = currentFlow.value ?: return
         hide()
         try {

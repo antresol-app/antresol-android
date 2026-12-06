@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import app.antresol.core.events.EventStream
+import app.antresol.core.events.Reconnect
+import java.util.concurrent.atomic.AtomicInteger
 import app.antresol.core.sendto.sendToApi
 import app.antresol.ui.sendto.OfferCheckReason
 import kotlinx.coroutines.launch
@@ -157,12 +159,16 @@ class MainActivity : LocalizedActivity() {
                 next = OfferCheckReason.RESUME
                 coroutineScope {
                     launch { offers.check(first) }
+                    // Streams that ended on a 401 since the last connection: the session decides about the profile; one
+                    // that stays gets a new stream after the stream's usual wait (1, 2, 4 … 60 s).
+                    val refused = AtomicInteger(0)
                     while (true) {
                         // Comes from the stream's own thread: the check runs on the main one, and the stream reads on.
-                        EventStream.start(client, onConnected = { launch { offers.check(OfferCheckReason.EVENT) } })
-                            .collect(offers::onEvent)
-                        // The stream ends by itself on a 401 only: the session decides; a profile that stays gets a new one.
-                        delay(OFFER_STREAM_RETRY_MS)
+                        EventStream.start(client, onConnected = {
+                            refused.set(0)
+                            launch { offers.check(OfferCheckReason.EVENT) }
+                        }).collect(offers::onEvent)
+                        delay(Reconnect.delay(refused.getAndIncrement(), null))
                     }
                 }
             }
@@ -202,9 +208,6 @@ class MainActivity : LocalizedActivity() {
     companion object {
         /** Opens the now-playing screen (from the media session). */
         const val ACTION_NOW_PLAYING = "app.antresol.tv.action.NOW_PLAYING"
-
-        /** After the event stream ended on a 401 that did not end the session: a new one. */
-        private const val OFFER_STREAM_RETRY_MS = 30_000L
     }
 }
 

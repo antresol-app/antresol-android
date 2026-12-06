@@ -31,6 +31,7 @@ class OfferCoordinatorTest {
     private class FakeSendTo : SendToApi {
         var offer: Offer? = null
         var acceptAnswer: () -> AcceptedOffer = { error("no accept") }
+        var acceptGate: CompletableDeferred<Unit>? = null
         var pendingCalls = 0
         var inFlight = 0
         var maxInFlight = 0
@@ -52,6 +53,7 @@ class OfferCoordinatorTest {
 
         override suspend fun accept(id: Long): AcceptedOffer {
             accepted += id
+            acceptGate?.await()
             return acceptAnswer()
         }
 
@@ -253,5 +255,44 @@ class OfferCoordinatorTest {
         // The server keeps answering it until it drops it: an expired one never shows.
         offers.check(OfferCheckReason.EVENT)
         assertNull(offers.current.value)
+    }
+
+    @Test
+    fun serverFaultKeepsTheBannerToTryAgain() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        var answer: () -> AcceptedOffer = { throw ApiException(502, "Расширение не ответило") }
+        api.acceptAnswer = { answer() }
+        val failures = ArrayList<Throwable>()
+        offers.onFailure = { failures += it }
+        offers.check(OfferCheckReason.LAUNCH)
+        assertNull(offers.watch(player))
+        assertEquals("a 502 closed the offer for good", 5L, offers.current.value?.id)
+        assertEquals("Расширение не ответило", failures.single().message)
+        answer = { throw ApiException(503, "Сервис названий недоступен") }
+        offers.watch(player)
+        assertEquals(5L, offers.current.value?.id)
+        // Pressed again once the server is back: it plays.
+        answer = { AcceptedOffer(item = OfferItem(19), positionMs = 43_000) }
+        offers.watch(player)
+        assertEquals(listOf(19L to 43_000L), player.items)
+        assertNull(offers.current.value)
+    }
+
+    @Test
+    fun aSecondPressWhileWatchingNeverDeclines() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        api.acceptGate = CompletableDeferred()
+        api.acceptAnswer = { AcceptedOffer(item = OfferItem(19), positionMs = 43_000) }
+        offers.check(OfferCheckReason.LAUNCH)
+        launch { offers.watch(player) }
+        runCurrent()
+        assertTrue(offers.answering.value)
+        offers.notNow()
+        assertTrue("«Не сейчас» declined while «Смотреть» waited", api.declined.isEmpty())
+        api.acceptGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(19L to 43_000L), player.items)
     }
 }

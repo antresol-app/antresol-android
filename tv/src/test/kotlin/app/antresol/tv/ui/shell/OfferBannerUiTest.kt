@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -24,6 +26,9 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Offer
@@ -51,7 +56,7 @@ import java.io.File
 
 /**
  * «Продолжить на TV»'s banner ([OfferOverlay]) over the playing overlay of the video player (its clock ticks as a playing
- * film's would) and over a page, with D-pad key events. Screenshots go to `tv/build/screenshots/offer-*.png`.
+ * film's would) and over a page, with D-pad key events: it never takes the focus by itself, Up reaches it, Back declines. Screenshots go to `tv/build/screenshots/offer-*.png`.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
@@ -79,15 +84,6 @@ class OfferBannerUiTest {
     private var declined = 0
     private var exits = 0
     private var pageClicks = 0
-
-    /**
-     * A TV has no touch mode; an earlier test of the run may have left the window in it, and then the first D-pad key
-     * would only leave it (the view system takes that key).
-     */
-    @org.junit.Before
-    fun noTouchMode() {
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
-    }
 
     private fun overPlayer() {
         // The film's clock ticks forever: time moves only when the test says.
@@ -198,32 +194,83 @@ class OfferBannerUiTest {
     }
 
     @Test
-    fun backOnTheButtonsGivesTheRemoteBackToTheFilm() {
+    fun backOnTheButtonsDeclines() {
         overPlayer()
         key(KeyEvent.KEYCODE_DPAD_UP)
         compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
         key(KeyEvent.KEYCODE_BACK)
         advance(500)
+        assertEquals("Back on the banner is «Не сейчас»", 1, declined)
         assertEquals("Back on the banner left the player", 0, exits)
-        compose.onNodeWithTag(OfferTags.HINT).assertExists()
-        compose.onNodeWithTag(OfferTags.WATCH).assertDoesNotExist()
-        assertBannerUnfocused()
-        // Up brings the buttons again.
-        key(KeyEvent.KEYCODE_DPAD_UP)
-        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
+        compose.onNodeWithTag(OfferTags.BANNER).assertDoesNotExist()
+        assertTrue("nothing has the focus", compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(0, watched)
     }
 
+    /** Off the player the banner comes while the viewer is on the page: the focus stays there, and an OK is the page's. */
     @Test
-    fun shellBannerHasItsButtonsAtOnce() = shellShot("offer-tv-shell-en")
+    fun shellBannerNeverTakesTheFocus() {
+        offer = null
+        shell()
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        offer = sent
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() // see [key]
+        compose.waitForIdle()
+        key(KeyEvent.KEYCODE_DPAD_CENTER) // pressed as the banner arrives
+        advance(1_000)
+        compose.onNodeWithTag(OfferTags.HINT).assertExists()
+        compose.onNodeWithTag(OfferTags.WATCH).assertDoesNotExist()
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        assertEquals(1, pageClicks)
+        assertEquals("the banner started playback by itself", 0, watched)
+        assertBannerUnfocused()
+        shot("offer-tv-shell-hint")
+    }
+
+    /** Up moves through the page as usual; from its top (nowhere else to go) it reaches the banner; Back declines it. */
+    @Test
+    fun upFromTheTopReachesTheBannerAndBackDeclines() {
+        shell()
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithTag("page-below").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        assertBannerUnfocused()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
+        assertTrue(bannerFocused)
+        shot("offer-tv-shell-en")
+        // Down leaves it for the page: the banner is a hint again.
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        advance(300)
+        compose.onNodeWithTag(OfferTags.WATCH).assertDoesNotExist()
+        compose.onNodeWithTag(OfferTags.HINT).assertExists()
+        assertBannerUnfocused()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
+        key(KeyEvent.KEYCODE_BACK)
+        advance(500)
+        assertEquals(1, declined)
+        compose.onNodeWithTag(OfferTags.BANNER).assertDoesNotExist()
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        assertEquals(0, watched)
+        assertEquals(0, pageClicks)
+    }
 
     @Test
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
     fun shellBannerInRussian() {
-        shellShot("offer-tv-shell-ru")
+        shell()
+        compose.onNodeWithText("▲ Смотреть").assertExists()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
         compose.onNodeWithText("Продолжить просмотр Arrival с 0:43?").assertExists()
         compose.onNodeWithText("от Anna").assertExists()
         compose.onNodeWithText("Смотреть").assertExists()
         compose.onNodeWithText("Не сейчас").assertExists()
+        shot("offer-tv-shell-ru")
     }
 
     @Test
@@ -242,9 +289,14 @@ class OfferBannerUiTest {
         assertEquals(OfferCheckReason.LAUNCH, AutostartLauncher.offerCheckReason(null))
     }
 
-    /** A page with one button under the banner: the banner's «Смотреть» has the focus, «Не сейчас» gives it back to the page. */
-    private fun shellShot(name: String) {
-        var bannerFocused = false
+    private var bannerFocused = false
+
+    /**
+     * A page of two buttons, one under the other, with the focus on the top one (as the shell's page has it); when the
+     * banner's buttons go, the page takes the focus back (as the shell does).
+     */
+    private fun shell() {
+        val top = androidx.compose.ui.focus.FocusRequester()
         compose.setContent {
             AntresolTvTheme {
                 OfferOverlay(
@@ -257,20 +309,26 @@ class OfferBannerUiTest {
                         declined++
                         offer = null
                     },
-                    onFocusedChange = { bannerFocused = it },
+                    onFocusedChange = { focused ->
+                        bannerFocused = focused
+                        if (!focused) runCatching { top.requestFocus() }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        PillButton("Page", onClick = { pageClicks++ }, modifier = Modifier.testTag("page"))
+                    androidx.compose.foundation.layout.Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+                    ) {
+                        PillButton("Page", onClick = { pageClicks++ }, modifier = Modifier.focusRequester(top).testTag("page-top"))
+                        PillButton("Below", onClick = {}, modifier = Modifier.testTag("page-below"))
                     }
+                    LaunchedEffect(Unit) { top.requestFocus() }
                 }
             }
         }
         compose.waitForIdle()
         advance(500)
-        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
-        assertTrue(bannerFocused)
-        shot(name)
     }
 
     private fun assertBannerUnfocused() {
@@ -286,11 +344,15 @@ class OfferBannerUiTest {
         compose.waitForIdle()
     }
 
+    /**
+     * A D-pad press into Compose's focus system, as the remote sends it: straight to the root, not through the activity
+     * (the view system would take a first key to leave a touch mode an earlier test of the run left the window in), and
+     * its state changes applied at once (the global snapshot's notifier may belong to an earlier test's looper).
+     */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     private fun key(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
+        compose.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key(code)) }
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         compose.waitForIdle()
         advance(100)
     }

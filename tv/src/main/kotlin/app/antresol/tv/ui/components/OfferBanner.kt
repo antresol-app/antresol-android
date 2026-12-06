@@ -38,10 +38,10 @@ object OfferTags {
 }
 
 /**
- * «Продолжить на TV»: «Continue Arrival from 0:43? · from Anna» on a glass card, with «Watch» and «Not now». Over a
- * playing video it holds no button until Up is pressed ([showsButtons] false): the video keeps the focus and the card
- * says «▲ Watch»; once the buttons are there, «Watch» takes the focus. A second press while the server answers changes
- * nothing ([app.antresol.ui.sendto.OfferCoordinator.watch]), so the button stays as it is and keeps the focus.
+ * «Продолжить на TV»: «Continue Arrival from 0:43? · from Anna» on a glass card. Until the viewer reaches it on purpose
+ * ([showsButtons] false) it holds no button and says «▲ Watch»; then «Watch» and «Not now» come, «Watch» focused. A second
+ * press while the server answers changes nothing ([app.antresol.ui.sendto.OfferCoordinator.watch]), so the button stays
+ * as it is and keeps the focus.
  */
 @Composable
 fun OfferBanner(

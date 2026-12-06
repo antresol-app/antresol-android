@@ -99,6 +99,7 @@ import app.antresol.tv.ui.components.GlassNotice
 import app.antresol.tv.ui.components.HeldKeyGuard
 import app.antresol.tv.ui.components.LinkButton
 import app.antresol.tv.ui.components.PillButton
+import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.components.TvIcons
 import app.antresol.tv.ui.detail.DetailScreen
 import app.antresol.tv.ui.detail.DetailViewModel
@@ -480,9 +481,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         }
     }
 
-    // «Продолжить на TV»: the offer sent to this TV (MainActivity asks for it). Over the video player its banner takes
-    // no focus until Up; under other full-screen media (a live channel, a trailer, a comic) it waits; elsewhere its
-    // buttons are there at once. Nothing plays without «Смотреть».
+    // «Продолжить на TV»: the offer sent to this TV (MainActivity asks for it). Its banner never takes the focus by itself:
+    // Up over the video player, or an Up with nowhere to go elsewhere (from the nav), reaches it; under other full-screen
+    // media (a live channel, a trailer, a comic) it waits. Nothing plays without «Смотреть».
     val offers = app.offers
     val offer by offers.current.collectAsStateWithLifecycle()
     val destination = backStack?.destination
@@ -543,6 +544,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
             overPlayer = offerOverPlayer,
             waits = offerWaits,
             photoUrl = offer?.let { client.urls.image(it.from.photo) },
+            topInset = if (navVisible) TopNavHeight else 0.dp,
             onWatch = { scope.launch { offers.watch(offerPlayer) } },
             onNotNow = { scope.launch { offers.notNow() } },
             // The banner's buttons went away (answered, «Не сейчас», expired): the page takes the focus back (a player

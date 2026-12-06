@@ -2061,15 +2061,24 @@ expired offer sends nothing.
 - `MainActivity`: while STARTED, `followOffers` follows the session (token, picker): the picker hides the offer and asks nothing; a signed-in token asks
   (`LAUNCH`, `AUTOSTART` for `AutostartLauncher`'s start — `AutostartLauncher.offerCheckReason`, `RESUME` on a return, `PROFILE_CHOSEN` after the picker)
   and opens `EventStream` with that client: a profile switch, a sign-out or onStop cancel it (`collectLatest` / `repeatOnLifecycle`); `onConnected`
-  (the stream's thread) launches `check(EVENT)` on the main one; a stream that ended by itself (401) is opened again 30 s later if the token stays.
+  (the stream's thread) launches `check(EVENT)` on the main one; a stream that ended by itself (401) is opened again after
+  the stream's usual backoff (1, 2, 4 … 60 s, reset by a connection) if the token stays.
   An autostart that brings the running app forward asks as `AUTOSTART` too (`onNewIntent`).
 - Shell: `OfferOverlay` (`ui/shell/OfferOverlay.kt`) around the shell's content draws `OfferBanner` (`ui/components`, palette: glass card,
-  `ProfileAvatar`, `PillButton` Primary/Glass). Over the video player (top) it takes no focus and says «▲ Watch»; DPAD_UP (taken in preview, with the
-  rest of that press, before the player) brings the buttons with «Watch» focused; the player takes no focus meanwhile and takes it back when they go
-  (`LocalFocusHeldOverPlayer` in `PlayerScreen.kt`); Back on them gives the remote back to the video. Live, trailer and comic screens: the offer waits.
-  Elsewhere (bottom) the buttons are there at once, focused; the shell's focus safety net leaves them alone and the page takes the focus back after.
+  `ProfileAvatar`, `PillButton` Primary/Glass) at the top (under the nav, or at the top of the video). The banner never takes the focus by itself
+  (owner's ruling after review): it says «▲ Watch» and the focus stays where it was, so an OK meant for the page never lands on «Watch». Over the
+  video player DPAD_UP (taken in preview, with the rest of that press, before the player) brings the buttons with «Watch» focused; the player takes
+  no focus meanwhile and takes it back when they go (`LocalFocusHeldOverPlayer` in `PlayerScreen.kt`). Elsewhere an Up with nowhere to go (from
+  the nav, or from the top of a page without it: `focusManager.moveFocus(Up)` fails) brings them. Back on the buttons is «Not now» (declined,
+  never swallowed); the focus leaving the banner (Down) puts it back to its hint. Live, trailer and comic screens: the offer waits.
   «Watch»: a library item → `PlayerRoute(id, Chosen, startAtMs)` (no prompt, no family question), an addon's → `wayRun(addon, way/kind/tmdbId/season/
   episode/ref/startSec + maxHeight)` → the way player; open media closes first.
+- Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon
+  did not answer, 503 the title service) and an unreachable server show the text and keep the banner, to be pressed again. «Not now» while «Watch»
+  waits for its answer does nothing (a double OK never declines).
+- The addon run failing after a successful accept (`wayRun` throws, or answers neither `input` nor `play`): the offer is already taken over (the
+  server handed the place to the addon's `family.adopt` and dropped the offer), so the banner is gone and only the notice says why; nothing is
+  offered again. The title plays from its own page with the addon's way as usual (the addon now has the place).
 - Tests: `OfferCoordinatorTest` (shown once with an event during the launch's check, cleared, watch item at 43 s, watch online with ref and 61.5 s, 403 and
   409 close with the server's text, offline keeps it, nothing while picking, an answer for the last profile dropped, autostart, hides at `expiresAt`),
   `OfferBannerUiTest` (Robolectric over `PlayingOverlayContent` with a ticking clock: the film plays on, Up brings «Watch» focused and the player's

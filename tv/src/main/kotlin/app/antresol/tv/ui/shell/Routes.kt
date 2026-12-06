@@ -69,10 +69,10 @@ data class TitleRoute(val kind: String, val tmdbId: Long)
 
 /**
  * The video player for a movie, episode, season or series id (a series plays its next episode).
- * [resume] is a [app.antresol.tv.ui.player.ResumeMode] name.
+ * [resume] is a [app.antresol.tv.ui.player.ResumeMode] name; a [startAtMs] of 0 or more starts there and asks nothing.
  */
 @Serializable
-data class PlayerRoute(val itemId: Long, val resume: String, val way: String = "")
+data class PlayerRoute(val itemId: Long, val resume: String, val way: String = "", val startAtMs: Long = -1)
 
 /**
  * A trailer, full screen: with [play] (the server fetches it) in the app's own player, else the

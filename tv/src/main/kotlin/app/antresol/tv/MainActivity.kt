@@ -11,6 +11,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tvprovider.media.tv.TvContractCompat
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import app.antresol.core.events.EventStream
+import app.antresol.core.sendto.sendToApi
+import app.antresol.ui.sendto.OfferCheckReason
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +40,9 @@ import app.antresol.ui.theme.AntresolTheme
 import app.antresol.ui.theme.AntresolTypography
 
 class MainActivity : LocalizedActivity() {
+    /** Why the next start asks for the offer: set by the intent that started the app; a plain return is RESUME. */
+    private var offerReason: OfferCheckReason? = null
+
     override fun profileLanguage(base: Context): String = TvSettings(base).current.profileLanguage
 
     override fun wrap(base: Context): Context = TvSettings.wrap(base)
@@ -41,6 +52,15 @@ class MainActivity : LocalizedActivity() {
         val app = application as AntresolTvApp
         val coldStart = savedInstanceState == null
         if (coldStart) handle(intent)
+        offerReason = if (coldStart) AutostartLauncher.offerCheckReason(intent) else OfferCheckReason.LAUNCH
+        // «Продолжить на TV»: while the app is on screen, the offer is asked for and the server's events are heard.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val reason = offerReason ?: OfferCheckReason.RESUME
+                offerReason = null
+                followOffers(app, reason)
+            }
+        }
         // «Спрашивать профиль при запуске»: a start (not a re-creation by the system) with the setting on decides
         // before the shell shows, so nothing in it starts before the question; the splash holds the screen meanwhile.
         // The autostart's target (`handle` above) stays pending: the shell collects it once a profile is signed in, so
@@ -92,7 +112,64 @@ class MainActivity : LocalizedActivity() {
             hasProfile = app.session.state.value is AuthState.SignedIn,
         )
         if (asked) lifecycleScope.launch { app.session.switchProfile() } else handle(intent)
+        // The autostart brought the app forward: it asks for the offer as such (the next start does, or now if that was it).
+        if (AutostartLauncher.isAutostart(intent)) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                lifecycleScope.launch { app.offers.check(OfferCheckReason.AUTOSTART) }
+            } else {
+                offerReason = OfferCheckReason.AUTOSTART
+            }
+        }
     }
+
+    /**
+     * The offer follows the session while the app is on screen: «Кто смотрит?» hides it and asks nothing; a signed-in
+     * profile asks for it ([reason] first, [OfferCheckReason.PROFILE_CHOSEN] after the picker) and hears the server's
+     * events on a stream of its own token, which a profile switch or a sign-out cancels (and the app leaving the
+     * screen, with the caller). Every (re)connection of the stream asks again: an offer sent while it was down.
+     */
+    private suspend fun followOffers(app: AntresolTvApp, reason: OfferCheckReason) {
+        val offers = app.offers
+        var next = reason
+        var picked = false
+        app.session.state
+            .map { state ->
+                OfferSession(
+                    token = (state as? AuthState.SignedIn)?.session?.token,
+                    picking = state is AuthState.ChooseProfile,
+                )
+            }
+            .distinctUntilChanged()
+            .collectLatest { session ->
+                offers.picking = session.picking
+                if (session.picking) {
+                    picked = true
+                    return@collectLatest
+                }
+                val client = app.session.client
+                if (session.token == null || client == null) {
+                    offers.setApi(null, null)
+                    return@collectLatest
+                }
+                offers.setApi(client.sendToApi(), session.token)
+                val first = if (picked) OfferCheckReason.PROFILE_CHOSEN else next
+                picked = false
+                next = OfferCheckReason.RESUME
+                coroutineScope {
+                    launch { offers.check(first) }
+                    while (true) {
+                        // Comes from the stream's own thread: the check runs on the main one, and the stream reads on.
+                        EventStream.start(client, onConnected = { launch { offers.check(OfferCheckReason.EVENT) } })
+                            .collect(offers::onEvent)
+                        // The stream ends by itself on a 401 only: the session decides; a profile that stays gets a new one.
+                        delay(OFFER_STREAM_RETRY_MS)
+                    }
+                }
+            }
+    }
+
+    /** What the offer follows of the session. */
+    private data class OfferSession(val token: String?, val picking: Boolean)
 
     override fun onStart() {
         super.onStart()
@@ -125,6 +202,9 @@ class MainActivity : LocalizedActivity() {
     companion object {
         /** Opens the now-playing screen (from the media session). */
         const val ACTION_NOW_PLAYING = "app.antresol.tv.action.NOW_PLAYING"
+
+        /** After the event stream ended on a 401 that did not end the session: a new one. */
+        private const val OFFER_STREAM_RETRY_MS = 30_000L
     }
 }
 

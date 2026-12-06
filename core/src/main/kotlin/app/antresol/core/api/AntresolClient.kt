@@ -61,6 +61,9 @@ import app.antresol.core.model.Progress
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.model.Quality
 import app.antresol.core.model.RunRequest
+import app.antresol.core.model.Offer
+import app.antresol.core.model.PendingOffer
+import app.antresol.core.model.AcceptedOffer
 import app.antresol.core.model.RunResult
 import app.antresol.core.model.QualityInfo
 import app.antresol.core.model.SearchResults
@@ -671,6 +674,36 @@ class AntresolClient(
     /** `POST /api/requests/{id}/decline` (admins): [reason] is what the kid sees (may be empty); 409 when it was answered already. */
     suspend fun declineRequest(id: Long, reason: String): KidRequest =
         send("POST", url(listOf("api", "requests", id.toString(), "decline")), jsonBody(DeclineBody(reason)))
+
+    // endregion
+
+    // region Continue on TV (sendto)
+
+    /**
+     * `GET /api/sendto/pending`: this TV's offer, or null when there is none (204). A server without offers (404, 405)
+     * has none either.
+     */
+    suspend fun pendingOffer(): Offer? {
+        val response = try {
+            execute(buildRequest("GET", url("api/sendto/pending"), null))
+        } catch (e: ApiException) {
+            if (e.status == 404 || e.status == 405) return null
+            throw e
+        }
+        if (response.status == 204 || response.body.isBlank()) return null
+        return decodeOffMain(response.body, PendingOffer.serializer()).offer
+    }
+
+    /**
+     * `POST /api/sendto/{id}/accept`: the TV's profile takes the place over. Refusals carry the server's text: 403 (this
+     * profile may not play it), 409 (the addon refused), 404 (the offer is gone), 503 (the title service is down).
+     */
+    suspend fun acceptOffer(id: Long): AcceptedOffer =
+        sendSlow("POST", url(listOf("api", "sendto", id.toString(), "accept")), null)
+
+    /** `POST /api/sendto/{id}/decline`: «Не сейчас». */
+    suspend fun declineOffer(id: Long) =
+        sendNoContent("POST", url(listOf("api", "sendto", id.toString(), "decline")), null)
 
     // endregion
 

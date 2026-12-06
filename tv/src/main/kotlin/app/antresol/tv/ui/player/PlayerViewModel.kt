@@ -30,6 +30,7 @@ class PlayerViewModel(
     pendingWrites: PendingWrites,
     way: WayPlayback? = null,
     waysSource: WaysSource? = null,
+    startAtMs: Long? = null,
 ) : VideoPlayerViewModel(
     context = context,
     client = client,
@@ -46,6 +47,7 @@ class PlayerViewModel(
     pendingWrites = pendingWrites,
     way = way,
     waysSource = waysSource,
+    firstStartAtMs = startAtMs,
 ) {
     private var scrubbing = false
     private var scrubJob: Job? = null

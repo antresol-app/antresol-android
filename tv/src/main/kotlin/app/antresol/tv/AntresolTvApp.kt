@@ -69,6 +69,9 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
     /** Final progress writes of closed players, awaited by screens that show progress. */
     val pendingWrites = PendingWrites()
 
+    /** «Продолжить на TV»: this TV's offer (MainActivity asks for it and feeds it the server's events). */
+    val offers by lazy { app.antresol.ui.sendto.OfferCoordinator(appScope) }
+
     /** What the addons of the signed-in profile offer (ways to watch, searches); asked once per sign-in. */
     val ways = app.antresol.core.ways.WaysCatalog { session.client }
 

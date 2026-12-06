@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import app.antresol.ui.sendto.OfferCheckReason
 import android.os.Bundle
 import app.antresol.tv.MainActivity
 
@@ -36,6 +37,13 @@ object AutostartLauncher {
 
     /** Whether [intent] is the one [launch] makes (the app was opened by the autostart, not by the viewer). */
     fun isAutostart(intent: Intent?): Boolean = intent?.action == ACTION_AUTOSTART
+
+    /**
+     * Why the app asks for this TV's offer («Продолжить на TV») when [intent] started it: the autostart's own start is
+     * [OfferCheckReason.AUTOSTART], any other first start [OfferCheckReason.LAUNCH].
+     */
+    fun offerCheckReason(intent: Intent?): OfferCheckReason =
+        if (isAutostart(intent)) OfferCheckReason.AUTOSTART else OfferCheckReason.LAUNCH
 
     fun intent(context: Context, target: AutostartTarget): Intent =
         Intent(context, MainActivity::class.java)

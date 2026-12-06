@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,6 +91,12 @@ import kotlinx.coroutines.delay
 
 private const val CONTROLS_HIDE_MS = 5_000L
 private const val NOTICE_MS = 3_500L
+
+/**
+ * True while something drawn over the video player holds the focus (the shell's offer banner after Up): the playing
+ * overlay takes no focus meanwhile, and takes it back when this turns false.
+ */
+val LocalFocusHeldOverPlayer = compositionLocalOf { false }
 
 /**
  * The full-screen video player. With the controls hidden, OK toggles pause, Left/Right seek (10 s a
@@ -402,7 +409,11 @@ internal fun PlayingOverlayContent(
     val currentSkipShownKey by rememberUpdatedState(skipShownKey)
     val nextPillShown = skip?.pill is SkipPill.Next
 
-    LaunchedEffect(controlsVisible, menu, panelOpen) {
+    // Something over the player holds the focus (the offer of «Продолжить на TV»): nothing here takes it until it lets go,
+    // and then the focus comes back as these rules give it.
+    val heldElsewhere = LocalFocusHeldOverPlayer.current
+    LaunchedEffect(controlsVisible, menu, panelOpen, heldElsewhere) {
+        if (heldElsewhere) return@LaunchedEffect
         val opener = lastMenu
         when {
             menu != null -> lastMenu = menu
@@ -422,8 +433,8 @@ internal fun PlayingOverlayContent(
     // A skip pill (not «Следующая серия», nor the note of an automatic skip: OK pauses while those are
     // up) with the controls hidden takes focus, so OK presses it (the web's Enter); when it goes, focus
     // returns to the overlay (or, with the controls up, to the seek bar).
-    LaunchedEffect(skipKey, skipShownKey, controlsVisible, menu, panelOpen) {
-        if (menu != null || panelOpen) return@LaunchedEffect
+    LaunchedEffect(skipKey, skipShownKey, controlsVisible, menu, panelOpen, heldElsewhere) {
+        if (menu != null || panelOpen || heldElsewhere) return@LaunchedEffect
         when {
             !controlsVisible && skipKey != null -> if (!skipFocus.tryRequestFocus()) rootFocus.tryRequestFocus()
             !controlsVisible -> rootFocus.tryRequestFocus()

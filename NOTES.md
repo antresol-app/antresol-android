@@ -2044,3 +2044,33 @@ the TV they name (`auth.IsTV` and the device's key): `sendto.offered` and `sendt
   the waits: events with token and language, a cut stream connects again after the stream's `retry:`, a ten-minute outage waits at most a minute and starts over after a connection,
   `401` (reported once, the stream ends, a new one can be started), a cancel right after start at several distances (every connection the server saw is closed by the client), a `200` of another type, a half event lost with the connection, no token, the token of each connection, a collector that leaves closes the call: a raw socket server
   sees the client go), `MediaUrlsTest.theEventStreamAsksForTheAppsLanguage`.
+
+## «Продолжить на TV» offers (Family & TV)
+
+A profile sends the place it watches to this TV (`sendto`); the TV shows «Continue Arrival from 0:43? · from Anna» with «Watch» and «Not now». Core
+v0.8.44: `GET /api/sendto/pending` → `{offer}` or 204, `POST /api/sendto/{id}/accept` → `{item {id} | online {addon, way, kind, tmdbId, season, episode,
+ref}, positionMs}`, 403 with the reason, 409 the addon's refusal, 404 gone, 503 the title service down; `…/decline` 204. Both send `sendto.cleared`; an
+expired offer sends nothing.
+
+- `:core`: `model/SendTo.kt` (`Offer`, `OfferOnline.runRequest(startSec)` — the ref as it is, no `quick`; a movie's season/episode 0 is none),
+  `AntresolClient.pendingOffer/acceptOffer/declineOffer` (404/405 of an older core is no offer), `sendto/SendToApi.kt`.
+- `:ui-common`: `sendto/OfferCoordinator.kt` (as the tvOS kit's): one `pending` at a time (a check asked meanwhile makes the running one ask once
+  more), an id shown once, nothing while `picking` («Кто смотрит?»), its own timer hides it at `expiresAt` (`OfferClock`), `sendto.cleared` hides it,
+  `watch(player)` accepts and hands the answer to an `OfferPlayer`; a server refusal (`ApiException` ≥ 400) closes the banner and goes to `onFailure`
+  with the server's text, an unreachable server keeps it. A 401 needs nothing here: the client reports it to the session. It lives in `AntresolTvApp.offers`.
+- `MainActivity`: while STARTED, `followOffers` follows the session (token, picker): the picker hides the offer and asks nothing; a signed-in token asks
+  (`LAUNCH`, `AUTOSTART` for `AutostartLauncher`'s start — `AutostartLauncher.offerCheckReason`, `RESUME` on a return, `PROFILE_CHOSEN` after the picker)
+  and opens `EventStream` with that client: a profile switch, a sign-out or onStop cancel it (`collectLatest` / `repeatOnLifecycle`); `onConnected`
+  (the stream's thread) launches `check(EVENT)` on the main one; a stream that ended by itself (401) is opened again 30 s later if the token stays.
+  An autostart that brings the running app forward asks as `AUTOSTART` too (`onNewIntent`).
+- Shell: `OfferOverlay` (`ui/shell/OfferOverlay.kt`) around the shell's content draws `OfferBanner` (`ui/components`, palette: glass card,
+  `ProfileAvatar`, `PillButton` Primary/Glass). Over the video player (top) it takes no focus and says «▲ Watch»; DPAD_UP (taken in preview, with the
+  rest of that press, before the player) brings the buttons with «Watch» focused; the player takes no focus meanwhile and takes it back when they go
+  (`LocalFocusHeldOverPlayer` in `PlayerScreen.kt`); Back on them gives the remote back to the video. Live, trailer and comic screens: the offer waits.
+  Elsewhere (bottom) the buttons are there at once, focused; the shell's focus safety net leaves them alone and the page takes the focus back after.
+  «Watch»: a library item → `PlayerRoute(id, Chosen, startAtMs)` (no prompt, no family question), an addon's → `wayRun(addon, way/kind/tmdbId/season/
+  episode/ref/startSec + maxHeight)` → the way player; open media closes first.
+- Tests: `OfferCoordinatorTest` (shown once with an event during the launch's check, cleared, watch item at 43 s, watch online with ref and 61.5 s, 403 and
+  409 close with the server's text, offline keeps it, nothing while picking, an answer for the last profile dropped, autostart, hides at `expiresAt`),
+  `OfferBannerUiTest` (Robolectric over `PlayingOverlayContent` with a ticking clock: the film plays on, Up brings «Watch» focused and the player's
+  controls stay hidden, OK watches without pausing; «Not now» gives the player the remote; Back too; en/ru shots `tv/build/screenshots/offer-tv-*.png`).

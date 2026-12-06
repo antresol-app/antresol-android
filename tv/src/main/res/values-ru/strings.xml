@@ -110,4 +110,9 @@
     <string name="settings_diagnostics">Диагностика</string>
     <string name="settings_diagnostics_note">Что этот телевизор запомнил о зависаниях и перезапусках. Остаётся на нём: отсканируйте код телефоном, чтобы скопировать.</string>
     <string name="settings_diagnostics_qr">Диагностика в QR-коде</string>
+    <string name="offer_continue">Продолжить просмотр %1$s с %2$s?</string>
+    <string name="offer_from">от %1$s</string>
+    <string name="offer_watch">Смотреть</string>
+    <string name="offer_not_now">Не сейчас</string>
+    <string name="offer_hint">▲ Смотреть</string>
 </resources>

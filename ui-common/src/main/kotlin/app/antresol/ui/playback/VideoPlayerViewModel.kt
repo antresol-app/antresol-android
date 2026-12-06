@@ -197,6 +197,8 @@ open class VideoPlayerViewModel(
     private val way: WayPlayback? = null,
     /** The addons' ways of the session: with it a way's stream offers «Audio & source…» (its own choice again). */
     waysSource: WaysSource? = null,
+    /** Starts there, asking nothing (a place sent to this TV, «Продолжить на TV»). */
+    private val firstStartAtMs: Long? = null,
 ) : ViewModel() {
     /**
      * The client for every call of this player (sessions, keepalives, progress, media key, subtitles),
@@ -461,7 +463,7 @@ open class VideoPlayerViewModel(
 
     init {
         player.addListener(listener)
-        if (way != null) startWay(way) else start(itemId, resume, askFamily = options.familyResume)
+        if (way != null) startWay(way) else start(itemId, resume, askFamily = options.familyResume, startAtMs = firstStartAtMs)
         ways?.let { controller -> viewModelScope.launch { controller.outcomes.collect(::onWayOutcome) } }
         loadAutoSkip()
     }

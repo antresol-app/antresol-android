@@ -106,6 +106,11 @@ import app.antresol.tv.ui.home.HomeScreen
 import app.antresol.tv.ui.home.HomeViewModel
 import app.antresol.core.ways.WayTicket
 import app.antresol.core.ways.WayPlayback
+import app.antresol.core.ways.PlaybackDisplay
+import app.antresol.core.model.Offer
+import app.antresol.core.model.RunRequest
+import app.antresol.ui.sendto.OfferPlayer
+import kotlin.coroutines.cancellation.CancellationException
 import app.antresol.ui.load
 import app.antresol.tv.ui.music.SongsScreen
 import app.antresol.tv.ui.music.SongsViewModel
@@ -272,6 +277,8 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     var notice by remember { mutableStateOf<String?>(null) }
     val resources = LocalContext.current.resources
     var navFocused by remember { mutableStateOf(false) }
+    // The offer's banner («Продолжить на TV») has the focus: the page does not take it back meanwhile.
+    var offerFocused by remember { mutableStateOf(false) }
     val showNav = navVisible && (navFocused || contentAtTop)
     val navAlpha by animateFloatAsState(if (showNav) 1f else 0f, tween(AntresolMotion.MEDIUM_MS), label = "nav-alpha")
 
@@ -372,7 +379,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         delay(AntresolMotion.FAST_MS.toLong())
         repeat(SETTLE_CHECKS) {
             delay(SETTLE_STEP_MS)
-            if (!navFocused && !panelOpen) contentFocus.ensureFocus(focusManager)
+            if (!navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
         }
     }
     // And whenever the current page loses focus later on without the nav or a panel taking it
@@ -380,7 +387,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     LaunchedEffect(contentFocus) {
         snapshotFlow { contentFocus.focusLost }.collect {
             delay(SETTLE_STEP_MS)
-            if (!navFocused && !panelOpen) contentFocus.ensureFocus(focusManager)
+            if (!navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
         }
     }
     val onScrolledToTop: (Boolean) -> Unit = { contentAtTop = it }
@@ -473,9 +480,78 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         }
     }
 
+    // «Продолжить на TV»: the offer sent to this TV (MainActivity asks for it). Over the video player its banner takes
+    // no focus until Up; under other full-screen media (a live channel, a trailer, a comic) it waits; elsewhere its
+    // buttons are there at once. Nothing plays without «Смотреть».
+    val offers = app.offers
+    val offer by offers.current.collectAsStateWithLifecycle()
+    val destination = backStack?.destination
+    val offerOverPlayer = destination?.hasRoute(PlayerRoute::class) == true
+    val offerWaits = destination == null || destination.hasRoute(LiveRoute::class) || destination.hasRoute(TrailerRoute::class) ||
+        destination.hasRoute(ComicReaderRoute::class) || destination.hasRoute(ShellRootRoute::class)
+    DisposableEffect(offers) {
+        offers.onFailure = { error -> notice = error.userMessage(resources) }
+        onDispose { offers.onFailure = {} }
+    }
+    val closeMedia: () -> Unit = {
+        repeat(MEDIA_SCREENS_DEEP) {
+            val current = navController.currentBackStackEntry?.destination
+            if (current != null && MEDIA_ROUTES.any { current.hasRoute(it) }) navController.popBackStack()
+        }
+    }
+    val offerPlayer = remember(navController, client) {
+        object : OfferPlayer {
+            override suspend fun playItem(id: Long, startAtMs: Long, offer: Offer) {
+                closeMedia()
+                audio.pause()
+                navController.navigate(PlayerRoute(id, ResumeMode.Chosen.name, startAtMs = startAtMs))
+            }
+
+            override suspend fun runOnline(addon: String, request: RunRequest, offer: Offer) {
+                val sent = request.copy(maxHeight = wayMaxHeight())
+                val result = try {
+                    client.wayRun(addon, sent)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    notice = e.userMessage(resources)
+                    return
+                }
+                val display = PlaybackDisplay(
+                    title = offer.title, kind = sent.kind, poster = offer.poster, season = sent.season, episode = sent.episode,
+                )
+                val input = result.input
+                val play = result.play
+                val playback = when {
+                    input != null -> WayPlayback.Input(input, display)
+                    play != null -> WayPlayback.Direct(addon, sent, play, display)
+                    else -> null
+                }
+                if (playback == null) {
+                    notice = result.done ?: resources.getString(R.string.error_generic)
+                    return
+                }
+                closeMedia()
+                playWay(playback)
+            }
+        }
+    }
+
     CompositionLocalProvider(LocalMediaUrls provides client.urls) {
-        Box(
-            Modifier
+        OfferOverlay(
+            offer = offer,
+            overPlayer = offerOverPlayer,
+            waits = offerWaits,
+            photoUrl = offer?.let { client.urls.image(it.from.photo) },
+            onWatch = { scope.launch { offers.watch(offerPlayer) } },
+            onNotNow = { scope.launch { offers.notNow() } },
+            // The banner's buttons went away (answered, «Не сейчас», expired): the page takes the focus back (a player
+            // takes it back by itself, see [LocalFocusHeldOverPlayer]).
+            onFocusedChange = { focused ->
+                offerFocused = focused
+                if (!focused && !offerOverPlayer) contentFocus.ensureFocus(focusManager)
+            },
+            modifier = Modifier
                 .fillMaxSize()
                 .background(AntresolColors.Background)
                 // The rest of a held OK after a long press opened a page never presses its buttons.
@@ -739,7 +815,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             viewModel = viewModel {
                                 PlayerViewModel(
                                     app, client, app.appScope, route.itemId, ResumeMode.valueOf(route.resume), app.settings.current, app.pendingWrites,
-                                    way = way, waysSource = app.ways,
+                                    way = way, waysSource = app.ways, startAtMs = route.startAtMs.takeIf { it >= 0 },
                                 )
                             },
                             onExit = { navController.popBackStack() },

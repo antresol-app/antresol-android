@@ -117,4 +117,9 @@
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="settings_diagnostics_note">What this TV kept about its freezes and restarts. It stays on this TV: scan the code with a phone to copy it.</string>
     <string name="settings_diagnostics_qr">Diagnostics as a QR code</string>
+    <string name="offer_continue">Continue %1$s from %2$s?</string>
+    <string name="offer_from">from %1$s</string>
+    <string name="offer_watch">Watch</string>
+    <string name="offer_not_now">Not now</string>
+    <string name="offer_hint">▲ Watch</string>
 </resources>

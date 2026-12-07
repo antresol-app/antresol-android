@@ -1,5 +1,6 @@
 package app.antresol.core.session
 
+import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.Profile
@@ -11,10 +12,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType
+import okhttp3.ResponseBody
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okio.BufferedSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -623,11 +627,30 @@ class SessionManagerTest {
 
     private fun tvServer(mode: String? = "remember") = TvServer(mode).also { server.dispatcher = it }
 
-    private fun TestScope.tvManager(tv: Boolean = true) = SessionManager(
+    /**
+     * A response whose body cannot be read, failing with an exception that is not an IOException (what else a failing call
+     * can throw; an [ApiException], a refused answer or a body that is no JSON, is one).
+     */
+    private class UnreadableBody : ResponseBody() {
+        override fun contentType(): MediaType? = null
+
+        override fun contentLength(): Long = -1
+
+        override fun source(): BufferedSource = throw IllegalStateException("the body cannot be read")
+    }
+
+    /** [brokenPath]: the calls to that path get an [UnreadableBody]. */
+    private fun TestScope.tvManager(tv: Boolean = true, brokenPath: String? = null) = SessionManager(
         store = store,
         deviceInfo = { DeviceInfo(it, "Android TV (Test)", "Test", "0.1.0") },
         language = { "en" },
         scope = this,
+        httpClient = AntresolClient.defaultHttpClient().newBuilder()
+            .addInterceptor { chain ->
+                val response = chain.proceed(chain.request())
+                if (chain.request().url.encodedPath == brokenPath) response.newBuilder().body(UnreadableBody()).build() else response
+            }
+            .build(),
         tv = tv,
     )
 
@@ -684,6 +707,22 @@ class SessionManagerTest {
         assertEquals("tok-guest", state.tokenFor("srv1", 3)?.token)
         assertEquals("tok-family", state.tokenFor("srv1", 5)?.token)
         assertTrue(state.tokenFor("srv1", 2)!!.token.startsWith("tok-daria-"))
+    }
+
+    @Test
+    fun askSweepWaitsWhenTheProfilesCannotBeRead() = runTest {
+        // The sweep is best effort: whatever the call fails with (not only an IOException) must not fail a sign-in that
+        // succeeded; Pavel's kept token waits for the next switch.
+        val api = tvServer("ask")
+        keep(api, kept(pavel, "tok-pavel"), kept(guest, "tok-guest"))
+        store.update { it.signedIn(kept(guest, "tok-guest")) }
+        val manager = tvManager(brokenPath = "/api/profiles")
+        manager.restore()
+        manager.switchProfile()
+        manager.signIn(daria, "pw")
+        assertEquals(2L, manager.signedInUser())
+        assertEquals(emptyList<String>(), api.logouts)
+        assertEquals("tok-pavel", store.load().tokenFor("srv1", 1)?.token)
     }
 
     @Test
@@ -768,6 +807,19 @@ class SessionManagerTest {
         manager.restore()
         assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
         assertFalse(manager.resume(pavel))
+    }
+
+    @Test
+    fun gateWithoutMembersWhenTheirAnswerCannotBeRead() = runTest {
+        // A passwordless «Семья» from a kid's session asks its members; when that fails, whatever it fails with (not only
+        // an IOException), there is no member to offer: the phone confirms, the gate does not fail.
+        val api = tvServer("remember")
+        keep(api, kept(pavel, "tok-pavel"))
+        store.update { it.withLastKid("srv1", true) }
+        val manager = tvManager(brokenPath = "/api/profiles/5/members")
+        manager.restore()
+        assertEquals(ProfileGate.Need.Confirm(false), manager.gate(family))
+        assertEquals(1, api.count("GET /api/profiles/5/members"))
     }
 
     @Test

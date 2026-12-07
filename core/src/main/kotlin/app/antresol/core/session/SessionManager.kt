@@ -276,8 +276,8 @@ class SessionManager(
             requireClient().familyMembers(profile.id).any { it.hasPassword }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: IOException) {
-            false // the phone confirms: no member to offer
+        } catch (_: Exception) {
+            false // not reachable, or the server refused (a 5xx, say): the phone confirms, no member to offer
         }
         return ProfileGate.need(profile, mode, fromKid, hasStoredToken, hasPasswordMembers)
     }
@@ -428,8 +428,8 @@ class SessionManager(
             requireClient().profiles().filter { it.hasPassword }.map { it.id }.toSet()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: IOException) {
-            return
+        } catch (_: Exception) {
+            return // not reachable, or the server refused (a 5xx, say): waits for the next switch
         }
         kept.filter { it.userId in withPassword }.forEach { revokeAndForget(it) }
     }

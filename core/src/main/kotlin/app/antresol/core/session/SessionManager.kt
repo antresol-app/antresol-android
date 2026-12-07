@@ -270,7 +270,7 @@ class SessionManager(
         val state = store.load()
         val kept = state.savedOn(chooser.serverId)
         val fromKid = ProfileGate.fromKid(chooser.switchingFrom?.user?.isKid, state.lastKid[chooser.serverId], kept.isNotEmpty())
-        val hasStoredToken = kept.any { it.userId == profile.id }
+        val hasStoredToken = state.tokenFor(chooser.serverId, profile.id)?.let { usable(it, chooser) } == true
         val membersDecide = mode == TvSignInMode.Remember && fromKid && profile.isFamily && !profile.isKid && !profile.hasPassword
         val hasPasswordMembers = membersDecide && try {
             requireClient().familyMembers(profile.id).any { it.hasPassword }
@@ -281,6 +281,9 @@ class SessionManager(
         }
         return ProfileGate.need(profile, mode, fromKid, hasStoredToken, hasPasswordMembers)
     }
+
+    /** A kept token [resume] may re-use on [chooser]'s server: one kept under another address is not (nor counted by [gate]). */
+    private fun usable(saved: StoredSession, chooser: AuthState.ChooseProfile): Boolean = saved.serverUrl == chooser.serverUrl
 
     /**
      * Signs in without asking anything when possible, and returns false when a confirmation (QR or password) is needed.
@@ -303,7 +306,7 @@ class SessionManager(
             return false
         }
         val saved = store.load().tokenFor(chooser.serverId, profile.id)
-        if (saved != null && saved.serverUrl == chooser.serverUrl) {
+        if (saved != null && usable(saved, chooser)) {
             // Its own client: the session being switched from keeps its token on the shared one.
             val probe = AntresolClient(saved.serverUrl, httpClient, language, token = saved.token)
             val user = try {

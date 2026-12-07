@@ -759,6 +759,31 @@ class SessionManagerTest {
     }
 
     @Test
+    fun aTokenKeptUnderAnotherAddressIsNotStored() = runTest {
+        // gate and resume agree: a token kept for this server under another address is not re-used, so it is confirmed
+        val api = tvServer("remember")
+        keep(api, kept(pavel, "tok-pavel").copy(serverUrl = "http://old-address:8420"))
+        store.update { it.withLastKid("srv1", false) }
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertFalse(manager.resume(pavel))
+    }
+
+    @Test
+    fun gateFromALiveKidSession() = runTest {
+        val api = tvServer("remember")
+        keep(api, kept(pavel, "tok-pavel"))
+        store.update { it.withLastKid("srv1", false) }
+        val manager = tvManager()
+        manager.restore()
+        assertTrue(manager.resume(child))
+        manager.switchProfile()
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertFalse(manager.resume(pavel))
+    }
+
+    @Test
     fun modeFetchFailureUsesLastMode() = runTest {
         // Review Focus 7: the server said «Помнить всех» before; now it cannot be asked.
         val api = tvServer("fail")

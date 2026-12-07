@@ -104,7 +104,8 @@ fun PhoneSignInScreen(
         }
     }
 
-    val offerNewCode = state is PairingState.Denied || (state is PairingState.Approved && signInError != null)
+    val offerNewCode = state is PairingState.Denied || state is PairingState.TargetGone ||
+        (state is PairingState.Approved && signInError != null)
     val remoteFocus = remember { FocusRequester() }
     val newCodeFocus = remember { FocusRequester() }
     LaunchedEffect(offerNewCode) { (if (offerNewCode) newCodeFocus else remoteFocus).tryRequestFocus() }
@@ -219,8 +220,8 @@ private fun CodeAndStatus(
             status = stringResource(R.string.pair_denied)
             statusColor = AntresolColors.Orange
         }
-        // Only a code bound to a profile ends so; this screen's codes are not bound.
-        PairingState.TargetGone -> status = stringResource(R.string.pair_getting_code)
+        // Only a code bound to a profile ends so (this screen's are not): no code, «New Code» and the remote are offered.
+        PairingState.TargetGone -> status = ""
     }
     Text(
         status,

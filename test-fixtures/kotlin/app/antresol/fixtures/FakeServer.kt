@@ -52,6 +52,9 @@ class FakeServer {
     /** A remembered choice: the watch way's quick run plays at once instead of opening the choice. */
     @Volatile var wayRemembered: Boolean = false
 
+    /** The way's run answers with this HTTP status and its words (an addon's refusal, a server error); null: it runs. */
+    @Volatile var runFailure: Pair<Int, String>? = null
+
     /** The keep way is working (its state says so, with a progress ring and a way to cancel). */
     @Volatile var keepActive: Boolean = false
 
@@ -544,6 +547,8 @@ class FakeServer {
                 else -> json("""{"title":"Nothing","rows":[],"empty":"Nothing found"}""")
             }
             path == "/api/addons/alpha/x/app/run" -> when {
+                runFailure != null && bodyOf("way") != "keep" ->
+                    runFailure!!.let { (status, words) -> MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody("""{"error":"$words"}""") }
                 runDelayMs > 0 && bodyOf("way") != "keep" -> json(if (wayRemembered) """{"input":"in-1"}""" else """{"pick":true}""").setBodyDelay(runDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
                 bodyOf("way") == "keep" -> json("""{"done":"Started"}""")
                 // A link made again (stale, or another quality: `quality` names it) is the second session.

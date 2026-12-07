@@ -143,8 +143,9 @@ class PhoneOnlineCardsTest {
         assertTrue(run, run.contains("\"quick\":true") && run.contains("\"tmdbId\":${FakeServer.OUTSIDE_SERIES_TMDB}") && !run.contains("\"season\""))
     }
 
+    /** A place that cannot be taken: the addon's words show and nothing plays, and the title's page (to pick another source) opens. */
     @Test
-    fun anAddonsRefusalIsShownInItsWordsAndNothingPlays() {
+    fun anAddonsRefusalOpensTheTitlesPageAndSaysWhy() {
         fake.onlineHome = true
         fake.titleAdoptRefusal = "Nothing to continue from here"
         fake.titleFamily["series/${FakeServer.OUTSIDE_SERIES_TMDB}"] = listOf(
@@ -154,8 +155,45 @@ class PhoneOnlineCardsTest {
         waitFor(titled("Far Away Show"))
         card("Far Away Show").performClick()
         waitFor(hasText("Nothing to continue from here"))
+        waitFor(hasTestTag("way-primary"))
+        // The words stay over the page (Home is gone by now).
+        assertTrue(compose.onAllNodes(hasText("Nothing to continue from here"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(fake.requests.toString(), fake.requests.any { it.startsWith("GET /api/title/series/${FakeServer.OUTSIDE_SERIES_TMDB}") })
         assertTrue(runs.isEmpty())
         assertTrue(fake.adoptedTitles.isEmpty())
+        settle()
+        shot("online-fail-android-title")
+    }
+
+    /** A run the addon answers with an error (owner decision 07.12): its words show, and the title's page opens. */
+    @Test
+    fun aRunThatFailsOpensTheTitlesPageAndSaysWhy() {
+        fake.onlineHome = true
+        fake.runFailure = 409 to "The addon has no source for this title"
+        start()
+        waitFor(titled("Far Away Film"))
+        card("Far Away Film").performClick()
+        waitFor(hasText("The addon has no source for this title"))
+        waitFor(hasTestTag("way-primary"))
+        waitFor(hasTestTag("detail-title") and hasText("Far Away Film"))
+        assertTrue(compose.onAllNodes(hasText("The addon has no source for this title"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        assertEquals(1, runs.size)
+        assertTrue(fake.requests.toString(), fake.requests.any { it.startsWith("GET /api/title/movie/${FakeServer.OUTSIDE_TMDB}") })
+    }
+
+    /** An error the whole app answers (the session is gone) opens no page: it says why and stays on Home. */
+    @Test
+    fun aRunThatMeetsASessionGoneOpensNoPage() {
+        fake.onlineHome = true
+        fake.runFailure = 401 to "Sign in required"
+        start()
+        waitFor(titled("Far Away Film"))
+        card("Far Away Film").performClick()
+        waitFor(hasText("Sign in required"))
+        waitUntil { runs.isNotEmpty() }
+        settle()
+        assertTrue(compose.onAllNodes(hasTestTag("way-primary"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(fake.requests.toString(), fake.requests.none { it.startsWith("GET /api/title/") })
     }
 
     /** No remembered choice: the quick run answers `pick`, and the title's page (which has the choice) opens. */

@@ -1,6 +1,7 @@
 package app.antresol.core.ways
 
 import app.antresol.core.api.AntresolClient
+import app.antresol.core.api.isAppWide
 import app.antresol.core.family.takePlace
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.Card
@@ -21,6 +22,10 @@ fun List<AddonWay>.wayOfAddon(addonId: String, remembered: String?): AddonWay? =
  * addon that sent it plays the title on from its own record at once (`quick`), for the title, not an episode. On the
  * Family's card of a member their place first becomes this profile's own (the addon copies it; theirs is never written).
  * The order is fixed: the way is looked up first (without one nothing is taken), then the place is taken, then the way runs.
+ * A start that fails (the place cannot be taken, or the addon or the server answers the run with an error) opens the
+ * title's page, where another source can be picked; its words are shown too. Not an error the whole app answers (the
+ * session is gone, the profile is blocked from here, the server is out of reach: [isAppWide]): the page would meet the
+ * same wall, so it stays on Home with the words and the app's own handling.
  */
 class OnlineStarter(
     private val client: AntresolClient,
@@ -37,9 +42,10 @@ class OnlineStarter(
 
     /**
      * Starts [card]. [fallback] opens the title's page instead when nothing can start it from here: no addon way for it
-     * (yet), a card no addon owns (a followed title), or an addon that answers it needs a choice first (the page has the
-     * choice). [onFailure] gets why the member's place could not be taken (an addon's refusal comes in its own words);
-     * [onStart] runs once the way is found, before anything is written.
+     * (yet), a card no addon owns (a followed title), an addon that answers it needs a choice first (the page has the
+     * choice), or a start that failed (not for an [isAppWide] error). [onFailure] gets why the member's place could not
+     * be taken (an addon's refusal comes in its own words), before [fallback] opens the page over it; a run's failure
+     * comes to [WaysController.outcomes] as always; [onStart] runs once the way is found, before anything is written.
      */
     fun play(card: Card, fallback: () -> Unit, onStart: () -> Unit = {}, onFailure: (Throwable) -> Unit) {
         val online = card.onlineStart
@@ -68,11 +74,13 @@ class OnlineStarter(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // The addon's own words: nothing starts.
+                // The addon's own words: nothing starts, and the page where another source can be picked opens.
                 onFailure(e)
+                if (!e.isAppWide) fallback()
                 return@launch
             }
-            controller.start(WayCall(way, target), onPick = fallback)
+            // The run holds `busy` from here until it answers; one that fails opens the page (its words come as an outcome).
+            controller.start(WayCall(way, target), onPick = fallback, onFailed = { if (!it.isAppWide) fallback() })
         }
     }
 }

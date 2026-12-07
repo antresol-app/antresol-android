@@ -200,8 +200,16 @@ class WaysController(
      * that keeps a copy on the server always goes through the sheet, as on the web: what is kept (the
      * quality, the release) is chosen first. [onPick]: what a screen without the choice sheet does when the quick run
      * answers that the addon needs a choice (it opens the title's page, which has it) instead of opening the sheet.
+     * [onFailed]: what a screen does when the quick run fails (the server or the addon answered an error, or nothing
+     * usable), after [outcomes] got the [WayOutcome.Failed]; an online card of Home opens the title's page.
      */
-    fun start(call: WayCall, choose: Boolean = false, makeDefault: Boolean = false, onPick: (() -> Unit)? = null) {
+    fun start(
+        call: WayCall,
+        choose: Boolean = false,
+        makeDefault: Boolean = false,
+        onPick: (() -> Unit)? = null,
+        onFailed: ((Throwable) -> Unit)? = null,
+    ) {
         if (makeDefault && !call.way.isKeep) rememberDefault(call)
         if (choose || call.way.isKeep) {
             openPicker(call)
@@ -211,16 +219,19 @@ class WaysController(
         if (busyFlow.value != null) return
         busyFlow.value = call.run
         quickJob = scope.launch {
-            try {
+            val failure: Exception? = try {
                 val request = call.request(quick = true, maxHeight = maxHeight())
                 deliver(call, request, api.run(call.way.addonId, request), fromPicker = false, onPick = onPick)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failed(e)
+                e
             } finally {
                 busyFlow.value = null
             }
+            // After the run let go of `busy` (and outside the try: a screen's own failure is not a second failed run).
+            if (failure != null) onFailed?.invoke(failure)
         }
     }
 
@@ -318,25 +329,31 @@ class WaysController(
         }
     }
 
-    private fun deliver(call: WayCall, request: RunRequest, result: RunResult, fromPicker: Boolean, onPick: (() -> Unit)? = null) {
+    /** Hands on what the run answered; returns the failure it reported to [outcomes] (the quick run's caller may act on it), else null. */
+    private fun deliver(call: WayCall, request: RunRequest, result: RunResult, fromPicker: Boolean, onPick: (() -> Unit)? = null): Exception? {
         val outcome: WayOutcome? = when {
             result.input != null -> WayOutcome.Play(WayPlayback.Input(result.input, call.display, call))
             result.play != null -> WayOutcome.Play(WayPlayback.Direct(call.way.addonId, request, result.play, call.display, call))
             result.done != null -> WayOutcome.Done(result.done)
             result.pick && !fromPicker -> {
                 if (onPick != null) onPick() else openPicker(call)
-                return
+                return null
             }
             else -> null
         }
         if (outcome == null) {
-            if (fromPicker) pickerFlow.update { it?.copy(running = false, error = ApiException(200, "Unexpected server response")) }
-            else failed(ApiException(200, "Unexpected server response"))
-            return
+            val unexpected = ApiException(200, "Unexpected server response")
+            if (fromPicker) {
+                pickerFlow.update { it?.copy(running = false, error = unexpected) }
+                return null
+            }
+            failed(unexpected)
+            return unexpected
         }
         if (fromPicker) pickerFlow.value = null
         results.trySend(outcome)
         if (outcome is WayOutcome.Done) refreshStates()
+        return null
     }
 
     /** A way the server no longer knows (404): the ways are asked for again, so it disappears. */

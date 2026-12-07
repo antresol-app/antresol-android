@@ -4,14 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -23,7 +18,6 @@ import app.antresol.core.model.HomeContent
 import app.antresol.core.model.Shelf
 import app.antresol.core.model.ShelfId
 import app.antresol.core.ways.WayPlayback
-import app.antresol.mobile.ui.detail.NoticeSnackbars
 import app.antresol.ui.LoadState
 import app.antresol.ui.userMessage
 import app.antresol.ui.ways.Attach
@@ -61,6 +55,8 @@ fun HomeScreen(
     onPullRefresh: () -> Unit = {},
     /** Plays what an addon's way answered with, for a title off the library started from Continue Watching. */
     onPlayWay: (WayPlayback) -> Unit = {},
+    /** Says why an online card started nothing, or what it left behind: the shell shows it over whichever page is open then (a failed start opens the title's page). */
+    onNotice: (String) -> Unit,
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -68,18 +64,15 @@ fun HomeScreen(
     }
     val bottom = LocalBottomBarPadding.current
     // Why an online card started nothing: the addon's own words, or the way's failure.
-    val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val notices = remember(scope, snackbar) { NoticeSnackbars(scope, snackbar) }
     val resources = LocalContext.current.resources
-    viewModel.ways.Attach(null, resources, onPlay = onPlayWay, onText = notices::show)
+    viewModel.ways.Attach(null, resources, onPlay = onPlayWay, onText = onNotice)
     viewModel.failure?.let { error ->
         LaunchedEffect(error) {
             viewModel.failureShown()
-            notices.show(error.userMessage(resources))
+            onNotice(error.userMessage(resources))
         }
     }
-    // A title off the library plays through its addon; when nothing can start it from here, its page opens.
+    // A title off the library plays through its addon; when nothing can start it from here (or the start fails), its page opens.
     val continueCard: (Card) -> Unit = { card -> if (card.opensTitlePage) viewModel.playOnline(card) { onOpen(card) } else onContinue(card) }
     Box(Modifier.fillMaxSize()) {
         RefreshBox(viewModel.refreshing, onRefresh = { onPullRefresh(); viewModel.pullToRefresh() }, Modifier.fillMaxSize().background(AntresolColors.Background)) {
@@ -130,6 +123,5 @@ fun HomeScreen(
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom))
     }
 }

@@ -134,8 +134,9 @@ class TvOnlineHomeUiTest {
         waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
     }
 
+    /** A place that cannot be taken: the addon's words show and nothing plays, and the title's page (to pick another source) opens. */
     @Test
-    fun anAddonsRefusalIsShownInItsWordsAndNothingPlays() {
+    fun anAddonsRefusalOpensTheTitlesPageAndSaysWhy() {
         fake.onlineHome = true
         fake.titleAdoptRefusal = "Nothing to continue from here"
         fake.titleFamily["series/${FakeServer.OUTSIDE_SERIES_TMDB}"] = listOf(
@@ -148,8 +149,52 @@ class TvOnlineHomeUiTest {
         waitFor(hasText("Nothing to continue from here"))
         settle()
         shot("online-tv-refusal")
+        waitFor(hasTestTag("way-primary"))
+        assertTrue(fake.requests.toString(), fake.requests.any { it.startsWith("GET /api/title/series/${FakeServer.OUTSIDE_SERIES_TMDB}") })
         assertTrue(runs.isEmpty())
         assertTrue(fake.adoptedTitles.isEmpty())
+    }
+
+    /** A run the addon answers with an error (owner decision 07.12): its words show, and the title's page opens. */
+    @Test
+    fun aRunThatFailsOpensTheTitlesPageAndSaysWhy() {
+        fake.onlineHome = true
+        fake.runFailure = 409 to "The addon has no source for this title"
+        start()
+        toContinue()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("The addon has no source for this title"))
+        waitFor(hasTestTag("way-primary"))
+        assertEquals(1, runs.size)
+        assertTrue(fake.requests.toString(), fake.requests.any { it.startsWith("GET /api/title/movie/${FakeServer.OUTSIDE_TMDB}") })
+    }
+
+    /** The addon answering that a choice is needed is no failure: the page opens, as before, with no words. */
+    @Test
+    fun anAddonThatNeedsAChoiceOpensTheTitlesPage() {
+        fake.onlineHome = true
+        start()
+        fake.wayRemembered = false
+        toContinue()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { runs.isNotEmpty() }
+        waitFor(hasTestTag("way-primary"))
+        assertTrue(runs.single(), runs.single().contains("\"quick\":true"))
+    }
+
+    /** An error the whole app answers (the session is gone) opens no page: it says why and stays on Home. */
+    @Test
+    fun aRunThatMeetsASessionGoneOpensNoPage() {
+        fake.onlineHome = true
+        fake.runFailure = 401 to "Sign in required"
+        start()
+        toContinue()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Sign in required"))
+        waitUntil { runs.isNotEmpty() }
+        settle()
+        assertTrue(compose.onAllNodes(hasTestTag("way-primary"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(fake.requests.toString(), fake.requests.none { it.startsWith("GET /api/title/") })
     }
 
     private fun searchFor(query: String) {

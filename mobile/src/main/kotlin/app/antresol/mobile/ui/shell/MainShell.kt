@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -114,6 +116,7 @@ import app.antresol.mobile.ui.detail.BookAction
 import app.antresol.mobile.ui.detail.ItemDetailViewModel
 import app.antresol.mobile.ui.detail.MediaDetailScreen
 import app.antresol.mobile.ui.detail.MediaDetailViewModel
+import app.antresol.mobile.ui.detail.NoticeSnackbars
 import app.antresol.mobile.ui.detail.VideoDetailScreen
 import app.antresol.mobile.ui.home.HomeScreen
 import app.antresol.mobile.ui.home.HomeViewModel
@@ -209,6 +212,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     // Signing out asks first (a mis-tap must not revoke the token); changing the server does not: saved sign-ins stay.
     var confirmSignOut by rememberSaveable { mutableStateOf(false) }
     var currentTab by rememberSaveable { mutableStateOf(NavTab.Home) }
+    // What Home says about a start that failed shows over the title's page that opens with it (Home is gone by then).
+    val shellSnackbar = remember { SnackbarHostState() }
+    val shellNotices = remember(scope, shellSnackbar) { NoticeSnackbars(scope, shellSnackbar) }
 
     val backStack by navController.currentBackStackEntryAsState()
     LaunchedEffect(backStack) {
@@ -336,6 +342,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 // The addons' ways are asked for again with the next page that needs them.
                                 onPullRefresh = app.ways::invalidate,
                                 onPlayWay = playWay,
+                                onNotice = shellNotices::show,
                                 onAir = {
                                     OnAirShelf(
                                         viewModel = channels,
@@ -562,6 +569,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     BottomBar(selected = currentTab, onSelect = selectTab)
                 }
             }
+            SnackbarHost(shellSnackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + BottomBarSpace + miniPlayerSpace))
             AnimatedVisibility(
                 visible = showNowPlaying && playback.current != null,
                 enter = slideInVertically { it },

@@ -2144,6 +2144,16 @@ a target itself.
   (`AntresolClient.takePlace` → `POST /api/title/{kind}/{tmdbId}/adopt {userId, addonId}`; 404 is no error, a refusal stops with the
   addon's words in the notice). When no way can start it here (no addon way yet, a card no addon owns, or the addon answers
   `pick`: `WaysController.start(onPick)`) the title's page opens, as the long press and every other shelf do.
+- Owner decision 07.12 (the same on every platform): a start that fails opens the title's page too, so another source can be
+  picked there, and the failure's words show over it. `core` `OnlineStarter` (one starter for the phone and the TV) does it: a
+  place that cannot be taken (`takePlace`) or a run that fails (`WaysController.start(onFailed)`, called after the
+  `WayOutcome.Failed` and after `busy` is released) calls `fallback`; `pick` still does, a start that plays or is `done` does not.
+  Not for an error the whole app answers (`Throwable.isAppWide`: 401, 403 with `code: "remote-passwordless"`, a transport failure
+  such as an unreachable server): it says why and stays on Home (a 401 also goes through the session's own check). The phone's
+  Home no longer has its own snackbar: its notices go to the shell's host (`MainShell` `shellSnackbar`), which outlives Home
+  when the page opens over it. Tests: `core` `OnlineStarterTest` (run 409/500/404, take refusal, run after the take, pick,
+  done, 401, remote-passwordless, unreachable, one page for two taps), `mobile` `PhoneOnlineCardsTest`, `tv`
+  `TvOnlineHomeUiTest` (`FakeServer.runFailure`).
 - The page of a title off the library (`DetailViewModel.familyKind` now allows it) reads `GET /api/title/{kind}/{tmdbId}/family`
   (`FamilyModel.loadTitle`; empty for a kid, a library title and an older core): the same line and panel, rows with `itemId` 0 and
   an `addonId`. `FamilyModel.jump` adopts through `adoptTitle`, then the page runs that addon's way (`quick`; a next episode, or

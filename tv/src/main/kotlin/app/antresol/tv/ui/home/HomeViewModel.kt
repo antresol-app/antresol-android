@@ -42,7 +42,7 @@ class HomeViewModel(
     /** Starts the online cards ([playOnline]); null without the session's ways. */
     private val starter: OnlineStarter? = ways?.let { c -> waysSource?.let { OnlineStarter(client, it, c, wayDefaults, viewModelScope) } }
 
-    /** Why the last [playOnline] started nothing (an addon's refusal comes in its own words); the screen shows it once. */
+    /** Why the last [playOnline] could not take the member's place (an addon's refusal comes in its own words); the screen shows it once. */
     var failure: Throwable? by mutableStateOf(null)
         private set
 
@@ -53,7 +53,8 @@ class HomeViewModel(
 
     /**
      * A Select on an online [card] (a title off the library an addon holds a place in): see [OnlineStarter.play]. A second
-     * Select until the addon answered is the same one. [fallback] opens the title's page when nothing can start it from here.
+     * Select until the addon answered is the same one. [fallback] opens the title's page when nothing can start it from here, and when the start fails (the
+     * words of the failure show too; not for an error the whole app answers).
      */
     fun playOnline(card: Card, fallback: () -> Unit) {
         val starter = starter

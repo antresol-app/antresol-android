@@ -22,6 +22,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.Player
@@ -151,6 +152,8 @@ class VideoPlayerActivity : MobileActivity() {
             // The phone plays nothing saved offline: out of reach, the list fails to load and the button stays hidden.
             isOffline = { false },
             pause = { if (viewModel.player.playWhenReady) viewModel.togglePlayPause() },
+            // Outlives the picker and the controls: closing them never cancels a send on a slow connection.
+            scope = viewModel.viewModelScope,
         )
 
         setContent {

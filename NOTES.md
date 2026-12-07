@@ -2097,7 +2097,7 @@ a target itself.
 - `:core`: `SendToApi.targets()` / `send(body)` beside the TV's `pending/accept/decline` (`AntresolClient.sendTargets/sendOffer`); a server without the list (404/405) has no
   targets; every refusal is an `ApiException` with the server's text (shown as is). `SendTarget.profile` is an `OfferSender` (the same shape), the order is the server's.
   `SendBody(deviceKey, item | online, positionMs)` refuses at construction a body with both or neither (and a negative position). An online title is an `OfferOnline` with its
-  `title` and `poster` set (they are absent from what a TV receives; a movie's season/episode are 0).
+  `title` and `poster` set (the server passes both on to the TV inside the offer's `online` as well as on the `Offer` itself; a movie's season/episode are 0).
 - Tests: `SendToApiTest` (MockWebServer: order, 404/405, the two bodies, exactly one of item/online, 403/404/503 text), `PhonePlatformTest` (Robolectric over the real
   `AntresolMobileApp`: `android` in the sign-in, one report, an older server asked again; it clears the session's DataStore first, which outlives the app between tests).
 

@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +33,6 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.userMessage
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private const val SENT_NOTICE_MS = 3_500L
 
@@ -42,10 +40,10 @@ private const val SENT_NOTICE_MS = 3_500L
 @Composable
 internal fun SendToTvButton(model: SendToTvModel, onTouch: () -> Unit) {
     if (!model.visible) return
-    val scope = rememberCoroutineScope()
     PlayerTopBarTool(AntresolIcons.SendToTv, stringResource(R.string.player_send_to_tv), Modifier.testTag("player-send-to-tv")) {
         onTouch()
-        scope.launch { model.tap() }
+        // In the model's scope: the controls may hide before a slow answer comes.
+        model.tapAction()
     }
 }
 
@@ -54,7 +52,6 @@ internal fun SendToTvButton(model: SendToTvModel, onTouch: () -> Unit) {
 @Composable
 internal fun SendToTvSheet(model: SendToTvModel) {
     if (!model.picking) return
-    val scope = rememberCoroutineScope()
     ModalBottomSheet(
         onDismissRequest = { model.picking = false },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -63,7 +60,7 @@ internal fun SendToTvSheet(model: SendToTvModel) {
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.player_send_to_title), style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            model.targets.forEach { target -> TargetRow(target) { scope.launch { model.send(target) } } }
+            model.targets.forEach { target -> TargetRow(target) { model.pick(target) } }
         }
     }
 }

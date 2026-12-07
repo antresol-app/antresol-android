@@ -14,6 +14,9 @@ import app.antresol.core.model.WayPlay
 import app.antresol.core.sendto.SendToApi
 import app.antresol.core.ways.PlaybackDisplay
 import app.antresol.core.ways.WayPlayback
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,12 +47,47 @@ class SendToTvModelTest {
         api: FakeSendTo,
         payload: SendBody? = SendBody(deviceKey = "", item = OfferItem(7), positionMs = 754_000),
         offline: Boolean = false,
+        scope: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
     ) = SendToTvModel(
         api = api,
         payload = { key -> payload?.copy(deviceKey = key) },
         isOffline = { offline },
         pause = { pauses++ },
+        scope = scope,
     )
+
+    // I1: a pick closes the picker at once and the send runs on in the player's scope, past a slow answer.
+    @Test
+    fun aPickRunsInThePlayersScopeAndOutlivesThePicker() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val api = FakeSendTo(list = { listOf(tv("k1", "Living Room"), tv("k2", "Bedroom")) })
+        val slow = object : SendToApi by api {
+            override suspend fun send(body: SendBody): SendResult {
+                api.sent += body
+                answer.await()
+                return SendResult(id = 1, deviceName = "Bedroom")
+            }
+        }
+        val m = SendToTvModel(
+            api = slow,
+            payload = { key -> SendBody(deviceKey = key, item = OfferItem(7), positionMs = 1) },
+            isOffline = { false },
+            pause = { pauses++ },
+            scope = backgroundScope,
+        )
+        m.load()
+        m.tap()
+        assertTrue(m.picking)
+        m.pick(tv("k2", "Bedroom"))
+        assertFalse("the picker closes before the answer", m.picking)
+        testScheduler.runCurrent()
+        assertTrue(m.sending)
+        assertEquals(0, pauses)
+        answer.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(1, pauses)
+        assertEquals(SendToTvNotice.Sent("Bedroom"), m.notice)
+    }
 
     // Review Focus 1: no TV this profile may send to (a kid, or an older server's 404): no button, no error.
     @Test

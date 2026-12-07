@@ -19,7 +19,8 @@ data class OfferItem(val id: Long)
  * An addon's title an offer carries: its way and the play-ref of `x/app/run` (the only form of it). The addon's id and
  * the way's id come from the offer; the app never names them itself. A movie's [season] and [episode] are 0.
  * [title] and [poster] are what the sender shows of it: set when an offer is sent (the poster as the server's
- * `/api/images/` address), and absent from what a TV receives (the [Offer] carries them itself).
+ * `/api/images/` address). The server hands both on to the TV inside the offer's `online` too (beside the [Offer]'s own
+ * title and poster), so a TV may read them from either.
  */
 @Serializable
 data class OfferOnline(

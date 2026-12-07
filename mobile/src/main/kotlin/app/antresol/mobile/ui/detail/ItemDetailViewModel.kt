@@ -115,6 +115,14 @@ class ItemDetailViewModel(
         notice = null
     }
 
+    /** A refusal to show once in the server's own words (an own mark the server would not put back); the screen calls [consumeRefusal]. */
+    var refusal: Throwable? by mutableStateOf(null)
+        private set
+
+    fun consumeRefusal() {
+        refusal = null
+    }
+
     /** YouTube trailers (a season or episode gets its series'), best first; empty until loaded and when none. */
     var trailers: List<Trailer> by mutableStateOf(emptyList())
         private set
@@ -167,7 +175,7 @@ class ItemDetailViewModel(
     /**
      * «Вернуться к своей отметке»: the library's rows go back to the own mark, and so do those of the addons that play the title
      * (a library title); or the addon's history alone (a title off the library). Then [onStart] says what plays. A refusal
-     * shows a notice and starts nothing.
+     * shows the server's words ([refusal], e.g. the addon's 409 «Своего места здесь нет») and starts nothing.
      */
     fun returnToOwnMark(onStart: (OwnMarkStart) -> Unit) {
         val detail = shown ?: return
@@ -186,8 +194,8 @@ class ItemDetailViewModel(
                 onStart(start)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                notice = R.string.detail_action_failed
+            } catch (e: Exception) {
+                refusal = e
             } finally {
                 returningToOwnMark = false
             }

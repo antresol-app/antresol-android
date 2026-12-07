@@ -263,6 +263,27 @@ class PhoneOwnMarkTest {
         assertTrue(calls[1], calls[1].contains("\"quick\":true"))
     }
 
+    /** The addon refuses to put the mark back (409, its own words): the page says them and nothing runs. */
+    @Test
+    fun aRefusedRestoreShowsTheServersWords() {
+        fake.addonOwnJson = """{"own":{"season":0,"episode":0,"positionMs":43000},"current":{"season":0,"episode":0,"positionMs":720000},"viaFamily":"Family"}"""
+        signIn(addons = true)
+        shell()
+        compose.onNode(hasTestTag("tab-Search")).performClick()
+        waitFor(hasTestTag("search-field"))
+        compose.onNode(hasTestTag("search-field")).performTextInput("far")
+        waitFor(titled("Far Away Film"))
+        settle()
+        compose.onAllNodes(titled("Far Away Film"), useUnmergedTree = true).onFirst().performClick()
+        waitFor(hasText("Back to my mark 0:43"))
+        settle()
+        // Meanwhile the mark is gone on the addon's side: it answers 409 «No own place here».
+        fake.addonOwnJson = """{"own":null,"current":{"season":0,"episode":0,"positionMs":720000},"viaFamily":"Family"}"""
+        compose.onNode(hasTestTag("detail-own-mark"), useUnmergedTree = true).performClick()
+        waitFor(hasText("No own place here"))
+        assertTrue(fake.addonCalls.none { it.startsWith("POST app/run") && it.contains("\"quick\":true") })
+    }
+
     // endregion
 
     // region Driving the UI

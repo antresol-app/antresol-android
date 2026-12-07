@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.antresol.core.family.Family
 import app.antresol.core.family.FamilyKind
 import app.antresol.core.model.FamilyMember
+import app.antresol.ui.userMessage
 import app.antresol.ui.family.FamilyTexts
 import app.antresol.core.model.AddonPlace
 import app.antresol.core.family.OwnMarkStart
@@ -156,6 +157,14 @@ fun VideoDetailScreen(
     // The addons' ways of this title: attached when the page is read; what they answer reaches the player or a notice.
     val scope = rememberCoroutineScope()
     val notices = remember(scope, snackbar) { NoticeSnackbars(scope, snackbar) }
+    // A refused own mark: the server's (or the addon's) own words, as iOS and the TV show them.
+    val resources = LocalContext.current.resources
+    viewModel.refusal?.let { error ->
+        LaunchedEffect(error) {
+            viewModel.consumeRefusal()
+            notices.show(error.userMessage(resources))
+        }
+    }
     val loaded = (viewModel.state as? LoadState.Ready)?.value
     viewModel.ways.Attach(loaded?.wayTarget, LocalContext.current.resources, onPlay = onPlayWay, onText = notices::show)
     // A kid's «Ask a Parent»: the request state of the title as the server said it with the page.

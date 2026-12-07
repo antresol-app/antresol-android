@@ -10,6 +10,8 @@ import app.antresol.core.model.SendTarget
 import app.antresol.core.sendto.SendToApi
 import app.antresol.core.ways.WayPlayback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /** What a send came to, for a moment over the picture. */
 sealed interface SendToTvNotice {
@@ -25,6 +27,9 @@ sealed interface SendToTvNotice {
  * the button shows, and a send. One TV: a tap sends at once; more: the picker, in the server's order (the one sent to
  * last first). A send the server took pauses the player and says «Sent to …»; a refusal keeps playing and shows the
  * server's words. Used on the main thread.
+ *
+ * The screen starts a tap or a send with [tapAction] / [pick]: they run in [scope], which outlives the picker and the
+ * auto-hiding controls (the player's view model scope), so closing either never cancels a send still on its way.
  */
 class SendToTvModel(
     private val api: SendToApi,
@@ -32,6 +37,8 @@ class SendToTvModel(
     private val payload: suspend (deviceKey: String) -> SendBody?,
     private val isOffline: () -> Boolean,
     private val pause: () -> Unit,
+    /** Where taps and sends run: something that lives as long as the player, not the sheet or the controls. */
+    private val scope: CoroutineScope,
 ) {
     var targets: List<SendTarget> by mutableStateOf(emptyList())
         private set
@@ -82,6 +89,17 @@ class SendToTvModel(
         if (!visible || sending) return
         val only = targets.singleOrNull()
         if (only != null) send(only) else picking = true
+    }
+
+    /** The button, from the screen: runs in [scope]. */
+    fun tapAction() {
+        scope.launch { tap() }
+    }
+
+    /** A row of the picker, from the screen: the picker closes at once, the send runs on in [scope]. */
+    fun pick(target: SendTarget) {
+        picking = false
+        scope.launch { send(target) }
     }
 
     suspend fun send(target: SendTarget) {

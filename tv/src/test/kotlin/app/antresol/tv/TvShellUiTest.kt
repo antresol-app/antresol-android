@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -465,6 +466,40 @@ class TvShellUiTest {
         waitFor(hasText("Switch Profile"))
         waitFor(isFocused() and hasAnyDescendant(hasText("Switch Profile")))
         assertTrue("the picker opened instead of Settings", app.session.state.value is AuthState.SignedIn)
+    }
+
+    /**
+     * «Sign Out» under «Switch Profile» is reached with Down from it and stays focused (the shell once took focus
+     * back to the page's first element a moment after the move: the pill could not be reached with the D-pad), OK
+     * asks first, Back returns to the pill, and the panel's own «Sign Out» signs out.
+     */
+    @Test
+    fun settingsSignOutIsReachedWithTheDpad() {
+        openSettings()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        waitFor(isFocused() and hasAnyDescendant(hasText("Sign Out")))
+        // Past the shell's check that something on the page has focus.
+        runFor(1_000)
+        assertFocusedText("Sign Out")
+        shot("shell-settings-sign-out-focused")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("options-panel"))
+        assertTrue("signed out without asking", app.session.state.value is AuthState.SignedIn)
+        press(KeyEvent.KEYCODE_BACK)
+        waitFor(isFocused() and hasAnyDescendant(hasText("Sign Out")))
+        assertTrue("the confirmation is still shown", compose.onAllNodes(hasTestTag("options-panel")).fetchSemanticsNodes().isEmpty())
+        // Asked again, Cancel has focus and the panel's «Sign Out» (its second row) signs out.
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("options-panel"))
+        assertFocusedText("Cancel")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        waitFor(isFocused() and hasAnyAncestor(hasTestTag("options-panel")) and hasAnyDescendant(hasText("Sign Out")))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(10_000) {
+            Thread.sleep(10)
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            app.session.state.value is AuthState.ChooseProfile
+        }
     }
 
     /** «Спрашивать профиль при запуске» is a row of Settings: off to start with, OK turns it on and off, and it is kept. */

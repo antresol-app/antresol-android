@@ -1000,12 +1000,17 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
             Modifier
                 .fillMaxSize()
                 .focusRequester(requester)
-                .focusGroup()
+                // Above the group, so that it reports the group's own state: an element in the page holds focus
+                // (hasFocus, not isFocused), or the group itself does. Below the group it reported its first
+                // focusable child instead, and for an element straight in the page (the pills of Settings) that read
+                // as «the group itself is focused»: the page had lost focus, and a moment after every move the shell
+                // took focus back to the page's first element («Sign Out» could never be reached).
                 .onFocusChanged {
                     // The page's group itself can end up focused with no element in it focused,
                     // which looks the same as no focus at all to the user.
                     contentFocus.onFocusChanged(entry.id, it.hasFocus && !it.isFocused)
-                },
+                }
+                .focusGroup(),
         ) {
             CompositionLocalProvider(
                 LocalPageCanTakeFocus provides gate,

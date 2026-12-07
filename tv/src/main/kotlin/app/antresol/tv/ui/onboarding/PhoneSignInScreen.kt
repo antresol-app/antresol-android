@@ -157,18 +157,18 @@ fun PhoneSignInScreen(
 
 /** The QR tile of a pairing [state] (the phone sign-in and the profile confirmation): an empty tile while there is no code. */
 @Composable
-internal fun QrPanel(state: PairingState) {
+internal fun QrPanel(state: PairingState, size: Dp = TvQrSize) {
     when (state) {
         is PairingState.Pending -> QrCodeImage(
             text = state.url,
-            size = TvQrSize,
+            size = size,
             contentDescription = stringResource(R.string.pair_qr_description),
             modifier = Modifier.testTag("pair-qr"),
         )
         // The tile keeps its place while there is no code, so nothing jumps.
         else -> Box(
             Modifier
-                .size(TvQrSize)
+                .size(size)
                 .background(AntresolColors.FillQuaternary, AntresolShapes.card),
         )
     }
@@ -177,6 +177,8 @@ internal fun QrPanel(state: PairingState) {
 /**
  * What goes under the [QrPanel]: the code, the countdown or what happened, and «New Code» when [offerNewCode].
  * [codeInSentence]: the code as «or code ABC 234 in the app» (the profile confirmation) instead of in large text.
+ * [statusLines]: how many lines the status keeps free (the sign-in reserves two so a long message does not move what is
+ * under it). A null [onNewCode]: the caller draws «New Code» itself, among its own buttons.
  */
 @Composable
 internal fun CodeAndStatus(
@@ -185,8 +187,9 @@ internal fun CodeAndStatus(
     now: () -> Long,
     offerNewCode: Boolean,
     newCodeFocus: FocusRequester,
-    onNewCode: () -> Unit,
+    onNewCode: (() -> Unit)?,
     codeInSentence: Boolean = false,
+    statusLines: Int = 2,
 ) {
     val resources = LocalContext.current.resources
     val pending = state as? PairingState.Pending
@@ -246,10 +249,10 @@ internal fun CodeAndStatus(
         style = Antresol.typography.caption,
         color = statusColor,
         textAlign = TextAlign.Center,
-        minLines = 2,
+        minLines = statusLines,
         modifier = Modifier.testTag("pair-status"),
     )
-    if (offerNewCode) {
+    if (offerNewCode && onNewCode != null) {
         Spacer(Modifier.height(10.dp))
         PillButton(
             text = stringResource(R.string.pair_new_code),

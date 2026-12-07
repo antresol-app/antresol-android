@@ -2,9 +2,12 @@ package app.antresol.tv.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,12 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
@@ -37,7 +42,8 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * A profile switch that needs a confirmation ([app.antresol.core.session.ProfileGate]): a QR bound to [profile]
- * («Confirm on Daria's phone»; a «Семья» on any member's), with «Enter Password» when [offersPassword] and «Back».
+ * («Confirm on Daria's phone»; a «Семья» on any member's), with «Enter Password» when [offersPassword] and «Back»
+ * (and «New Code» when the code was declined), as one centred column like the Apple TV app.
  * The code is renewed for the same profile when it runs out; when the profile is gone ([PairingState.TargetGone])
  * [onTargetGone] goes back to the picker. An approval signs in like the phone sign-in.
  */
@@ -83,24 +89,14 @@ fun ConfirmProfileScreen(
     val newCodeFocus = remember { FocusRequester() }
     LaunchedEffect(offerNewCode) { (if (offerNewCode) newCodeFocus else mainFocus).tryRequestFocus() }
 
-    QrScreenLayout(
-        modifier = Modifier.testTag("confirm-profile"),
-        qr = {
-            QrPanel(state)
-            Spacer(Modifier.height(18.dp))
-            CodeAndStatus(
-                state = state,
-                signInError = signInError,
-                now = now,
-                offerNewCode = offerNewCode,
-                newCodeFocus = newCodeFocus,
-                onNewCode = {
-                    signInError = null
-                    attempt++
-                },
-                codeInSentence = true,
-            )
-        },
+    // A centred single column, like the Apple TV app: the title, the QR tile, «or code …», the pills. It has no
+    // background of its own: «Who's watching?» (the page this is shown on) draws the one both share.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("confirm-profile"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = if (profile.isFamily) {
@@ -109,14 +105,40 @@ fun ConfirmProfileScreen(
                 stringResource(R.string.confirm_on_phone, profile.name)
             },
             style = Antresol.typography.pageTitle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = ConfirmTitleMaxWidth),
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(20.dp))
+        QrPanel(state, size = TvConfirmQrSize)
+        Spacer(Modifier.height(18.dp))
+        CodeAndStatus(
+            state = state,
+            signInError = signInError,
+            now = now,
+            offerNewCode = offerNewCode,
+            newCodeFocus = newCodeFocus,
+            onNewCode = null,
+            codeInSentence = true,
+            statusLines = 1,
+        )
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (offerNewCode) {
+                PillButton(
+                    text = stringResource(R.string.pair_new_code),
+                    onClick = {
+                        signInError = null
+                        attempt++
+                    },
+                    style = PillStyle.Primary,
+                    modifier = Modifier.focusRequester(newCodeFocus),
+                )
+            }
             if (offersPassword) {
                 PillButton(
                     text = stringResource(R.string.confirm_enter_password),
                     onClick = onPassword,
-                    style = PillStyle.Primary,
+                    style = if (offerNewCode) PillStyle.Glass else PillStyle.Primary,
                     modifier = Modifier.focusRequester(mainFocus),
                 )
             }
@@ -128,3 +150,6 @@ fun ConfirmProfileScreen(
         }
     }
 }
+
+/** The title wraps at this width (a long profile name takes a second line), so it never runs to the edges of the screen. */
+private val ConfirmTitleMaxWidth = 800.dp

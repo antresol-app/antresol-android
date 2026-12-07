@@ -23,6 +23,9 @@ import app.antresol.ui.theme.AntresolColors
 /** Side of the QR tile on the TV's QR screens (about a quarter of the screen width, like the Apple TV app). */
 val TvQrSize = 260.dp
 
+/** Side of the QR tile of the profile confirmation: the 440-point tile of the Apple TV app's screen (2 px a dp at 1080p). */
+val TvConfirmQrSize = 220.dp
+
 /**
  * The TV's two QR screens (first-run setup, sign-in with the phone), laid out like the Apple TV
  * app: brand, title, text and the remote fallbacks on the left; the QR (and what goes under it)

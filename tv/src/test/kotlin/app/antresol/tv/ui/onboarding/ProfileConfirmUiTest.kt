@@ -13,9 +13,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -361,6 +363,26 @@ class ProfileConfirmUiTest {
         compose.onNodeWithText("Enter Password").assertExists()
         assertNull(runBlocking { store.load().tokenFor(serverId, 1) })
         assertTrue(session.state.value is AuthState.ChooseProfile)
+    }
+
+    @Test
+    fun aDeclinedCodeOffersANewOneFirst() {
+        start(kept(3, "tok-guest"))
+        pick("profile-1")
+        waitFor(hasText("or code ABC 234 in the app"))
+        // The phone declines: «New Code» comes first in the row of pills and has focus, «Enter Password» and «Back» stay.
+        pairing.nextPoll = { PairPoll.Denied("Declined") }
+        waitFor(hasText("New Code"))
+        waitFor(isFocused() and hasAnyDescendant(hasText("New Code")))
+        compose.onNodeWithText("Enter Password").assertExists()
+        compose.onNodeWithText("Back").assertExists()
+        shot("confirm-en-declined")
+        // OK asks for another code for the same profile.
+        pairing.nextPoll = { PairPoll.Pending(2) }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("or code XYZ 789 in the app"))
+        assertEquals(listOf<Long?>(1, 1), pairing.userIds)
+        assertFalse(exists(hasText("New Code")))
     }
 
     @Test

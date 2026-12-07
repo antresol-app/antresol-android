@@ -778,6 +778,8 @@ class SessionManagerTest {
         val manager = tvManager()
         manager.restore()
         assertTrue(manager.resume(child))
+        // The stored flag says «not a kid»: only the live kid session can guard the switch.
+        store.update { it.withLastKid("srv1", false) }
         manager.switchProfile()
         assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
         assertFalse(manager.resume(pavel))

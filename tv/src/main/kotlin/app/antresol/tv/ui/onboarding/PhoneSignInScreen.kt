@@ -155,8 +155,9 @@ fun PhoneSignInScreen(
     }
 }
 
+/** The QR tile of a pairing [state] (the phone sign-in and the profile confirmation): an empty tile while there is no code. */
 @Composable
-private fun QrPanel(state: PairingState) {
+internal fun QrPanel(state: PairingState) {
     when (state) {
         is PairingState.Pending -> QrCodeImage(
             text = state.url,
@@ -173,24 +174,40 @@ private fun QrPanel(state: PairingState) {
     }
 }
 
+/**
+ * What goes under the [QrPanel]: the code, the countdown or what happened, and «New Code» when [offerNewCode].
+ * [codeInSentence]: the code as «or code ABC 234 in the app» (the profile confirmation) instead of in large text.
+ */
 @Composable
-private fun CodeAndStatus(
+internal fun CodeAndStatus(
     state: PairingState,
     signInError: String?,
     now: () -> Long,
     offerNewCode: Boolean,
     newCodeFocus: FocusRequester,
     onNewCode: () -> Unit,
+    codeInSentence: Boolean = false,
 ) {
     val resources = LocalContext.current.resources
     val pending = state as? PairingState.Pending
-    Text(
-        text = pending?.let { PairCode.display(it.code) } ?: "——— ———",
-        style = Antresol.typography.heroTitle.copy(letterSpacing = 6.sp),
-        color = if (pending != null) AntresolColors.Label else AntresolColors.LabelTertiary,
-        maxLines = 1,
-        modifier = Modifier.testTag("pair-code"),
-    )
+    if (codeInSentence) {
+        Text(
+            text = pending?.let { stringResource(R.string.confirm_or_code, PairCode.display(it.code)) }.orEmpty(),
+            style = Antresol.typography.body,
+            color = AntresolColors.LabelSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.testTag("pair-code"),
+        )
+    } else {
+        Text(
+            text = pending?.let { PairCode.display(it.code) } ?: "——— ———",
+            style = Antresol.typography.heroTitle.copy(letterSpacing = 6.sp),
+            color = if (pending != null) AntresolColors.Label else AntresolColors.LabelTertiary,
+            maxLines = 1,
+            modifier = Modifier.testTag("pair-code"),
+        )
+    }
     Spacer(Modifier.height(6.dp))
     val status: String
     var statusColor = AntresolColors.LabelSecondary
@@ -220,7 +237,8 @@ private fun CodeAndStatus(
             status = stringResource(R.string.pair_denied)
             statusColor = AntresolColors.Orange
         }
-        // Only a code bound to a profile ends so (this screen's are not): no code, «New Code» and the remote are offered.
+        // Only a code bound to a profile ends so (the phone sign-in's are not; the confirmation leaves at once): no code,
+        // «New Code» and the remote are offered.
         PairingState.TargetGone -> status = ""
     }
     Text(

@@ -139,6 +139,8 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
             },
             language = ::serverLanguage,
             scope = appScope,
+            // A TV: profile switches follow «Вход на ТВ» (confirmations, the profiles it remembers).
+            tv = true,
         )
         // Save the audiobook position while the token still works; sign-out revokes it next.
         session.beforeSignOut = { if (audioEngine.isInitialized()) audio.stopAndFlush() }

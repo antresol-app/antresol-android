@@ -31,12 +31,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -46,12 +49,15 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.core.api.MediaUrls
 import app.antresol.core.model.Profile
+import app.antresol.core.model.ProfileMember
 import app.antresol.core.pairing.PairingApi
 import app.antresol.core.pairing.PairingTicket
 import app.antresol.core.pairing.pairingApi
 import app.antresol.core.session.AuthNotice
 import app.antresol.core.session.AuthState
+import app.antresol.core.session.ProfileGate
 import app.antresol.core.session.SessionManager
+import app.antresol.core.session.TvSignInMode
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.LoadingView
@@ -73,11 +79,15 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /**
  * Sign-in on a known server. The default is the QR sign-in with the phone ([PhoneSignInScreen]);
- * «Sign In with the Remote» there opens "Who's watching?" (the profiles, then a password step for
- * protected profiles), whose «Sign In with Your Phone» and Back return to the QR.
+ * «Sign In with the Remote» there opens "Who's watching?", whose «Sign In with Your Phone» (a code bound to no
+ * profile) and Back return to the QR. Picking a profile follows «Вход на ТВ» ([SessionManager.resume], then
+ * [SessionManager.gate]): it opens at once, or asks for a confirmation on [ConfirmProfileScreen] (a QR bound to the
+ * profile, «Enter Password» when offered: a «Семья» then asks who enters it, [MemberPicker]). A server from before the
+ * setting asks for the password at once, as before.
  * [ticket] carries a code the TV already started when the phone set it up.
  */
 @Composable
@@ -86,12 +96,20 @@ fun ProfilesScreen(
     state: AuthState.ChooseProfile,
     pairing: () -> PairingApi = { session.requireClient().pairingApi() },
     ticket: PairingTicket? = null,
+    now: () -> Long = System::currentTimeMillis,
 ) {
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     var reload by remember { mutableIntStateOf(0) }
     var profiles by remember { mutableStateOf<LoadState<List<Profile>>>(LoadState.Loading) }
     var passwordFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    // The confirmation open now (a profile id) and whether it offers «Enter Password».
+    var confirmFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var confirmOffersPassword by rememberSaveable { mutableStateOf(false) }
+    // A «Семья»'s confirmation: its adult members, the member picker, and the member whose password is typed.
+    var members by remember { mutableStateOf<List<ProfileMember>>(emptyList()) }
+    var pickingMember by remember { mutableStateOf(false) }
+    var member by remember { mutableStateOf<ProfileMember?>(null) }
     // «Switch Profile» opened over a live session: the picker starts on the current profile.
     var lastFocused by rememberSaveable { mutableStateOf(state.switchingFrom?.session?.userId) }
     var busy by remember { mutableStateOf(false) }
@@ -99,9 +117,9 @@ fun ProfilesScreen(
     // Signed out the QR comes first; switching from a live session goes straight to the profiles.
     var phoneSignIn by rememberSaveable { mutableStateOf(state.switchingFrom == null) }
     val initial = remember(state.serverId) { ticket?.take(state.serverId) }
+    val api = remember(state.serverUrl) { pairing() }
 
     if (phoneSignIn) {
-        val api = remember(state.serverUrl) { pairing() }
         PhoneSignInScreen(
             session = session,
             chooser = state,
@@ -115,7 +133,7 @@ fun ProfilesScreen(
     }
     // Back in the picker returns to the QR (the password step closes first); when «Switch Profile»
     // opened it over a live session, Back returns to that session, still signed in.
-    BackHandler(enabled = passwordFor == null) {
+    BackHandler(enabled = passwordFor == null && confirmFor == null) {
         if (state.switchingFrom != null) scope.launch { session.cancelSwitch() } else phoneSignIn = true
     }
 
@@ -130,7 +148,26 @@ fun ProfilesScreen(
         error = null
         scope.launch {
             try {
-                if (!session.resume(profile)) passwordFor = profile.id
+                if (session.resume(profile)) return@launch
+                // A server from before «Вход на ТВ» (and the phone): the password at once, no QR in its place.
+                if (session.signInMode() == TvSignInMode.Legacy) {
+                    passwordFor = profile.id
+                    return@launch
+                }
+                when (val need = session.gate(profile)) {
+                    ProfileGate.Need.None -> passwordFor = profile.id // resume said a confirmation is needed after all
+                    is ProfileGate.Need.Confirm -> {
+                        members = if (profile.isFamily) familyMembers(session, profile) else emptyList()
+                        confirmOffersPassword = need.password && (
+                            !profile.isFamily || profile.hasPassword ||
+                                // a passwordless «Семья» opens with a member's password only at home: the server refuses it outside
+                                (members.any { it.hasPassword } && !outsideHome(session))
+                            )
+                        member = null
+                        pickingMember = false
+                        confirmFor = profile.id
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -141,13 +178,13 @@ fun ProfilesScreen(
         }
     }
 
-    fun signIn(profile: Profile, password: String) {
+    fun signIn(profile: Profile, password: String, memberId: Long?) {
         if (busy) return
         busy = true
         error = null
         scope.launch {
             try {
-                session.signIn(profile, password)
+                if (memberId != null) session.signInAsMember(profile, memberId, password) else session.signIn(profile, password)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -168,20 +205,66 @@ fun ProfilesScreen(
             is LoadState.Failed -> ErrorView(loaded.error, onRetry = { reload++ })
             is LoadState.Ready -> {
                 val selected = loaded.value.firstOrNull { it.id == passwordFor }
+                val confirming = loaded.value.firstOrNull { it.id == confirmFor }
+                fun closePassword() {
+                    passwordFor = null
+                    member = null
+                    error = null
+                }
+                fun closeConfirm() {
+                    confirmFor = null
+                    pickingMember = false
+                    error = null
+                }
                 if (selected != null) {
-                    BackHandler {
-                        passwordFor = null
-                        error = null
-                    }
+                    BackHandler { closePassword() }
+                    val asMember = member
                     PasswordStep(
                         profile = selected,
+                        title = when {
+                            asMember != null -> stringResource(TvR.string.confirm_password_of, asMember.name)
+                            selected.isFamily && confirming != null -> stringResource(TvR.string.confirm_password_of, selected.name)
+                            else -> stringResource(R.string.password_title, selected.name)
+                        },
+                        avatarName = asMember?.name ?: selected.name,
+                        avatar = asMember?.avatar ?: selected.avatar,
+                        photo = asMember?.photo ?: selected.photo,
                         busy = busy,
                         error = error,
-                        onSubmit = { signIn(selected, it) },
-                        onCancel = {
-                            passwordFor = null
-                            error = null
+                        onSubmit = { signIn(selected, it, asMember?.id) },
+                        onCancel = ::closePassword,
+                    )
+                } else if (confirming != null && pickingMember) {
+                    MemberPicker(
+                        family = confirming,
+                        members = members,
+                        onPick = {
+                            member = it
+                            passwordFor = confirming.id
                         },
+                        onFamilyPassword = {
+                            member = null
+                            passwordFor = confirming.id
+                        },
+                        onBack = { pickingMember = false },
+                    )
+                } else if (confirming != null) {
+                    ConfirmProfileScreen(
+                        session = session,
+                        pairing = api,
+                        profile = confirming,
+                        offersPassword = confirmOffersPassword,
+                        onPassword = {
+                            // A «Семья» asks who enters the password (a member, or its own when it has one).
+                            if (confirming.isFamily) pickingMember = true else passwordFor = confirming.id
+                        },
+                        onBack = ::closeConfirm,
+                        onTargetGone = {
+                            // The profile is gone: back to "Who's watching?", which loads the profiles again.
+                            closeConfirm()
+                            reload++
+                        },
+                        now = now,
                     )
                 } else {
                     ProfilePicker(
@@ -239,6 +322,7 @@ private fun ProfilePicker(
                     profile = profile,
                     onClick = { onSelect(profile) },
                     modifier = Modifier
+                        .testTag("profile-${profile.id}")
                         .focusRequester(requesters.getValue(profile.id))
                         .onFocusChanged {
                             if (it.isFocused) {
@@ -275,16 +359,60 @@ private fun ProfilePicker(
     }
 }
 
+/** A «Семья»'s adult members; none when they cannot be asked (the phone confirms then). */
+private suspend fun familyMembers(session: SessionManager, family: Profile): List<ProfileMember> = try {
+    session.requireClient().familyMembers(family.id)
+} catch (e: CancellationException) {
+    throw e
+} catch (_: IOException) {
+    emptyList()
+}
+
+/** Whether the server sees this TV outside the home network (`remote` of `GET /api/setup`); unknown counts as outside. */
+private suspend fun outsideHome(session: SessionManager): Boolean = try {
+    session.requireClient().setup().remote
+} catch (e: CancellationException) {
+    throw e
+} catch (_: IOException) {
+    true
+}
+
 @Composable
-private fun ProfileTile(profile: Profile, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ProfileTile(profile: Profile, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    ProfileTile(
+        name = profile.name,
+        avatar = profile.avatar,
+        photo = profile.photo,
+        locked = profile.hasPassword,
+        onClick = onClick,
+        modifier = modifier,
+    )
+
+/**
+ * A round avatar tile with the name under it (a lock after it when [locked]), [width] wide. Not [enabled]: not
+ * focusable, dimmed, with [caption] under the name.
+ */
+@Composable
+internal fun ProfileTile(
+    name: String,
+    avatar: String,
+    photo: String,
+    locked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    caption: String? = null,
+    width: Dp = 132.dp,
+) {
     var focused by remember { mutableStateOf(false) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.width(132.dp),
+        modifier = Modifier.width(width),
     ) {
         Surface(
             onClick = onClick,
+            enabled = enabled,
             modifier = modifier
                 .size(112.dp)
                 .onFocusChanged { focused = it.isFocused },
@@ -302,18 +430,29 @@ private fun ProfileTile(profile: Profile, onClick: () -> Unit, modifier: Modifie
                 focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.3f), elevation = 18.dp),
             ),
         ) {
-            ProfileAvatar(name = profile.name, avatar = profile.avatar, size = 112.dp, photoUrl = LocalMediaUrls.current?.image(profile.photo))
+            ProfileAvatar(
+                name = name,
+                avatar = avatar,
+                size = 112.dp,
+                photoUrl = LocalMediaUrls.current?.image(photo),
+                // dimmed as far as the tertiary label is
+                modifier = if (enabled) Modifier else Modifier.alpha(AntresolColors.LabelTertiary.alpha),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = profile.name,
+                text = name,
                 style = Antresol.typography.title,
-                color = if (focused) AntresolColors.Label else AntresolColors.LabelSecondary,
+                color = when {
+                    !enabled -> AntresolColors.LabelTertiary
+                    focused -> AntresolColors.Label
+                    else -> AntresolColors.LabelSecondary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            if (profile.hasPassword) {
+            if (locked) {
                 Icon(
                     imageVector = AntresolIcons.Lock,
                     contentDescription = stringResource(R.string.profile_password),
@@ -322,12 +461,26 @@ private fun ProfileTile(profile: Profile, onClick: () -> Unit, modifier: Modifie
                 )
             }
         }
+        if (caption != null) {
+            Text(
+                text = caption,
+                style = Antresol.typography.caption,
+                color = AntresolColors.LabelSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
 @Composable
 private fun PasswordStep(
     profile: Profile,
+    title: String,
+    avatarName: String,
+    avatar: String,
+    photo: String,
     busy: Boolean,
     error: String?,
     onSubmit: (String) -> Unit,
@@ -344,8 +497,8 @@ private fun PasswordStep(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            WhileNotTyping(keyboardOpen) { ProfileAvatar(name = profile.name, avatar = profile.avatar, size = 96.dp, photoUrl = LocalMediaUrls.current?.image(profile.photo)) }
-            Text(stringResource(R.string.password_title, profile.name), style = Antresol.typography.sectionTitle)
+            WhileNotTyping(keyboardOpen) { ProfileAvatar(name = avatarName, avatar = avatar, size = 96.dp, photoUrl = LocalMediaUrls.current?.image(photo)) }
+            Text(title, style = Antresol.typography.sectionTitle)
             TvTextField(
                 value = password,
                 onValueChange = { password = it },

@@ -6,10 +6,12 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -159,7 +161,7 @@ class ProfileConfirmUiTest {
                 code = if (userIds.size == 1) "ABC234" else "XYZ789",
                 secret = "s-${userIds.size}",
                 interval = 2,
-                url = "http://192.168.1.10:8420/pair?code=ABC234&sid=0123456789abcdef0123456789abcdef",
+                url = "http://tv.test:8420/pair?code=ABC234&sid=0123456789abcdef0123456789abcdef",
                 serverId = "0123456789abcdef0123456789abcdef",
             )
         }
@@ -191,7 +193,12 @@ class ProfileConfirmUiTest {
      * A TV session on the fake server: [active] signed in (restored, then «Switch Profile»: the picker over it), the
      * other [saved] tokens kept from earlier sign-ins.
      */
-    private fun start(active: StoredSession?, vararg saved: StoredSession, lastKid: Boolean? = null): Pair<SessionManager, InMemorySessionStore> {
+    private fun start(
+        active: StoredSession?,
+        vararg saved: StoredSession,
+        lastKid: Boolean? = null,
+        restoration: StateRestorationTester? = null,
+    ): Pair<SessionManager, InMemorySessionStore> {
         var state = SessionState(serverUrl = baseUrl, serverId = serverId)
         for (s in saved) state = state.signedIn(s)
         state = if (active != null) state.signedIn(active) else state.connected(baseUrl, serverId)
@@ -208,12 +215,13 @@ class ProfileConfirmUiTest {
             session.restore()
             if (active != null) session.switchProfile()
         }
-        compose.setContent {
+        val content: @Composable () -> Unit = {
             AntresolTvTheme {
                 val current by session.state.collectAsState()
                 (current as? AuthState.ChooseProfile)?.let { ProfilesScreen(session, it, pairing = { pairing }, now = SystemClock::uptimeMillis) }
             }
         }
+        if (restoration != null) restoration.setContent(content) else compose.setContent(content)
         return session to store
     }
 
@@ -411,6 +419,53 @@ class ProfileConfirmUiTest {
         assertEquals(1L, (session.state.value as AuthState.SignedIn).session.userId)
         assertTrue(pairing.userIds.isEmpty())
         assertFalse(api.calls.any { it.contains("/members") })
+    }
+
+    /** A process restore on a member's password step: back to the confirmation, the member's password never goes to the «Семья». */
+    @Test
+    fun aRestoreOnAMemberPasswordStepReturnsToTheConfirmation() {
+        val restoration = StateRestorationTester(compose)
+        val (session, _) = start(kept(3, "tok-guest"), restoration = restoration)
+        pick("profile-5")
+        waitFor(hasText("Confirm on any member’s phone"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Who is entering the password?"))
+        pick("member-2")
+        waitFor(hasText("Daria’s password"))
+        val asked = api.count("GET /api/profiles/5/members")
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor(hasText("Confirm on any member’s phone"))
+        assertFalse(exists(hasText("Family’s password")))
+        assertFalse(exists(hasSetTextAction()))
+        // The members are asked again: the picker lists them, and a member's password goes as a member's.
+        compose.waitUntil(10_000) { api.count("GET /api/profiles/5/members") > asked }
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Who is entering the password?"))
+        pick("member-2")
+        waitFor(hasText("Daria’s password"))
+        typePassword("pw")
+        waitForState(session) { it is AuthState.SignedIn }
+        val body = api.tokenBodies.single()
+        assertTrue(body, body.contains("\"memberId\":2"))
+    }
+
+    /** A passwordless «Семья» restored on its member picker: the members come back, there is no own password to offer. */
+    @Test
+    fun aRestoreOnAPasswordlessFamilyKeepsTheMemberPath() {
+        api.mode = "remember"
+        val restoration = StateRestorationTester(compose)
+        start(kept(4, "tok-tima"), kept(6, "tok-home"), restoration = restoration)
+        pick("profile-6")
+        waitFor(hasText("Enter Password"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Who is entering the password?"))
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor(hasText("Who is entering the password?"))
+        waitFor(hasTestTag("member-2"))
+        assertFalse(exists(hasText("Home’s password")))
+        pick("member-2")
+        waitFor(hasText("Daria’s password"))
+        assertEquals(0, api.count("POST /api/auth/token"))
     }
 
     // endregion

@@ -44,7 +44,8 @@ fun MemberPicker(
     BackHandler(onBack = onBack)
     val first = remember { FocusRequester() }
     val firstMember = members.firstOrNull { it.hasPassword }
-    LaunchedEffect(Unit) { first.tryRequestFocus() }
+    // Again when the members arrive (asked again after a process restore).
+    LaunchedEffect(firstMember?.id) { first.tryRequestFocus() }
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,

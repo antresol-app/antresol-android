@@ -79,7 +79,6 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * Sign-in on a known server. The default is the QR sign-in with the phone ([PhoneSignInScreen]);
@@ -106,10 +105,12 @@ fun ProfilesScreen(
     // The confirmation open now (a profile id) and whether it offers «Enter Password».
     var confirmFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var confirmOffersPassword by rememberSaveable { mutableStateOf(false) }
-    // A «Семья»'s confirmation: its adult members, the member picker, and the member whose password is typed.
+    // A «Семья»'s confirmation: the member picker, and the member whose password is typed (ids: they outlive a
+    // process restore). Its adult members ([membersOf] is the «Семья» they are of) are asked again after a restore.
+    var pickingMember by rememberSaveable { mutableStateOf(false) }
+    var memberFor by rememberSaveable { mutableStateOf<Long?>(null) }
     var members by remember { mutableStateOf<List<ProfileMember>>(emptyList()) }
-    var pickingMember by remember { mutableStateOf(false) }
-    var member by remember { mutableStateOf<ProfileMember?>(null) }
+    var membersOf by remember { mutableStateOf<Long?>(null) }
     // «Switch Profile» opened over a live session: the picker starts on the current profile.
     var lastFocused by rememberSaveable { mutableStateOf(state.switchingFrom?.session?.userId) }
     var busy by remember { mutableStateOf(false) }
@@ -158,12 +159,13 @@ fun ProfilesScreen(
                     ProfileGate.Need.None -> passwordFor = profile.id // resume said a confirmation is needed after all
                     is ProfileGate.Need.Confirm -> {
                         members = if (profile.isFamily) familyMembers(session, profile) else emptyList()
+                        membersOf = profile.id
                         confirmOffersPassword = need.password && (
                             !profile.isFamily || profile.hasPassword ||
                                 // a passwordless «Семья» opens with a member's password only at home: the server refuses it outside
                                 (members.any { it.hasPassword } && !outsideHome(session))
                             )
-                        member = null
+                        memberFor = null
                         pickingMember = false
                         confirmFor = profile.id
                     }
@@ -204,11 +206,37 @@ fun ProfilesScreen(
             LoadState.Loading -> LoadingView()
             is LoadState.Failed -> ErrorView(loaded.error, onRetry = { reload++ })
             is LoadState.Ready -> {
-                val selected = loaded.value.firstOrNull { it.id == passwordFor }
                 val confirming = loaded.value.firstOrNull { it.id == confirmFor }
+                // After a process restore the members are asked again (the picker, a member's password step).
+                LaunchedEffect(confirming?.id) {
+                    if (confirming != null && confirming.isFamily && membersOf != confirming.id) {
+                        members = familyMembers(session, confirming)
+                        membersOf = confirming.id
+                    }
+                }
+                val requested = loaded.value.firstOrNull { it.id == passwordFor }
+                val asMember = memberFor?.let { id ->
+                    members.takeIf { membersOf == requested?.id }?.firstOrNull { it.id == id && it.hasPassword }
+                }
+                // A password step that cannot be what was asked (a member no longer known, say after a restore, or the
+                // own password of a «Семья» without one) is closed, back to the confirmation: a member's password is
+                // never sent as the «Семья»'s own.
+                val unresolved = requested != null && (
+                    (memberFor != null && asMember == null) ||
+                        (requested.isFamily && confirming != null && memberFor == null && !requested.hasPassword)
+                    )
+                if (unresolved) {
+                    LaunchedEffect(Unit) {
+                        passwordFor = null
+                        memberFor = null
+                        pickingMember = false
+                        error = null
+                    }
+                }
+                val selected = requested.takeUnless { unresolved }
                 fun closePassword() {
                     passwordFor = null
-                    member = null
+                    memberFor = null
                     error = null
                 }
                 fun closeConfirm() {
@@ -218,7 +246,6 @@ fun ProfilesScreen(
                 }
                 if (selected != null) {
                     BackHandler { closePassword() }
-                    val asMember = member
                     PasswordStep(
                         profile = selected,
                         title = when {
@@ -237,13 +264,13 @@ fun ProfilesScreen(
                 } else if (confirming != null && pickingMember) {
                     MemberPicker(
                         family = confirming,
-                        members = members,
+                        members = members.takeIf { membersOf == confirming.id }.orEmpty(),
                         onPick = {
-                            member = it
+                            memberFor = it.id
                             passwordFor = confirming.id
                         },
                         onFamilyPassword = {
-                            member = null
+                            memberFor = null
                             passwordFor = confirming.id
                         },
                         onBack = { pickingMember = false },
@@ -364,7 +391,7 @@ private suspend fun familyMembers(session: SessionManager, family: Profile): Lis
     session.requireClient().familyMembers(family.id)
 } catch (e: CancellationException) {
     throw e
-} catch (_: IOException) {
+} catch (_: Exception) {
     emptyList()
 }
 
@@ -373,7 +400,7 @@ private suspend fun outsideHome(session: SessionManager): Boolean = try {
     session.requireClient().setup().remote
 } catch (e: CancellationException) {
     throw e
-} catch (_: IOException) {
+} catch (_: Exception) {
     true
 }
 

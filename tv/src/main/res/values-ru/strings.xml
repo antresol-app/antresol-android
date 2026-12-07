@@ -76,7 +76,7 @@
     <string name="confirm_back">Назад</string>
     <string name="confirm_password_of">Пароль «%1$s»</string>
     <string name="confirm_who_enters_password">Кто вводит пароль?</string>
-    <string name="confirm_member_no_password">У %1$s нет пароля — подтвердите на телефоне</string>
+    <string name="confirm_member_no_password">%1$s — без пароля, подтвердите на телефоне</string>
     <string name="setup_title">Настройте с телефона</string>
     <string name="setup_hint">Отсканируйте код камерой телефона или в приложении Antresol. Телефон сам укажет телевизору сервер и выполнит вход.</string>
     <string name="setup_no_network">Телевизор не подключён к домашней сети, поэтому телефон его не найдёт. Введите адрес сервера пультом.</string>

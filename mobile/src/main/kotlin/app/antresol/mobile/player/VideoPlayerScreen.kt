@@ -71,6 +71,7 @@ import app.antresol.mobile.ui.components.RoundIconButton
 import app.antresol.mobile.ui.components.SkipSecondsButton
 import app.antresol.mobile.ui.components.TimeSlider
 import app.antresol.mobile.ui.detail.WayStepSheet
+import app.antresol.ui.family.FamilyTexts
 import app.antresol.ui.ways.pickerState
 import app.antresol.ui.playback.PlayerMenu
 import app.antresol.ui.playback.PlayerMenuContent
@@ -124,7 +125,7 @@ fun VideoPlayerScreen(
         when (phase) {
             PlayerPhase.Loading -> Overlay(viewModel.item, onExit) { Spinner() }
             is PlayerPhase.AskResume -> Overlay(viewModel.item, onExit) {
-                ResumePrompt(phase.positionMs, onChoose = viewModel::chooseResume)
+                ResumePrompt(phase, onChoose = viewModel::chooseResume, onOwnMark = viewModel::chooseOwnMark)
             }
             PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit, sendToTv)
             is PlayerPhase.UpNext -> UpNextPanel(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
@@ -434,8 +435,16 @@ internal fun Spinner() {
     CircularProgressIndicator(color = AntresolColors.Label, strokeWidth = 3.dp, modifier = Modifier.size(44.dp))
 }
 
+/**
+ * «Продолжить просмотр?»: this profile's place, and «Смотреть сначала». A Family member whose place the Family's watching moved
+ * ([PlayerPhase.AskResume.own]) has the Family's place named («Продолжить с 12:00 · Семья») and its own mark under it
+ * («Вернуться к своей отметке 0:43»).
+ */
 @Composable
-private fun ResumePrompt(positionMs: Long, onChoose: (Boolean) -> Unit) {
+internal fun ResumePrompt(prompt: PlayerPhase.AskResume, onChoose: (Boolean) -> Unit, onOwnMark: () -> Unit = {}) {
+    val resources = LocalContext.current.resources
+    val own = prompt.own
+    val family = own?.family
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -443,17 +452,33 @@ private fun ResumePrompt(positionMs: Long, onChoose: (Boolean) -> Unit) {
     ) {
         Text(stringResource(UiR.string.player_resume_title), style = Antresol.typography.sectionTitle)
         PrimaryPillButton(
-            text = stringResource(UiR.string.player_resume_from, Durations.clock(positionMs)),
+            text = when {
+                family != null -> FamilyTexts.viaFamily(
+                    resources, family, if (prompt.hasOwnPlace) prompt.positionMs else 0L, stringResource(UiR.string.action_play),
+                )
+                prompt.hasOwnPlace -> stringResource(UiR.string.player_resume_from, Durations.clock(prompt.positionMs))
+                else -> stringResource(UiR.string.action_play)
+            },
             icon = AntresolIcons.Play,
             onClick = { onChoose(true) },
             modifier = Modifier.fillMaxWidth().testTag("player-resume"),
         )
-        GlassPillButton(
-            text = stringResource(UiR.string.action_play_from_start),
-            icon = AntresolIcons.Restart,
-            onClick = { onChoose(false) },
-            modifier = Modifier.fillMaxWidth().testTag("player-start-over"),
-        )
+        if (own != null) {
+            GlassPillButton(
+                text = FamilyTexts.backToMyMark(resources, own.place),
+                icon = AntresolIcons.Recall,
+                onClick = onOwnMark,
+                modifier = Modifier.fillMaxWidth().testTag("player-own-mark"),
+            )
+        }
+        if (prompt.hasOwnPlace) {
+            GlassPillButton(
+                text = stringResource(UiR.string.action_play_from_start),
+                icon = AntresolIcons.Restart,
+                onClick = { onChoose(false) },
+                modifier = Modifier.fillMaxWidth().testTag("player-start-over"),
+            )
+        }
     }
 }
 

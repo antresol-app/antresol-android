@@ -131,6 +131,8 @@ class VideoPlayerActivity : MobileActivity() {
                         pendingWrites = app.pendingWrites,
                         way = way,
                         waysSource = app.ways,
+                        // A page that offered the own mark itself is not asked about it again.
+                        asksOwnMark = intent.getBooleanExtra(EXTRA_ASKS_OWN_MARK, true),
                     )
                 }
             },
@@ -248,6 +250,7 @@ class VideoPlayerActivity : MobileActivity() {
         private const val EXTRA_ITEM_ID = "itemId"
         private const val EXTRA_RESUME = "resume"
         private const val EXTRA_WAY = "way"
+        private const val EXTRA_ASKS_OWN_MARK = "asksOwnMark"
         private const val SESSION_ID = "antresol-video"
         private const val MAX_RATIO = 2.39f
 
@@ -268,11 +271,13 @@ class VideoPlayerActivity : MobileActivity() {
         }
 
         /** Plays a movie or episode; a series or season id plays its next episode. */
-        fun start(context: Context, itemId: Long, resume: ResumeMode) {
+        /** Plays [itemId]; [asksOwnMark] false: the page that starts it offered a Family member's own mark itself. */
+        fun start(context: Context, itemId: Long, resume: ResumeMode, asksOwnMark: Boolean = true) {
             context.startActivity(
                 Intent(context, VideoPlayerActivity::class.java)
                     .putExtra(EXTRA_ITEM_ID, itemId)
-                    .putExtra(EXTRA_RESUME, resume.name),
+                    .putExtra(EXTRA_RESUME, resume.name)
+                    .putExtra(EXTRA_ASKS_OWN_MARK, asksOwnMark),
             )
         }
     }

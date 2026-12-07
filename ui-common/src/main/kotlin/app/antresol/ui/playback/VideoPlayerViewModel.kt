@@ -481,7 +481,7 @@ open class VideoPlayerViewModel(
 
     init {
         player.addListener(listener)
-        if (way != null) startWay(way) else start(itemId, resume, askFamily = options.familyResume, startAtMs = firstStartAtMs)
+        if (way != null) startWay(way) else start(itemId, resume, askFamily = options.familyResume, askOwn = true, startAtMs = firstStartAtMs)
         ways?.let { controller -> viewModelScope.launch { controller.outcomes.collect(::onWayOutcome) } }
         loadAutoSkip()
     }
@@ -495,8 +495,9 @@ open class VideoPlayerViewModel(
      * there), and a retry, the next episode and a family jump in the player do not pass [askFamily] at all.
      * Family members in another episode count only when the app chose the episode (a series or season, or [ResumeMode.Resume]);
      * an episode the person picked ([ResumeMode.Ask], [ResumeMode.Picked]) has only those who are in that very episode.
+     * [askOwn] (the first start of any player, the phone's too) offers a Family member's own mark on the same terms.
      */
-    private fun start(itemId: Long, mode: ResumeMode, askFamily: Boolean = false, startAtMs: Long? = null) {
+    private fun start(itemId: Long, mode: ResumeMode, askFamily: Boolean = false, startAtMs: Long? = null, askOwn: Boolean = askFamily) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
         startJob = viewModelScope.launch {
@@ -542,7 +543,7 @@ open class VideoPlayerViewModel(
                     asked != null -> savedPositionMs(detail, file) { asked.await().getOrThrow().also { savedProgress = it } }
                     else -> savedPositionMs(detail, file) { client.progress(detail.id).also { savedProgress = it } }
                 }
-                val own = if (askFamily && asksOwnMark && mode != ResumeMode.FromStart && mode != ResumeMode.Chosen && startAtMs == null) {
+                val own = if (askOwn && asksOwnMark && mode != ResumeMode.FromStart && mode != ResumeMode.Chosen && startAtMs == null) {
                     ownMarkOnStart(detail, savedProgress, acrossEpisodes = mode == ResumeMode.Resume || detail.id != itemId)
                 } else {
                     null

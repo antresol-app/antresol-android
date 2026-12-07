@@ -51,6 +51,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.antresol.core.family.FamilyKind
+import app.antresol.ui.family.FamilyTexts
+import app.antresol.core.model.AddonPlace
+import app.antresol.core.family.OwnMarkStart
+import app.antresol.core.family.OwnMarkReturn
 import app.antresol.core.model.Card
 import app.antresol.core.model.CastMember
 import app.antresol.core.model.EpisodeCard
@@ -135,6 +139,8 @@ fun VideoDetailScreen(
     onPlayWay: (WayPlayback) -> Unit = {},
     /** The title page was opened for something the library has: show the library's own page instead. */
     onOpenLibraryItem: (Card) -> Unit = {},
+    /** Plays from a page that shows a Family member's own mark: the player does not offer the mark again. */
+    onPlayMarkShown: (itemId: Long, mode: ResumeMode) -> Unit = onPlay,
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -160,7 +166,7 @@ fun VideoDetailScreen(
         when (val state = viewModel.state) {
             LoadState.Loading -> DetailStateBox(onBack, art = poster?.let { { PosterLoadingArt(it) } }) { LoadingView() }
             is LoadState.Failed -> DetailStateBox(onBack) { ErrorView(state.error, onRetry = viewModel::reload) }
-            is LoadState.Ready -> VideoDetailContent(state.value, viewModel, onOpen, onBack, onPlay, poster)
+            is LoadState.Ready -> VideoDetailContent(state.value, viewModel, onOpen, onBack, onPlay, poster, onPlayMarkShown)
         }
         SnackbarHost(
             snackbar,
@@ -181,6 +187,7 @@ private fun VideoDetailContent(
     onBack: () -> Unit,
     onPlay: (itemId: Long, mode: ResumeMode) -> Unit,
     poster: OpenedPoster?,
+    onPlayMarkShown: (itemId: Long, mode: ResumeMode) -> Unit = onPlay,
 ) {
     val item = detail.item
     val urls = LocalMediaUrls.current
@@ -233,6 +240,20 @@ private fun VideoDetailContent(
     }
     val watchWays = offer.watch
     val primaryWay = watchWays.firstOrNull().takeIf { detail.playTarget == null }
+    // «Вернуться к своей отметке»: a Family member's own mark in the library item, or in an addon's history of a title off it.
+    LaunchedEffect(wayTarget, offer) { if (detail.outsideLibrary) viewModel.loadAddonOwnMark(wayTarget) }
+    val ownMark = detail.ownMark ?: viewModel.addonOwnMark.takeIf { detail.outsideLibrary }
+    val onOwnMark: () -> Unit = {
+        viewModel.returnToOwnMark { start ->
+            when (start) {
+                // The marks are back: the saved place is the own one, and it was chosen.
+                is OwnMarkStart.Item -> onPlay(start.id, ResumeMode.Chosen)
+                is OwnMarkStart.Series -> onPlay(start.id, ResumeMode.Chosen)
+                // The addon's way, at once (quick): it goes on from the own place.
+                is OwnMarkStart.Way -> watchWays.firstOrNull { it.addonId == start.addonId }?.let { runWay(it, null, null, false) }
+            }
+        }
+    }
     val rowWays = WaysRowState(
         primary = primaryWay,
         showMore = watchWays.size > (if (primaryWay != null) 1 else 0),
@@ -353,14 +374,24 @@ private fun VideoDetailContent(
                 BadgeRow(item.badges, max = 4)
             }
         }
-        if (detail.playTarget != null || primaryWay != null || rowWays.showMore || rowWays.keep.isNotEmpty()) {
+        if (detail.playTarget != null || primaryWay != null || rowWays.showMore || rowWays.keep.isNotEmpty() || ownMark != null) {
             item("play") {
                 PlayRow(
                     detail.playTarget,
-                    onPlay,
+                    if (ownMark != null) onPlayMarkShown else onPlay,
                     // Nothing to play: the trailer takes a pill of its own in the actions below.
                     onTrailer = onTrailer.takeIf { trailers.isNotEmpty() && detail.playTarget != null },
                     ways = rowWays,
+                    own = ownMark?.let {
+                        OwnMarkRow(
+                            mark = it,
+                            family = it.family,
+                            positionMs = detail.positionMs,
+                            addonCurrent = viewModel.addonCurrent.takeIf { _ -> it.library == null },
+                            busy = viewModel.returningToOwnMark,
+                            onClick = onOwnMark,
+                        )
+                    },
                 )
             }
         }
@@ -528,9 +559,13 @@ private fun PlayRow(
     onPlay: (itemId: Long, mode: ResumeMode) -> Unit,
     onTrailer: (() -> Unit)? = null,
     ways: WaysRowState? = null,
+    own: OwnMarkRow? = null,
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val primary = ways?.primary
+    val resources = LocalContext.current.resources
+    // A Family member's place here is the Family's: the main button names it («Продолжить с 12:00 · Семья»).
+    val family = own?.family
     Column(Modifier.fillMaxWidth().padding(start = PageGutter, end = PageGutter, top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // The main button keeps its whole label on one line: when the buttons beside it do not fit, they go below it.
         ActionFlow(modifier = Modifier.fillMaxWidth(), firstAlone = true) {
@@ -543,7 +578,7 @@ private fun PlayRow(
                     else -> stringResource(UiR.string.action_play)
                 }
                 PrimaryPillButton(
-                    text = label,
+                    text = if (family == null || !target.resume) label else FamilyTexts.viaFamily(resources, family, if (episode != null) 0L else own?.positionMs ?: 0L, label),
                     icon = AntresolIcons.Play,
                     onClick = { onPlay(target.itemId, ResumeMode.Resume) },
                     modifier = (if (wide) Modifier.widthIn(min = 220.dp) else Modifier.grow()).testTag("detail-play"),
@@ -560,8 +595,14 @@ private fun PlayRow(
                 // Nothing of the library plays: the first way of the addons is the main button.
                 // Only a run of this very button (the title itself) shows «Opening…»; one of an episode does not.
                 val working = ways.busy?.isFor(primary, null, null) == true
+                val current = own?.addonCurrent
+                val label = when {
+                    family == null || current == null -> primary.label
+                    current.episode > 0 -> FamilyTexts.viaFamily(resources, family, 0L, stringResource(UiR.string.detail_resume_episode, current.season, current.episode))
+                    else -> FamilyTexts.viaFamily(resources, family, current.positionMs, stringResource(UiR.string.action_resume))
+                }
                 PrimaryPillButton(
-                    text = if (working) stringResource(UiR.string.way_busy) else primary.label,
+                    text = if (working) stringResource(UiR.string.way_busy) else label,
                     icon = wayIcon(primary.icon),
                     enabled = ways.busy == null,
                     onClick = { ways.onRun(primary) },
@@ -595,6 +636,15 @@ private fun PlayRow(
                 )
             }
         }
+        if (own != null) {
+            GlassPillButton(
+                text = if (own.busy) stringResource(UiR.string.way_busy) else FamilyTexts.backToMyMark(resources, own.mark.place),
+                icon = AntresolIcons.Recall,
+                enabled = !own.busy,
+                onClick = own.onClick,
+                modifier = (if (wide) Modifier.widthIn(min = 220.dp) else Modifier.fillMaxWidth()).testTag("detail-own-mark"),
+            )
+        }
         // What a keep way says about itself («Saved 40%», and «Saved» once it is done), in the server's words.
         ways?.keep?.forEach { way ->
             ways.states[way.key]?.text?.takeIf { it.isNotBlank() }?.let {
@@ -603,6 +653,19 @@ private fun PlayRow(
         }
     }
 }
+
+/**
+ * «Вернуться к своей отметке» under the play row: a Family member's own [mark], and what the main button says of the Family's
+ * place ([family]'s, at [positionMs] of a movie, or [addonCurrent] in an addon's title off the library).
+ */
+private class OwnMarkRow(
+    val mark: OwnMarkReturn,
+    val family: String?,
+    val positionMs: Long,
+    val addonCurrent: AddonPlace?,
+    val busy: Boolean,
+    val onClick: () -> Unit,
+)
 
 /** What the ways of the addons add to the play row of a title. */
 private class WaysRowState(

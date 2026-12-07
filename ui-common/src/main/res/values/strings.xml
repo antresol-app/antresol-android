@@ -360,8 +360,8 @@
     <string name="family_note">Pick up where they are — the progress is saved to your profile.</string>
     <string name="family_jump_failed">Couldn’t continue from there. Try again.</string>
     <!-- «Семья»: a member's own mark, from before the Family's watching moved its place -->
-    <string name="family_continue_from_via">Continue from %1$s · %2$s</string>
+    <string name="family_continue_from_via">Resume from %1$s · %2$s</string>
     <string name="family_my_mark">My Mark · %1$s</string>
-    <string name="family_back_to_my_mark">Back to My Mark %1$s</string>
+    <string name="family_back_to_my_mark">Back to my mark %1$s</string>
     <string name="family_mark_watched">watched</string>
 </resources>

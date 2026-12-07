@@ -255,6 +255,8 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         }
     }
     val playVideo: (Long, ResumeMode) -> Unit = { id, mode -> VideoPlayerActivity.start(context, id, mode) }
+    // From a page that shows a Family member's own mark: the player does not offer it again.
+    val playVideoMarkShown: (Long, ResumeMode) -> Unit = { id, mode -> VideoPlayerActivity.start(context, id, mode, asksOwnMark = false) }
     // A way may pick a quality by what the phone shows: only its decoder limits it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
         withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(context.applicationContext, limitToDisplay = false).maxHeight }.getOrNull() }
@@ -418,6 +420,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                     onBack = back,
                                     onPlay = playVideo,
                                     onPlayWay = playWay,
+                                    onPlayMarkShown = playVideoMarkShown,
                                 )
                             } else {
                                 MediaDetailScreen(
@@ -441,6 +444,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 onBack = back,
                                 onPlay = playVideo,
                                 onPlayWay = playWay,
+                                onPlayMarkShown = playVideoMarkShown,
                                 // The library has it after all: its own page replaces this one.
                                 onOpenLibraryItem = { card ->
                                     navController.navigate(DetailRoute(card)) { popUpTo<TitleRoute> { inclusive = true } }

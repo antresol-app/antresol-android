@@ -162,6 +162,9 @@ class FakeServer {
     /** What this profile has in each item (`GET /api/progress/{id}`), as `positionMs to durationMs`; an adopted place lands here. */
     val progress: MutableMap<Long, Pair<Long, Long>> = ConcurrentHashMap()
 
+    /** Items this profile has finished (`finished` in `GET /api/progress/{id}`): a Family watched them to the end. */
+    val finishedItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
     /** `POST /api/progress/{id}/adopt` bodies that were taken, as `itemId userId`. */
     val adopted = CopyOnWriteArrayList<String>()
 
@@ -180,6 +183,12 @@ class FakeServer {
 
     /** A member's own mark: [itemId] (the episode of a series' mark, with its numbers) at [positionMs]. */
     data class FakeOwnMark(val itemId: Long, val positionMs: Long, val season: Int = 0, val episode: Int = 0, val played: Boolean = false, val family: String = "Family")
+
+    /**
+     * The JSON `GET x/app/own` of "alpha" answers (`{"own":…,"current":…,"viaFamily":…}`); null: the addon keeps no marks (404).
+     * `POST x/app/own` puts the mark back (204, and the answer has no `own` any more); 409 «No own place here» without one.
+     */
+    @Volatile var addonOwnJson: String? = null
 
     /** `POST /api/play/{fileId}` bodies, as `fileId body` (what a player asked for is seen even when nothing plays). */
     val plays = CopyOnWriteArrayList<String>()
@@ -337,7 +346,7 @@ class FakeServer {
         }.orEmpty()
         val (position, duration) = progress[itemId] ?: return """{"positionMs":0,"durationMs":0,"finished":false$own}"""
         val fraction = if (duration > 0) position.toDouble() / duration else 0.0
-        return """{"positionMs":$position,"durationMs":$duration,"finished":false,"locator":"","fraction":$fraction,"updatedAt":"2026-11-25T19:00:00Z"$own}"""
+        return """{"positionMs":$position,"durationMs":$duration,"finished":${itemId in finishedItems},"locator":"","fraction":$fraction,"updatedAt":"2026-11-25T19:00:00Z"$own}"""
     }
 
     /** `POST /api/progress/{id}/own`: the mark's place is this profile's own again, and there is no mark any more. */
@@ -345,6 +354,7 @@ class FakeServer {
         val mark = ownMarks.remove(itemId) ?: return MockResponse().setResponseCode(404).setBody("""{"error":"Not found"}""")
         restoredOwn += itemId
         ownMarks.remove(mark.itemId)
+        finishedItems.remove(mark.itemId)
         progress[mark.itemId] = mark.positionMs to (progress[mark.itemId]?.second ?: 2_700_000L)
         return json(progressJson(itemId))
     }
@@ -541,6 +551,17 @@ class FakeServer {
                 body.contains("\"quick\":true") && !wayRemembered && !wayDirect -> json("""{"pick":true}""")
                 wayDirect -> json(directPlay("s1"))
                 else -> json("""{"input":"in-1"}""")
+            }
+            path == "/api/addons/alpha/x/app/own" && method == "GET" ->
+                addonOwnJson?.let { json(it) } ?: MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+            path == "/api/addons/alpha/x/app/own" && method == "POST" -> {
+                val answer = addonOwnJson
+                if (answer == null || !answer.contains("\"own\":{")) {
+                    MockResponse().setResponseCode(409).setHeader("Content-Type", "application/json").setBody("""{"error":"No own place here"}""")
+                } else {
+                    addonOwnJson = answer.replace(Regex("\"own\":\\{[^}]*\\}"), "\"own\":null")
+                    MockResponse().setResponseCode(204)
+                }
             }
             path == "/api/addons/alpha/x/app/progress" && method == "PUT" -> MockResponse().setResponseCode(204)
             path.startsWith("/api/addons/alpha/x/app/play/") && method == "DELETE" -> MockResponse().setResponseCode(204)

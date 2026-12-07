@@ -29,6 +29,14 @@ import app.antresol.mobile.R
 import app.antresol.core.playback.Resume
 import app.antresol.ui.LoadViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import app.antresol.core.model.AddonPlace
+import app.antresol.core.family.returnToOwnMark
+import app.antresol.core.family.OwnMarkStart
+import app.antresol.core.family.OwnMarkReturn
 import java.time.LocalDate
 
 /** What the Play button starts: [itemId] (a movie or episode), [episode] for a series or season. */
@@ -45,6 +53,10 @@ data class VideoDetail(
     val guide: EpisodeGuideResponse? = null,
     /** The page of a title that is not in the library (`/api/title`): [item] is shaped from it, with id 0. */
     val title: TitleInfo? = null,
+    /** A Family member's own mark in the library item, to go back to («Вернуться к своей отметке»); null for anyone else. */
+    val ownMark: OwnMarkReturn? = null,
+    /** The Family whose watching this profile's place here comes from, when it is known. */
+    val viaFamily: String? = null,
 ) {
     /** A movie or series off the library: it has no watchlist, watched state or trailers of its own. */
     val outsideLibrary: Boolean get() = item.id <= 0
@@ -115,6 +127,104 @@ class ItemDetailViewModel(
     /** «Семья»: where the other profiles are in what this page shows (nobody for a kid, or for a title off the library). */
     val family = FamilyModel(client.familyApi(), viewModelScope)
 
+    private val waysOfSession = waysSource
+
+    /** A Family member's own mark in an addon's history of a title off the library (`x/app/own`); null for none. */
+    var addonOwnMark: OwnMarkReturn? by mutableStateOf(null)
+        private set
+
+    /** Where the profile is now in that addon's title (`current`): the Family's place, which the main button names. */
+    var addonCurrent: AddonPlace? by mutableStateOf(null)
+        private set
+
+    /** «Вернуться к своей отметке» is under way. */
+    var returningToOwnMark: Boolean by mutableStateOf(false)
+        private set
+
+    private var addonOwnJob: Job? = null
+    private var addonOwnTarget: WayTarget? = null
+
+    /**
+     * Asks the addons that play a title off the library ([target]) for this profile's own mark in their history; the first that
+     * has one is offered. An addon that keeps no marks (no route), or does not answer, offers none.
+     */
+    fun loadAddonOwnMark(target: WayTarget?) {
+        val source = waysOfSession ?: return
+        if (target == null || target.inLibrary) return
+        if (target == addonOwnTarget && addonOwnJob?.isActive == true) return
+        addonOwnTarget = target
+        addonOwnJob?.cancel()
+        addonOwnJob = viewModelScope.launch {
+            val addons = try {
+                source.get().watchWays(target).map { it.addonId }.distinct()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            for (addon in addons) {
+                val answer = try {
+                    client.addonOwn(addon, target.kind, target.tmdbId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                OwnMarkReturn.addon(answer, addon, target)?.let {
+                    addonOwnMark = it
+                    addonCurrent = answer?.current
+                    return@launch
+                }
+            }
+            addonOwnMark = null
+            addonCurrent = null
+        }
+    }
+
+    /**
+     * «Вернуться к своей отметке»: the library's rows go back to the own mark, and so do those of the addons that play the title
+     * (a library title); or the addon's history alone (a title off the library). Then [onStart] says what plays. A refusal
+     * shows a notice and starts nothing.
+     */
+    fun returnToOwnMark(onStart: (OwnMarkStart) -> Unit) {
+        val detail = shown ?: return
+        val own = detail.ownMark ?: addonOwnMark ?: return
+        if (returningToOwnMark) return
+        returningToOwnMark = true
+        viewModelScope.launch {
+            try {
+                val back = if (own.library != null) withOwnAddons(own, detail) else own
+                val start = client.returnToOwnMark(back)
+                if (own.library == null) {
+                    addonOwnMark = null
+                    addonCurrent = null
+                }
+                refresh()
+                onStart(start)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notice = R.string.detail_action_failed
+            } finally {
+                returningToOwnMark = false
+            }
+        }
+    }
+
+    /** A library mark with the addons that play the page's movie or series (their histories a Family wrote too). */
+    private suspend fun withOwnAddons(own: OwnMarkReturn, detail: VideoDetail): OwnMarkReturn {
+        val source = waysOfSession ?: return own
+        val target = detail.wayTarget ?: return own
+        val addons = try {
+            source.get().watchWays(target).map { it.addonId }.distinct()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return own.copy(target = target, addons = addons)
+    }
+
     init {
         // A title off the library has no item to ask trailers of.
         if (title == null) viewModelScope.launch { trailers = Trailers.fetch(client, id) }
@@ -183,9 +293,35 @@ class ItemDetailViewModel(
             return when (item.kind) {
                 Kind.MOVIE, Kind.EPISODE -> {
                     val progress = client.progress(id)
-                    VideoDetail(item, progress.finished, (Resume.videoStartSec(progress) * 1000).toLong())
+                    VideoDetail(
+                        item, progress.finished, (Resume.videoStartSec(progress) * 1000).toLong(),
+                        ownMark = OwnMarkReturn.library(progress, id, seriesId = item.seriesId),
+                        viaFamily = progress.viaFamily?.name,
+                    )
                 }
-                else -> VideoDetail(item, item.allEpisodesWatched(), guide = EpisodeGuide.fetch(client, item))
+                else -> coroutineScope {
+                    // A series' or season's progress: a Family member's own mark there and whose watching the place is.
+                    val progress = if (item.kind == Kind.SERIES || item.kind == Kind.SEASON) {
+                        async {
+                            try {
+                                client.progress(id)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    val guide = EpisodeGuide.fetch(client, item)
+                    val saved = progress?.await()
+                    VideoDetail(
+                        item, item.allEpisodesWatched(), guide = guide,
+                        ownMark = OwnMarkReturn.library(saved, id, seriesId = if (item.kind == Kind.SERIES) id else item.seriesId ?: id),
+                        viaFamily = saved?.viaFamily?.name,
+                    )
+                }
             }
         }
     }

@@ -43,8 +43,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A Family member's own mark on the TV: the Family's watching on its own profile moved the member's place, and the member can go
- * back to where it was. The start prompt offers both («Continue from 12:00 · Family», «My Mark · 0:43»); a series page has
- * «Back to My Mark S1 E2 0:43», which is one `POST /api/progress/{seriesId}/own` and then E2 from 0:43. Against [FakeServer]
+ * back to where it was. The start prompt offers both («Resume from 12:00 · Family», «My Mark · 0:43»); a series page has
+ * «Back to my mark S1 E2 0:43», which is one `POST /api/progress/{seriesId}/own` and then E2 from 0:43. Against [FakeServer]
  * (what the player asked for is read from [FakeServer.plays]). Screenshots go to `tv/build/screenshots/own-mark-*.png`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -106,7 +106,7 @@ class OwnMarkPromptTest {
         val prompt = player.phase as PlayerPhase.AskResume
         assertNotNull(prompt.own)
         compose.setContent { AntresolTvTheme { PlayerScreen(player, onExit = {}) } }
-        waitFor(hasText("Continue from 12:00 · Family"))
+        waitFor(hasText("Resume from 12:00 · Family"))
         waitFor(hasText("My Mark · 0:43"))
         waitFor(isFocused() and hasTestTag("resume-own"))
         settle()
@@ -166,7 +166,7 @@ class OwnMarkPromptTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // hero Play → Details
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("page/detail"))
-        waitFor(hasText("Back to My Mark S1 E2 0:43"))
+        waitFor(hasText("Back to my mark S1 E2 0:43"))
         waitFor(hasText("Resume S1 E2 · Family"))
         settle()
         shot("own-mark-series-page")

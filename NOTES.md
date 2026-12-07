@@ -2086,6 +2086,21 @@ expired offer sends nothing.
   `OfferBannerUiTest` (Robolectric over `PlayingOverlayContent` with a ticking clock: the film plays on, Up brings «Watch» focused and the player's
   controls stay hidden, OK watches without pausing; «Not now» gives the player the remote; Back too; en/ru shots `tv/build/screenshots/offer-tv-*.png`).
 
+## «Продолжить на TV»: sending (Family & TV)
+
+The phone's side of the same `sendto` calls (core v0.8.44): `GET /api/sendto/targets` → `{targets [{deviceKey, name, model, platform, profile {id, name, avatar, photo?},
+lastSeen, lastUsed?}]}` (the TVs this profile may send to; the last used first, then the one on most recently; a kid is given only the TVs on its own or its Family's
+profile) and `POST /api/sendto {deviceKey, item {id} | online {addon, way, kind, tmdbId, season, episode, ref, title, poster}, positionMs}` → `{id, deviceName, expiresAt}`
+(403 «На «Проектор» нельзя: …» when the TV's profile may not play it, 404 the TV is gone, 503 the title service is down). The phone is `android`, so it is never
+a target itself.
+
+- `:core`: `SendToApi.targets()` / `send(body)` beside the TV's `pending/accept/decline` (`AntresolClient.sendTargets/sendOffer`); a server without the list (404/405) has no
+  targets; every refusal is an `ApiException` with the server's text (shown as is). `SendTarget.profile` is an `OfferSender` (the same shape), the order is the server's.
+  `SendBody(deviceKey, item | online, positionMs)` refuses at construction a body with both or neither (and a negative position). An online title is an `OfferOnline` with its
+  `title` and `poster` set (they are absent from what a TV receives; a movie's season/episode are 0).
+- Tests: `SendToApiTest` (MockWebServer: order, 404/405, the two bodies, exactly one of item/online, 403/404/503 text), `PhonePlatformTest` (Robolectric over the real
+  `AntresolMobileApp`: `android` in the sign-in, one report, an older server asked again; it clears the session's DataStore first, which outlives the app between tests).
+
 ## The Family's «Продолжить» and the member's own mark (Family & TV)
 
 - Core v0.8.44: a «Продолжить» card of the Family profile that is a member's own place carries `viewer`

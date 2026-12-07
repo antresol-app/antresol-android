@@ -69,6 +69,10 @@ import app.antresol.core.model.AcceptedOffer
 import app.antresol.core.model.RunResult
 import app.antresol.core.model.QualityInfo
 import app.antresol.core.model.SearchResults
+import app.antresol.core.model.SendBody
+import app.antresol.core.model.SendResult
+import app.antresol.core.model.SendTarget
+import app.antresol.core.model.SendTargets
 import app.antresol.core.model.SetupStatus
 import app.antresol.core.model.StepRequest
 import app.antresol.core.model.TitleInfo
@@ -774,6 +778,22 @@ class AntresolClient(
     /** `POST /api/sendto/{id}/decline`: «Не сейчас». */
     suspend fun declineOffer(id: Long) =
         sendNoContent("POST", url(listOf("api", "sendto", id.toString(), "decline")), null)
+
+    /**
+     * `GET /api/sendto/targets`: the TVs this profile may send to, as the server lists them (the last used first). A
+     * server without offers (404, 405) has none.
+     */
+    suspend fun sendTargets(): List<SendTarget> = try {
+        get<SendTargets>("api/sendto/targets").targets
+    } catch (e: ApiException) {
+        if (e.status == 404 || e.status == 405) emptyList() else throw e
+    }
+
+    /**
+     * `POST /api/sendto`: sends a place to a TV. Refusals carry the server's text: 403 (the TV's profile may not play
+     * it: «На «Проектор» нельзя: …»), 404 (the TV is gone), 503 (the title service is down).
+     */
+    suspend fun sendOffer(body: SendBody): SendResult = post("api/sendto", jsonBody(body))
 
     // endregion
 

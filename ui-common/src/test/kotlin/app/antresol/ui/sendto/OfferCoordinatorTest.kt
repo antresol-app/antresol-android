@@ -6,6 +6,9 @@ import app.antresol.core.model.AcceptedOffer
 import app.antresol.core.model.Offer
 import app.antresol.core.model.OfferItem
 import app.antresol.core.model.OfferOnline
+import app.antresol.core.model.SendBody
+import app.antresol.core.model.SendResult
+import app.antresol.core.model.SendTarget
 import app.antresol.core.model.OfferSender
 import app.antresol.core.model.RunRequest
 import app.antresol.core.sendto.SendToApi
@@ -60,6 +63,11 @@ class OfferCoordinatorTest {
         override suspend fun decline(id: Long) {
             declined += id
         }
+
+        // The TV only receives; sending is the phone's.
+        override suspend fun targets(): List<SendTarget> = emptyList()
+
+        override suspend fun send(body: SendBody): SendResult = error("a TV does not send")
     }
 
     private class FakePlayer : OfferPlayer {

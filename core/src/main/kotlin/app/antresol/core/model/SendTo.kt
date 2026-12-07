@@ -18,6 +18,8 @@ data class OfferItem(val id: Long)
 /**
  * An addon's title an offer carries: its way and the play-ref of `x/app/run` (the only form of it). The addon's id and
  * the way's id come from the offer; the app never names them itself. A movie's [season] and [episode] are 0.
+ * [title] and [poster] are what the sender shows of it: set when an offer is sent (the poster as the server's
+ * `/api/images/` address), and absent from what a TV receives (the [Offer] carries them itself).
  */
 @Serializable
 data class OfferOnline(
@@ -28,6 +30,8 @@ data class OfferOnline(
     val season: Int = 0,
     val episode: Int = 0,
     val ref: String,
+    val title: String? = null,
+    val poster: String? = null,
 ) {
     /** `POST x/app/run` that plays the offer's stream from [startSec]: the ref as it is, no chooser. */
     fun runRequest(startSec: Double, maxHeight: Int? = null): RunRequest {
@@ -81,3 +85,43 @@ data class PendingOffer(val offer: Offer)
  */
 @Serializable
 data class AcceptedOffer(val item: OfferItem? = null, val online: OfferOnline? = null, val positionMs: Long = 0)
+
+/** A TV a profile may send a title to (`GET /api/sendto/targets` → `targets`): [deviceKey] names it in [SendBody]. */
+@Serializable
+data class SendTarget(
+    val deviceKey: String,
+    val name: String = "",
+    val model: String = "",
+    val platform: String = "",
+    /** The profile the TV is on now (same shape as an offer's sender). */
+    val profile: OfferSender = OfferSender(),
+    /** When the TV was last on (RFC 3339). */
+    val lastSeen: String = "",
+    /** When this profile last sent to it (RFC 3339); null when it never did. */
+    val lastUsed: String? = null,
+)
+
+/** `GET /api/sendto/targets`'s answer: most recently used first, then the one on most recently. */
+@Serializable
+data class SendTargets(val targets: List<SendTarget> = emptyList())
+
+/**
+ * `POST /api/sendto`'s body: the place being watched, for the TV named by [deviceKey]. Exactly one of [item] (a library
+ * title) and [online] (an addon's title, with its play-ref); [positionMs] is where it stands.
+ */
+@Serializable
+data class SendBody(
+    val deviceKey: String,
+    val item: OfferItem? = null,
+    val online: OfferOnline? = null,
+    val positionMs: Long = 0,
+) {
+    init {
+        require((item == null) != (online == null)) { "a send carries exactly one of item and online" }
+        require(positionMs >= 0) { "positionMs is not negative" }
+    }
+}
+
+/** `POST /api/sendto`'s answer: the offer [id], the TV's name for the «Sent to {device}» toast, and when it lapses. */
+@Serializable
+data class SendResult(val id: Long, val deviceName: String = "", val expiresAt: String = "")

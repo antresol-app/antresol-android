@@ -156,7 +156,10 @@ fun ProfilesScreen(
                     return@launch
                 }
                 when (val need = session.gate(profile)) {
-                    ProfileGate.Need.None -> passwordFor = profile.id // resume said a confirmation is needed after all
+                    // Not reachable by the rules: resume answers false only when a confirmation is needed, which the gate
+                    // says too. Were the two ever to differ (a token forgotten in between), no password step is opened for
+                    // a profile that asks for none: select again, which decides afresh (it signs in, or stays on the picker).
+                    ProfileGate.Need.None -> session.resume(profile)
                     is ProfileGate.Need.Confirm -> {
                         members = if (profile.isFamily) familyMembers(session, profile) else emptyList()
                         membersOf = profile.id

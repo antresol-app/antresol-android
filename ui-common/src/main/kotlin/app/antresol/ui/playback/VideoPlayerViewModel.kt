@@ -950,8 +950,8 @@ open class VideoPlayerViewModel(
     suspend fun sendPayload(deviceKey: String = ""): SendBody? {
         val way = when (val current = currentWay) {
             null, is WayPlayback.Input -> current
-            // the stream that plays now (its last answer), once it opened
-            is WayPlayback.Direct -> wayDirect?.takeIf { it.addonId == current.addonId } ?: return null
+            // the stream that plays now (its last answer), once it opened: none while another source opens in its place
+            is WayPlayback.Direct -> wayDirect?.takeIf { it.addonId == current.addonId && !isSwitching } ?: return null
         }
         val itemId = if (way == null) item?.id ?: 0L else 0L
         return SendPayload.body(deviceKey, itemId, way, reportedPositionMs())

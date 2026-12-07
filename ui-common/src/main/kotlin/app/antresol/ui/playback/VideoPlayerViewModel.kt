@@ -86,6 +86,7 @@ import app.antresol.ui.sendto.SendPayload
 import app.antresol.core.ways.waysApi
 import app.antresol.core.ways.wayPlaybackApi
 import app.antresol.ui.R
+import app.antresol.ui.family.OwnMarkAddons
 import app.antresol.ui.family.FamilyModel
 import app.antresol.ui.userMessage
 import kotlinx.coroutines.CancellationException
@@ -627,19 +628,18 @@ open class VideoPlayerViewModel(
 
     /** [own] with the addons that play its title (by the movie's or the series' TMDB id); as it is when none do. */
     private suspend fun withOwnAddons(own: OwnMarkReturn): OwnMarkReturn {
-        val source = ownMarkWays ?: return own
+        val addons = OwnMarkAddons(client, ownMarkWays ?: return own)
         val kind = if (own.seriesId == null) Kind.MOVIE else Kind.SERIES
-        return try {
-            val ways = source.get()
-            if (ways.watchWays(WayTarget(kind, 0, inLibrary = true)).isEmpty()) return own
-            val tmdbId = (own.seriesId?.let { client.item(it).tmdbId } ?: item?.tmdbId)?.takeIf { it > 0 } ?: return own
-            val target = WayTarget(kind, tmdbId, inLibrary = true)
-            own.copy(target = target, addons = ways.watchWays(target).map { it.addonId }.distinct())
+        // the TMDB id is asked for only when an addon plays such titles at all
+        if (addons.addonsFor(WayTarget(kind, 0, inLibrary = true)).isEmpty()) return own
+        val tmdbId = try {
+            (own.seriesId?.let { client.item(it).tmdbId } ?: item?.tmdbId)?.takeIf { it > 0 }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            own
-        }
+            null
+        } ?: return own
+        return addons.withAddons(own, WayTarget(kind, tmdbId, inLibrary = true))
     }
 
     /**

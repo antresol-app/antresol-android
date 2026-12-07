@@ -270,8 +270,10 @@ class VideoPlayerActivity : MobileActivity() {
             context.startActivity(Intent(context, VideoPlayerActivity::class.java).putExtra(EXTRA_WAY, token))
         }
 
-        /** Plays a movie or episode; a series or season id plays its next episode. */
-        /** Plays [itemId]; [asksOwnMark] false: the page that starts it offered a Family member's own mark itself. */
+        /**
+         * Plays a movie or episode; a series or season id plays its next episode. [asksOwnMark] false: the page that starts it
+         * offered a Family member's own mark itself.
+         */
         fun start(context: Context, itemId: Long, resume: ResumeMode, asksOwnMark: Boolean = true) {
             context.startActivity(
                 Intent(context, VideoPlayerActivity::class.java)

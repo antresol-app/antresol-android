@@ -41,6 +41,7 @@ import app.antresol.core.ways.WaysController
 import app.antresol.core.ways.WaysSource
 import app.antresol.core.ways.waysApi
 import app.antresol.ui.family.FamilyModel
+import app.antresol.ui.family.OwnMarkAddons
 import app.antresol.ui.requests.TitleRequest
 import app.antresol.ui.trailers.Trailers
 import app.antresol.core.playback.Episodes
@@ -189,7 +190,8 @@ class DetailViewModel(
     /** «Семья»: where the other profiles are in what this page shows (nobody for a kid or music; a title off the library: in the addons' histories). */
     val family = FamilyModel(client.familyApi(), viewModelScope)
 
-    private val waysOfSession = waysSource
+    /** The addons' side of «Вернуться к своей отметке». */
+    private val ownMarkAddons = OwnMarkAddons(client, waysSource)
 
     /** A Family member's own mark in an addon's history of a title off the library (`x/app/own`); null for none. */
     var addonOwnMark: OwnMarkReturn? by mutableStateOf(null)
@@ -248,34 +250,11 @@ class DetailViewModel(
      * is offered. An addon that keeps no marks (no route), or does not answer, offers none.
      */
     private fun loadAddonOwnMark(model: DetailModel) {
-        val source = waysOfSession ?: return
         val tmdbId = model.video?.tmdbId?.takeIf { it > 0 } ?: return
         if (model.card.kind != Kind.MOVIE && model.card.kind != Kind.SERIES) return
         val target = WayTarget(model.card.kind, tmdbId, inLibrary = false)
         addonOwnJob?.cancel()
-        addonOwnJob = viewModelScope.launch {
-            val addons = try {
-                source.get().watchWays(target).map { it.addonId }.distinct()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
-            for (addon in addons) {
-                val answer = try {
-                    client.addonOwn(addon, target.kind, target.tmdbId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
-                OwnMarkReturn.addon(answer, addon, target)?.let {
-                    addonOwnMark = it
-                    return@launch
-                }
-            }
-            addonOwnMark = null
-        }
+        addonOwnJob = viewModelScope.launch { addonOwnMark = ownMarkAddons.offered(target)?.mark }
     }
 
     /**
@@ -308,18 +287,9 @@ class DetailViewModel(
 
     /** A library mark with the addons that play the page's movie or series (their histories a Family wrote too). */
     private suspend fun withOwnAddons(own: OwnMarkReturn, model: DetailModel): OwnMarkReturn {
-        val source = waysOfSession ?: return own
         val tmdbId = model.video?.tmdbId?.takeIf { it > 0 } ?: return own
         if (model.card.kind != Kind.MOVIE && model.card.kind != Kind.SERIES) return own
-        val target = WayTarget(model.card.kind, tmdbId, inLibrary = true)
-        val addons = try {
-            source.get().watchWays(target).map { it.addonId }.distinct()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            emptyList()
-        }
-        return own.copy(target = target, addons = addons)
+        return ownMarkAddons.withAddons(own, WayTarget(model.card.kind, tmdbId, inLibrary = true))
     }
 
     /** Re-reads the page in place (back from the player); failures keep what is shown. */

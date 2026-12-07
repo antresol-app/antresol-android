@@ -170,7 +170,7 @@ class LanPairingUiTest {
         var starts = 0
         val devices = mutableListOf<DeviceInfo>()
 
-        override suspend fun start(device: DeviceInfo): PairStart {
+        override suspend fun start(device: DeviceInfo, userId: Long?): PairStart {
             starts++
             devices += device
             return PairStart(

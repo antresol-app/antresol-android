@@ -17,13 +17,14 @@ import java.time.format.DateTimeParseException
 
 /** The two TV calls of QR sign-in, so the flow can be tested without a server. */
 interface PairingApi {
-    suspend fun start(device: DeviceInfo): PairStart
+    /** [userId]: the profile the code is for (null: the phone picks). */
+    suspend fun start(device: DeviceInfo, userId: Long? = null): PairStart
 
     suspend fun poll(secret: String): PairPoll
 }
 
 fun AntresolClient.pairingApi(): PairingApi = object : PairingApi {
-    override suspend fun start(device: DeviceInfo): PairStart = pairStart(device)
+    override suspend fun start(device: DeviceInfo, userId: Long?): PairStart = pairStart(device, userId)
 
     override suspend fun poll(secret: String): PairPoll = pairPoll(secret)
 }
@@ -70,6 +71,9 @@ sealed interface PairingState {
 
     /** `start` failed ([error]: network or server); trying again at [retryAtMs]. */
     data class Retrying(val error: Throwable, val retryAtMs: Long) : PairingState
+
+    /** The profile the code was for is gone (`start` answered 400): the flow ends, back to the profile picker. */
+    data object TargetGone : PairingState
 }
 
 /**
@@ -85,6 +89,9 @@ sealed interface PairingState {
  *
  * Collect it while the screen is visible; cancelling stops polling (the code simply expires).
  * There is one poller per collection, as the contract requires.
+ *
+ * [targetUserId] binds every code (a new one after expiry too) to that profile; a 400 on such a `start` means the
+ * profile is gone, and ends the flow with [PairingState.TargetGone] instead of retrying.
  */
 class PairingFlow(
     private val api: PairingApi,
@@ -93,6 +100,7 @@ class PairingFlow(
     private val retryMs: Long = 5_000,
     private val maxTtlMs: Long = DEFAULT_TTL_MS + 60_000,
     initial: StartedPairing? = null,
+    private val targetUserId: Long? = null,
 ) {
     /**
      * A code the TV already started (setup by phone): the first collection shows and polls it
@@ -104,7 +112,12 @@ class PairingFlow(
         while (true) {
             val handedOver = handedOver.getAndSet(null)
             if (handedOver == null) emit(PairingState.Starting)
-            val started = handedOver?.start ?: startOrNull() ?: continue
+            val started = handedOver?.start ?: startOrNull() ?: if (targetGone) {
+                emit(PairingState.TargetGone)
+                return@flow
+            } else {
+                continue
+            }
             val receivedAt = handedOver?.receivedAtMs ?: now()
             val deadline = receivedAt + ttlMs(started.expiresAt, receivedAt)
             emit(PairingState.Pending(normalizedCode(started.code), started.url, started.serverId, deadline))
@@ -118,15 +131,26 @@ class PairingFlow(
         }
     }
 
-    /** One `start`; on failure emits [PairingState.Retrying], waits and returns null. */
+    /** Set when a bound `start` answered 400: the profile is gone. */
+    private var targetGone = false
+
+    /**
+     * One `start`; on failure emits [PairingState.Retrying], waits and returns null. A bound `start` answered 400
+     * returns null at once with [targetGone] set.
+     */
     private suspend fun FlowCollector<PairingState>.startOrNull(): PairStart? {
         val error: Exception
         var waitMs = retryMs
+        targetGone = false
         try {
-            return api.start(device())
+            return api.start(device(), targetUserId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiException) {
+            if (targetUserId != null && e.status == 400) {
+                targetGone = true
+                return null
+            }
             error = e
             if (e.retryAfterSec != null) waitMs = e.retryAfterSec * 1000
         } catch (e: IOException) {

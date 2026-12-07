@@ -59,6 +59,9 @@ import app.antresol.core.model.PlaylistDetail
 import app.antresol.core.model.PlaylistList
 import app.antresol.core.model.PlaylistPatch
 import app.antresol.core.model.Profile
+import app.antresol.core.model.ProfileMember
+import app.antresol.core.model.TvSignInAnswer
+import app.antresol.core.session.TvSignInMode
 import app.antresol.core.model.Progress
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.model.Quality
@@ -117,6 +120,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -180,9 +184,35 @@ class AntresolClient(
 
     suspend fun profiles(): List<Profile> = get("api/profiles")
 
-    /** Exchanges a profile (and password) for a device token, and starts using it. */
-    suspend fun signIn(userId: Long, password: String?, device: DeviceInfo): TokenResponse {
-        val body = TokenRequest(userId = userId, password = password?.takeIf { it.isNotEmpty() }, device = device)
+    /**
+     * The adult members of the «Семья» profile [familyId], for its «a member's password» sign-in. 404 when it is not a
+     * «Семья» (or on a server without the call).
+     */
+    suspend fun familyMembers(familyId: Long): List<ProfileMember> = get("api/profiles/$familyId/members")
+
+    /**
+     * «Вход на ТВ», `GET /api/auth/tv-signin` (no auth). Only a 404 proves a server from before the setting ([TvSignInMode.Legacy]);
+     * any other failure answers [fallback] (the mode this server named last).
+     */
+    suspend fun tvSignInMode(fallback: TvSignInMode): TvSignInMode = tvSignInModeOrNull() ?: fallback
+
+    /** [tvSignInMode], null when the server did not say (a failure other than 404). */
+    internal suspend fun tvSignInModeOrNull(): TvSignInMode? = try {
+        if (get<TvSignInAnswer>("api/auth/tv-signin").tvRememberProfiles) TvSignInMode.Remember else TvSignInMode.Ask
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        if (e.isNotFound) TvSignInMode.Legacy else null
+    } catch (_: Exception) {
+        null // no network, or an answer that is not the setting's
+    }
+
+    /**
+     * Exchanges a profile (and password) for a device token, and starts using it. With [memberId] the «Семья» [userId]
+     * is opened with that member's own [password].
+     */
+    suspend fun signIn(userId: Long, password: String?, device: DeviceInfo, memberId: Long? = null): TokenResponse {
+        val body = TokenRequest(userId = userId, password = password?.takeIf { it.isNotEmpty() }, device = device, memberId = memberId)
         val response: TokenResponse = post("api/auth/token", jsonBody(body), reportUnauthorized = false)
         token = response.token
         return response
@@ -239,9 +269,12 @@ class AntresolClient(
 
     // region QR sign-in (TV pairing)
 
-    /** TV, no auth: opens a pairing request. 429 (with `Retry-After`) when this address already has 3 open. */
-    suspend fun pairStart(device: DeviceInfo): PairStart =
-        post("api/auth/pair/start", jsonBody(PairStartRequest(device)), reportUnauthorized = false)
+    /**
+     * TV, no auth: opens a pairing request, bound to the profile [userId] when given (400 when it is gone). 429 (with
+     * `Retry-After`) when this address already has 3 open.
+     */
+    suspend fun pairStart(device: DeviceInfo, userId: Long? = null): PairStart =
+        post("api/auth/pair/start", jsonBody(PairStartRequest(device, userId)), reportUnauthorized = false)
 
     /** TV, no auth: one poll. 410 is an answer here (denied / expired), not an error. */
     suspend fun pairPoll(secret: String): PairPoll {

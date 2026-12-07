@@ -73,6 +73,11 @@ private const val HTTPS_PROBE_SECONDS = 8L
  *   dropped, back to [AuthState.ChooseProfile]) only when `/api/me` answers 401 too.
  *
  * [deviceInfo] builds the `device` block for a device id (name such as "Android TV (Model)").
+ *
+ * [tv]: the TV app, which follows the server's «Вход на ТВ» ([TvSignInMode]): [gate] says when a switch needs a
+ * confirmation, and the TV remembers per server whether its last active profile was a kid's and which mode the server
+ * named last ([SessionState.lastKid], [SessionState.lastMode]). The phone passes false: a password profile is asked
+ * at every switch into it, and its token is revoked when the phone leaves it, as before.
  */
 class SessionManager(
     private val store: SessionStore,
@@ -80,6 +85,7 @@ class SessionManager(
     private val language: () -> String,
     private val scope: CoroutineScope,
     private val httpClient: OkHttpClient = AntresolClient.defaultHttpClient(),
+    private val tv: Boolean = false,
 ) {
     private val _state = MutableStateFlow<AuthState>(AuthState.Starting)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -102,6 +108,7 @@ class SessionManager(
 
     /** Loads the stored session and decides the first screen. */
     suspend fun restore() {
+        screenMode = null
         val saved = store.load()
         val serverUrl = saved.serverUrl
         val serverId = saved.serverId
@@ -172,6 +179,7 @@ class SessionManager(
 
     /** Makes a [check]ed server the current one, exactly like a typed address: the profile picker follows. */
     suspend fun use(server: CheckedServer) = mutex.withLock {
+        screenMode = null
         store.update { it.connected(server.baseUrl, server.health.serverId) }
         clientFor(server.baseUrl).token = null
         _state.value = AuthState.ChooseProfile(server.baseUrl, server.health.serverId)
@@ -231,16 +239,69 @@ class SessionManager(
     /** The profile picker of the current server (no auth). */
     suspend fun profiles(): List<Profile> = requireClient().profiles()
 
+    /** The mode the picker open now follows (asked once per opening of the picker); [TvSignInMode.Legacy] on the phone. */
+    @Volatile
+    private var screenMode: TvSignInMode? = null
+
     /**
-     * Signs in without asking anything when possible: re-uses a saved token of a passwordless
-     * profile, or signs in a passwordless profile directly. Returns false when a password is needed.
-     * Saved tokens of password profiles are never re-used, so switching into them always asks.
+     * «Вход на ТВ» for the profile picker open now: asked from the server once per opening of the picker (a new
+     * answer is kept as [SessionState.lastMode]); when it cannot be asked, the mode this server named last, else
+     * [TvSignInMode.Ask]. Always [TvSignInMode.Legacy] on the phone, without asking.
+     */
+    suspend fun signInMode(): TvSignInMode {
+        if (!tv) return TvSignInMode.Legacy
+        screenMode?.let { return it }
+        val serverId = (_state.value as? AuthState.ChooseProfile)?.serverId ?: store.load().serverId
+        val answered = client?.tvSignInModeOrNull()
+        if (answered != null && serverId != null) store.update { it.withLastMode(serverId, answered) }
+        val mode = answered ?: serverId?.let { TvSignInMode.of(store.load().lastMode[it]) } ?: TvSignInMode.Ask
+        if (_state.value is AuthState.ChooseProfile) screenMode = mode
+        return mode
+    }
+
+    /**
+     * What picking [profile] on the profile picker needs ([ProfileGate]). The profile the picker was opened over is
+     * not asked here: [resume] returns to it first. Kept tokens are those of the token store; a «Семья» asks the server
+     * for its adult members only when that decides whether «Enter Password» is offered.
+     */
+    suspend fun gate(profile: Profile): ProfileGate.Need {
+        val chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
+        val mode = signInMode()
+        val state = store.load()
+        val kept = state.savedOn(chooser.serverId)
+        val fromKid = ProfileGate.fromKid(chooser.switchingFrom?.user?.isKid, state.lastKid[chooser.serverId], kept.isNotEmpty())
+        val hasStoredToken = kept.any { it.userId == profile.id }
+        val membersDecide = mode == TvSignInMode.Remember && fromKid && profile.isFamily && !profile.isKid && !profile.hasPassword
+        val hasPasswordMembers = membersDecide && try {
+            requireClient().familyMembers(profile.id).any { it.hasPassword }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            false // the phone confirms: no member to offer
+        }
+        return ProfileGate.need(profile, mode, fromKid, hasStoredToken, hasPasswordMembers)
+    }
+
+    /**
+     * Signs in without asking anything when possible, and returns false when a confirmation (QR or password) is needed.
+     *
+     * - The profile «Switch Profile» was opened from: back to it, never asked.
+     * - The phone, and the TV unless the server says «Помнить всех»: a saved token of a passwordless profile is re-used,
+     *   or the profile signs in directly; a password profile is always asked (its saved tokens are never re-used).
+     * - The TV in [TvSignInMode.Remember], when [gate] asks nothing: the saved token, a password profile's too. One the
+     *   server refused (401) is forgotten; a password profile then answers false ([gate] asks for a confirmation now).
      */
     suspend fun resume(profile: Profile): Boolean {
         val chooser = _state.value as? AuthState.ChooseProfile ?: return false
         // The profile «Switch Profile» was opened from: back to it, no password asked.
         if (chooser.switchingFrom?.session?.userId == profile.id) return cancelSwitch()
-        if (profile.hasPassword) return false
+        val mode = signInMode()
+        val keepsTokens = mode == TvSignInMode.Remember
+        if (keepsTokens) {
+            if (gate(profile) != ProfileGate.Need.None) return false
+        } else if (profile.hasPassword) {
+            return false
+        }
         val saved = store.load().tokenFor(chooser.serverId, profile.id)
         if (saved != null && saved.serverUrl == chooser.serverUrl) {
             // Its own client: the session being switched from keeps its token on the shared one.
@@ -254,20 +315,30 @@ class SessionManager(
             }
             if (user != null) {
                 activate(saved.copy(userName = user.name, avatar = user.avatar, photo = user.photo), user)
-                retire(chooser)
+                retire(chooser, mode)
                 return true
             }
         }
+        if (profile.hasPassword) return false // its kept token was refused: confirm again
         signIn(profile, null)
         return true
     }
 
     /** Exchanges [profile] and [password] for a device token. Throws [ApiException] (401 = wrong password). */
-    suspend fun signIn(profile: Profile, password: String?) {
+    suspend fun signIn(profile: Profile, password: String?) = signIn(profile, password, memberId = null)
+
+    /**
+     * Opens the «Семья» [family] with the password of its adult member [memberId]. Throws [ApiException] (401 = wrong
+     * password) as [signIn].
+     */
+    suspend fun signInAsMember(family: Profile, memberId: Long, password: String) = signIn(family, password, memberId)
+
+    private suspend fun signIn(profile: Profile, password: String?, memberId: Long?) {
         val chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
         val client = requireClient()
+        val mode = signInMode()
         // A failed sign-in (wrong password) leaves the token of the session being switched from on the client.
-        val response = client.signIn(profile.id, password, deviceInfo(store.deviceId()))
+        val response = client.signIn(profile.id, password, deviceInfo(store.deviceId()), memberId)
         val session = StoredSession(
             serverUrl = chooser.serverUrl,
             serverId = chooser.serverId,
@@ -278,7 +349,7 @@ class SessionManager(
             photo = response.user.photo,
         )
         activate(session, response.user)
-        retire(chooser)
+        retire(chooser, mode)
     }
 
     /** The `device` block this install sends with a sign-in (also the TV's QR sign-in request). */
@@ -292,6 +363,7 @@ class SessionManager(
     suspend fun signInWithPairing(token: String, user: Me, serverId: String? = null) {
         val chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
         require(serverId.isNullOrBlank() || serverId.equals(chooser.serverId, ignoreCase = true)) { "Token of another server" }
+        val mode = signInMode()
         activate(
             StoredSession(
                 serverUrl = chooser.serverUrl,
@@ -304,7 +376,7 @@ class SessionManager(
             ),
             user,
         )
-        retire(chooser)
+        retire(chooser, mode)
     }
 
     /**
@@ -313,33 +385,60 @@ class SessionManager(
      */
     suspend fun switchProfile() = mutex.withLock {
         val signedIn = _state.value as? AuthState.SignedIn ?: return@withLock
+        screenMode = null
         _state.value = AuthState.ChooseProfile(signedIn.session.serverUrl, signedIn.session.serverId, switchingFrom = signedIn)
     }
 
     /** Back on the picker [switchProfile] opened: the session it was opened over again. False when there is none. */
     suspend fun cancelSwitch(): Boolean = mutex.withLock {
         val from = (_state.value as? AuthState.ChooseProfile)?.switchingFrom ?: return@withLock false
+        screenMode = null
         client?.token = from.session.token
         _state.value = from
         true
     }
 
     /**
-     * After another profile signed in from [chooser]: the token of a password profile it switched
-     * from is revoked with its own Bearer (it is never re-used without the password); a
-     * passwordless one stays saved for a quick switch back.
+     * After another profile signed in from [chooser] in [mode]:
+     *
+     * - [TvSignInMode.Remember]: nothing is revoked, every token stays for a switch back.
+     * - Otherwise the token of a password profile it switched from is revoked with its own Bearer (it is never re-used
+     *   without the password); a passwordless one stays saved for a quick switch back.
+     * - [TvSignInMode.Ask] on the TV also clears what «Помнить всех» kept: every other saved token of a password
+     *   profile on this server is revoked with its own Bearer and forgotten (which have a password: `/api/profiles`;
+     *   without an answer it waits for the next switch).
      */
-    private suspend fun retire(chooser: AuthState.ChooseProfile) {
-        val from = chooser.switchingFrom ?: return
-        val old = from.session
-        if (old.userId == (_state.value as? AuthState.SignedIn)?.session?.userId) return
-        if (from.user?.hasPassword != true) return
+    private suspend fun retire(chooser: AuthState.ChooseProfile, mode: TvSignInMode) {
+        if (mode == TvSignInMode.Remember) return
+        val incoming = (_state.value as? AuthState.SignedIn)?.session?.userId
+        chooser.switchingFrom?.let { from ->
+            val old = from.session
+            if (old.userId != incoming && from.user?.hasPassword == true) revokeAndForget(old)
+        }
+        if (mode == TvSignInMode.Ask) sweepKeptPasswordTokens(chooser.serverId, incoming)
+    }
+
+    private suspend fun sweepKeptPasswordTokens(serverId: String, incoming: Long?) {
+        val kept = store.load().savedOn(serverId).filter { it.userId != incoming }
+        if (kept.isEmpty()) return
+        val withPassword = try {
+            requireClient().profiles().filter { it.hasPassword }.map { it.id }.toSet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IOException) {
+            return
+        }
+        kept.filter { it.userId in withPassword }.forEach { revokeAndForget(it) }
+    }
+
+    /** Revokes [session]'s token with its own Bearer (best effort) and forgets it. */
+    private suspend fun revokeAndForget(session: StoredSession) {
         try {
-            AntresolClient(old.serverUrl, httpClient, language, token = old.token).logout()
+            AntresolClient(session.serverUrl, httpClient, language, token = session.token).logout()
         } catch (_: IOException) {
             // Offline or already revoked: forgetting it here is what matters.
         }
-        store.update { it.forgotten(old.serverId, old.userId) }
+        store.update { it.forgotten(session.serverId, session.userId) }
     }
 
     /** Revokes the token on the server (best effort) and returns to the profile picker. */
@@ -352,14 +451,17 @@ class SessionManager(
             // Offline or already revoked: forgetting the token locally is what matters.
         }
         mutex.withLock {
+            // What the TV remembers (the kid guard, the mode) stays: only the token goes.
             store.update { it.forgotten(signedIn.session.serverId, signedIn.session.userId) }
             client?.token = null
+            screenMode = null
             _state.value = AuthState.ChooseProfile(signedIn.session.serverUrl, signedIn.session.serverId)
         }
     }
 
     /** Leaves the current server so another address can be entered. Saved tokens stay. */
     suspend fun changeServer() = mutex.withLock {
+        screenMode = null
         store.update { it.disconnected() }
         client?.token = null
         _state.value = AuthState.NoServer
@@ -387,14 +489,14 @@ class SessionManager(
             when (val now = _state.value) {
                 is AuthState.SignedIn -> {
                     if (now.session.token != session.token) return
-                    // Nothing to write when the name, avatar and photo are the stored ones (every launch).
-                    if (session != now.session) store.update { it.signedIn(session) }
+                    // Nothing to write when the name, avatar, photo and kid flag are the stored ones (every launch).
+                    keep(session, changed = session != now.session, user.isKid)
                     _state.value = AuthState.SignedIn(session, user)
                 }
                 is AuthState.ChooseProfile -> {
                     val from = now.switchingFrom ?: return
                     if (from.session.token != session.token) return
-                    if (session != from.session) store.update { it.signedIn(session) }
+                    keep(session, changed = session != from.session, user.isKid)
                     _state.value = now.copy(switchingFrom = AuthState.SignedIn(session, user))
                 }
                 else -> return
@@ -412,8 +514,22 @@ class SessionManager(
         if (user.deviceHistory != history) _state.value = signedIn.copy(user = user.copy(deviceHistory = history))
     }
 
+    /**
+     * Stores [session] when it [changed], and on the TV whether it is a kid's ([SessionState.lastKid]) when that
+     * differs from the stored flag (a session restored at launch, or signed in before the app kept the flag).
+     */
+    private suspend fun keep(session: StoredSession, changed: Boolean, kid: Boolean) {
+        val kidChanged = tv && store.load().lastKid[session.serverId] != kid
+        if (!changed && !kidChanged) return
+        store.update { state ->
+            val stored = if (changed) state.signedIn(session) else state
+            if (tv) stored.withLastKid(session.serverId, kid) else stored
+        }
+    }
+
     private suspend fun activate(session: StoredSession, user: Me) = mutex.withLock {
-        store.update { it.signedIn(session) }
+        screenMode = null
+        store.update { state -> state.signedIn(session).let { if (tv) it.withLastKid(session.serverId, user.isKid) else it } }
         client?.token = session.token
         _state.value = AuthState.SignedIn(session, user)
         reportPlatformInBackground(session)
@@ -469,6 +585,7 @@ class SessionManager(
         val session = sessionOf(current)?.takeIf { it.token == token } ?: return@withLock
         store.update { it.forgotten(session.serverId, session.userId) }
         if (client?.token == token) client?.token = null
+        if (current !is AuthState.ChooseProfile) screenMode = null
         _state.value = when (current) {
             // Already on the picker: it just can no longer go back.
             is AuthState.ChooseProfile -> current.copy(switchingFrom = null, notice = AuthNotice.SessionExpired)

@@ -2,9 +2,12 @@ package app.antresol.core.model
 
 import kotlinx.serialization.Serializable
 
-/** `POST /api/auth/pair/start` (TV, no auth). */
+/**
+ * `POST /api/auth/pair/start` (TV, no auth). [userId] binds the code to one profile (the phone that approves signs the
+ * TV in to it); null leaves the choice to the phone. A server answers 400 when that profile is gone.
+ */
 @Serializable
-data class PairStartRequest(val device: DeviceInfo)
+data class PairStartRequest(val device: DeviceInfo, val userId: Long? = null)
 
 /** The answer of `start`: show [url] as the QR and [code] in large text; keep [secret] in memory only. */
 @Serializable

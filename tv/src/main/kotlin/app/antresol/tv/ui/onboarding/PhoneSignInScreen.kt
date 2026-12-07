@@ -219,6 +219,8 @@ private fun CodeAndStatus(
             status = stringResource(R.string.pair_denied)
             statusColor = AntresolColors.Orange
         }
+        // Only a code bound to a profile ends so; this screen's codes are not bound.
+        PairingState.TargetGone -> status = stringResource(R.string.pair_getting_code)
     }
     Text(
         status,

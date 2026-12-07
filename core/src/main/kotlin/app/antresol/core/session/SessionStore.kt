@@ -31,7 +31,23 @@ data class SessionState(
      * signed in before the app said what it runs on is told once, and not again after that.
      */
     val platformSent: Set<String> = emptySet(),
+    /**
+     * TV, per `serverId`: whether the last active profile was a kid's (the guard of a switch into a grown-up's one). It
+     * outlives «Sign Out» and a forgotten token; no key: never recorded.
+     */
+    val lastKid: Map<String, Boolean> = emptyMap(),
+    /** TV, per `serverId`: the [TvSignInMode.key] that server named last (used when it cannot be asked). */
+    val lastMode: Map<String, String> = emptyMap(),
 ) {
+    /** The last active profile on [serverId] was a kid's ([lastKid]). */
+    fun withLastKid(serverId: String, kid: Boolean): SessionState = copy(lastKid = lastKid + (serverId to kid))
+
+    /** [serverId] named [mode] ([lastMode]). */
+    fun withLastMode(serverId: String, mode: TvSignInMode): SessionState = copy(lastMode = lastMode + (serverId to mode.key))
+
+    /** The tokens kept for [serverId]. */
+    fun savedOn(serverId: String): List<StoredSession> = saved.filter { it.serverId == serverId }
+
     fun isPlatformReported(serverId: String, userId: Long): Boolean = platformKey(serverId, userId) in platformSent
 
     /** The server took the platform of the token of this profile. */

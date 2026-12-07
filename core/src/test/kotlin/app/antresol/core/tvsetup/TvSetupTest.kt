@@ -483,7 +483,7 @@ class TvSetupTest {
     fun pairingFlowStartsWithTheHandedOverCode() = runTest {
         var starts = 0
         val api = object : PairingApi {
-            override suspend fun start(device: DeviceInfo): PairStart {
+            override suspend fun start(device: DeviceInfo, userId: Long?): PairStart {
                 starts++
                 return PairStart("XYZ789", "s2", url = "u2", serverId = serverId)
             }

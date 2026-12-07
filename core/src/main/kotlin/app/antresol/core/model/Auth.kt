@@ -26,6 +26,22 @@ data class Profile(
     /** The profile's photo, `/api/profiles/{id}/photo?v=…` (no auth; the version changes with each upload), or "" for the letter. */
     val photo: String = "",
     val hasPassword: Boolean = false,
+    /** A «Семья» profile: the household's shared one, which an adult member may open with their own password. */
+    val isFamily: Boolean = false,
+    val isKid: Boolean = false,
+)
+
+/**
+ * An adult member of a «Семья» profile, `GET /api/profiles/{id}/members` (no auth; kids are never listed). One whose
+ * [hasPassword] is false can only confirm on the phone.
+ */
+@Serializable
+data class ProfileMember(
+    val id: Long,
+    val name: String = "",
+    val avatar: String = "",
+    val photo: String = "",
+    val hasPassword: Boolean = false,
 )
 
 /** The signed-in user, `GET /api/me` and `user` of the token response. */
@@ -85,11 +101,17 @@ data class DeviceInfo(
 @Serializable
 data class DevicePlatformRequest(val platform: String)
 
+/** `GET /api/auth/tv-signin` (no auth): «Вход на ТВ», whether a TV keeps every profile that signed in on it. */
+@Serializable
+data class TvSignInAnswer(val tvRememberProfiles: Boolean = false)
+
 @Serializable
 data class TokenRequest(
     val userId: Long,
     val password: String? = null,
     val device: DeviceInfo,
+    /** A member of the «Семья» [userId] whose own [password] opens it (null: [userId]'s own password). */
+    val memberId: Long? = null,
 )
 
 @Serializable

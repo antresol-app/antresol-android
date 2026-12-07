@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.session.SessionState
 import app.antresol.core.session.StoredSession
+import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +78,21 @@ class DataStoreSessionStoreTest {
         // a state written before the field existed: every token is still to be told
         dataStore.edit { it[STATE] = """{"serverUrl":"http://nas:8420","serverId":"srv","active":{"serverUrl":"http://nas:8420","serverId":"srv","userId":1,"token":"secret-token"}}""" }
         assertFalse(DataStoreSessionStore(dataStore, FakeCipher()).load().isPlatformReported("srv", 1))
+    }
+
+    @Test
+    fun whatTheTvRemembersSurvivesAndAStateWithoutItReadsAsNeverRecorded() = runBlocking {
+        val store = DataStoreSessionStore(dataStore, FakeCipher())
+        store.update { signedIn.withLastKid("srv", true).withLastMode("srv", TvSignInMode.Remember) }
+        val reopened = DataStoreSessionStore(dataStore, FakeCipher()).load()
+        assertEquals(mapOf("srv" to true), reopened.lastKid)
+        assertEquals(mapOf("srv" to "remember"), reopened.lastMode)
+        // a state written before the fields existed
+        dataStore.edit { it[STATE] = """{"serverUrl":"http://nas:8420","serverId":"srv","active":{"serverUrl":"http://nas:8420","serverId":"srv","userId":1,"token":"secret-token"}}""" }
+        val old = DataStoreSessionStore(dataStore, FakeCipher()).load()
+        assertEquals(1L, old.active?.userId)
+        assertNull(old.lastKid["srv"])
+        assertNull(old.lastMode["srv"])
     }
 
     @Test

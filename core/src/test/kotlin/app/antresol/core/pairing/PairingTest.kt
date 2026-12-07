@@ -29,10 +29,12 @@ class PairingTest {
     /** A scripted server: each `start` hands out the next code; `poll` answers from [polls] in order. */
     private class FakeApi(val polls: ArrayDeque<() -> PairPoll>, val startFailures: ArrayDeque<Exception> = ArrayDeque()) : PairingApi {
         var starts = 0
+        val startUsers = mutableListOf<Long?>()
         val pollTimes = mutableListOf<Long>()
         var clock: () -> Long = { 0 }
 
-        override suspend fun start(device: DeviceInfo): PairStart {
+        override suspend fun start(device: DeviceInfo, userId: Long?): PairStart {
+            startUsers += userId
             startFailures.removeFirstOrNull()?.let { throw it }
             starts++
             return PairStart(
@@ -51,9 +53,9 @@ class PairingTest {
         }
     }
 
-    private fun TestScope.flow(api: FakeApi): PairingFlow {
+    private fun TestScope.flow(api: FakeApi, targetUserId: Long? = null): PairingFlow {
         api.clock = { currentTime }
-        return PairingFlow(api, { device }, now = { currentTime })
+        return PairingFlow(api, { device }, targetUserId = targetUserId, now = { currentTime })
     }
 
     @Test
@@ -95,7 +97,7 @@ class PairingTest {
         var renewed = false
         val api = object : PairingApi {
             var starts = 0
-            override suspend fun start(device: DeviceInfo): PairStart {
+            override suspend fun start(device: DeviceInfo, userId: Long?): PairStart {
                 starts++
                 return PairStart("ABC23$starts".replace("1", "4").replace("2", "5"), "s$starts", "bad date", 2, "http://h/pair?code=x")
             }
@@ -109,6 +111,38 @@ class PairingTest {
         // The first code lived its full 5 minutes before the new start.
         val second = states.filterIsInstance<PairingState.Pending>()[1]
         assertEquals(PairingFlow.DEFAULT_TTL_MS * 2, second.deadlineMs)
+    }
+
+    @Test
+    fun aBoundCodeKeepsItsProfileAcrossNewCodes() = runTest {
+        val api = FakeApi(ArrayDeque(listOf({ PairPoll.Expired("Код устарел") }, { PairPoll.Approved("tok", kid) })))
+        val states = flow(api, targetUserId = 7).states().toList()
+        assertEquals(listOf<Long?>(7, 7), api.startUsers)
+        assertTrue(states.last() is PairingState.Approved)
+        // unbound: the phone picks
+        val free = FakeApi(ArrayDeque(listOf({ PairPoll.Approved("tok", kid) })))
+        flow(free).states().toList()
+        assertEquals(listOf<Long?>(null), free.startUsers)
+    }
+
+    @Test
+    fun aBoundStartRefusedWith400EndsAsTargetGone() = runTest {
+        val api = FakeApi(ArrayDeque(), startFailures = ArrayDeque(listOf(ApiException(400, "no such profile"))))
+        val states = flow(api, targetUserId = 7).states().toList()
+        assertEquals(listOf(PairingState.Starting, PairingState.TargetGone), states)
+        assertEquals(1, api.startUsers.size) // no retry every 5 s
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun anUnboundStartRefusedWith400IsRetried() = runTest {
+        val api = FakeApi(
+            ArrayDeque(listOf({ PairPoll.Approved("tok", kid) })),
+            startFailures = ArrayDeque(listOf(ApiException(400, "bad device"))),
+        )
+        val states = flow(api).states().toList()
+        assertEquals(1, states.filterIsInstance<PairingState.Retrying>().size)
+        assertTrue(states.last() is PairingState.Approved)
     }
 
     @Test
@@ -199,6 +233,12 @@ class PairingTest {
             assertEquals(
                 """{"device":{"id":"test-device-0001","name":"Гостиная","model":"Android TV","version":"3.1.0","platform":"androidtv"}}""",
                 startRequest.body.readUtf8(),
+            )
+            server.enqueue(MockResponse().setBody("""{"code":"ABC234","secret":"s4","url":"http://h/pair?code=ABC234"}"""))
+            client.pairStart(device, userId = 7)
+            assertEquals(
+                """{"device":{"id":"test-device-0001","name":"Гостиная","model":"Android TV","version":"3.1.0","platform":"androidtv"},"userId":7}""",
+                server.takeRequest().body.readUtf8(),
             )
 
             server.enqueue(MockResponse().setBody("""{"status":"pending","expiresAt":"2026-11-14T12:05:00Z","interval":3}"""))

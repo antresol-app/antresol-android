@@ -5,8 +5,10 @@ import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.PlayRequest
 import app.antresol.core.model.PlaybackCaps
 import app.antresol.core.model.PlaylistPatch
+import app.antresol.core.model.ProfileMember
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.model.ShuffleSource
+import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +86,50 @@ class AntresolClientTest {
         val request = server.takeRequest()
         assertEquals("/api/auth/pair/start", request.path)
         assertEquals("androidtv", takeJson(request)["device"]!!.jsonObject["platform"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun tvSignInModeOnlyTakesA404ForAnOlderServer() = runTest {
+        enqueue("""{"tvRememberProfiles":true}""")
+        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Ask))
+        assertEquals("/api/auth/tv-signin", server.takeRequest().path)
+        enqueue("""{"tvRememberProfiles":false}""")
+        assertEquals(TvSignInMode.Ask, client.tvSignInMode(TvSignInMode.Remember))
+        enqueue("""{"error":"not found"}""", 404)
+        assertEquals(TvSignInMode.Legacy, client.tvSignInMode(TvSignInMode.Remember))
+        enqueue("""{"error":"no"}""", 500)
+        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Remember))
+        enqueue("not json")
+        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Remember))
+    }
+
+    @Test
+    fun familyProfilesAndTheirMembers() = runTest {
+        enqueue("""[{"id":1,"name":"Pavel","hasPassword":true},{"id":5,"name":"Family","isFamily":true},{"id":3,"name":"Kiddo","isKid":true}]""")
+        val profiles = client.profiles()
+        assertFalse(profiles[0].isFamily || profiles[0].isKid)
+        assertTrue(profiles[1].isFamily)
+        assertTrue(profiles[2].isKid)
+        server.takeRequest()
+
+        enqueue("""[{"id":1,"name":"Pavel","avatar":"grad-1","photo":"","hasPassword":true},{"id":2,"name":"Daria"}]""")
+        assertEquals(
+            listOf(ProfileMember(1, "Pavel", "grad-1", "", hasPassword = true), ProfileMember(2, "Daria")),
+            client.familyMembers(5),
+        )
+        assertEquals("/api/profiles/5/members", server.takeRequest().path)
+    }
+
+    @Test
+    fun aMembersPasswordSignInNamesTheMember() = runTest {
+        enqueue("""{"token":"tok","user":{"id":5,"name":"Family"}}""")
+        client.signIn(5, "pw", DeviceInfo("abcd-1234-efgh"), memberId = 2)
+        val body = takeJson(server.takeRequest())
+        assertEquals(5, body["userId"]!!.jsonPrimitive.int)
+        assertEquals(2, body["memberId"]!!.jsonPrimitive.int)
+        enqueue("""{"token":"tok","user":{"id":5,"name":"Family"}}""")
+        client.signIn(5, "pw", DeviceInfo("abcd-1234-efgh"))
+        assertFalse("memberId" in takeJson(server.takeRequest()))
     }
 
     @Test

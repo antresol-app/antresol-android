@@ -557,4 +557,305 @@ class SessionManagerTest {
     }
 
     // endregion
+
+    // region TV: «Вход на ТВ»
+
+    private val pavel = Profile(1, "Pavel", hasPassword = true)
+    private val daria = Profile(2, "Daria", hasPassword = true)
+    private val guest = Profile(3, "Guest")
+    private val child = Profile(4, "Kiddo", isKid = true)
+    private val family = Profile(5, "Family", isFamily = true)
+    private val everyone = listOf(pavel, daria, guest, child, family)
+
+    /**
+     * A server for the TV tests: [mode] is what `tv-signin` answers ("remember", "ask", null for a 404, "fail" for a
+     * 500). Tokens are valid while in [valid] (token → user id); sign-ins hand out `tok-<name>-<n>`.
+     */
+    private inner class TvServer(@Volatile var mode: String? = "remember") : Dispatcher() {
+        val valid = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val logouts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val tokenBodies = java.util.Collections.synchronizedList(mutableListOf<String>())
+        private var issued = 0
+
+        fun me(id: Long): String {
+            val p = everyone.first { it.id == id }
+            return """{"id":$id,"name":"${p.name}","hasPassword":${p.hasPassword},"isKid":${p.isKid}}"""
+        }
+
+        fun count(call: String) = calls.count { it == call }
+
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val call = "${request.method} ${request.path}"
+            calls += call
+            val bearer = request.getHeader("Authorization")?.removePrefix("Bearer ")
+            return when (call) {
+                "GET /api/auth/tv-signin" -> when (mode) {
+                    null -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+                    "fail" -> MockResponse().setResponseCode(500).setBody("""{"error":"busy"}""")
+                    else -> MockResponse().setBody("""{"tvRememberProfiles":${mode == "remember"}}""")
+                }
+                "GET /api/me" -> valid[bearer]?.let { MockResponse().setBody(me(it)) }
+                    ?: MockResponse().setResponseCode(401).setBody("""{"error":"Sign in required"}""")
+                "POST /api/logout" -> {
+                    logouts += bearer.orEmpty()
+                    valid.remove(bearer)
+                    MockResponse().setResponseCode(204)
+                }
+                "POST /api/auth/token" -> {
+                    val body = request.body.readUtf8()
+                    tokenBodies += body
+                    val id = Regex("\"userId\":(\\d+)").find(body)!!.groupValues[1].toLong()
+                    val token = "tok-${everyone.first { it.id == id }.name.lowercase()}-${++issued}"
+                    valid[token] = id
+                    MockResponse().setBody("""{"token":"$token","user":${me(id)}}""")
+                }
+                "GET /api/profiles" -> MockResponse().setBody(
+                    everyone.joinToString(",", "[", "]") {
+                        """{"id":${it.id},"name":"${it.name}","hasPassword":${it.hasPassword},"isKid":${it.isKid},"isFamily":${it.isFamily}}"""
+                    },
+                )
+                "GET /api/profiles/5/members" -> MockResponse().setBody("""[{"id":1,"name":"Pavel","hasPassword":true},{"id":3,"name":"Guest"}]""")
+                else -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+            }
+        }
+    }
+
+    private fun tvServer(mode: String? = "remember") = TvServer(mode).also { server.dispatcher = it }
+
+    private fun TestScope.tvManager(tv: Boolean = true) = SessionManager(
+        store = store,
+        deviceInfo = { DeviceInfo(it, "Android TV (Test)", "Test", "0.1.0") },
+        language = { "en" },
+        scope = this,
+        tv = tv,
+    )
+
+    private fun kept(profile: Profile, token: String) = StoredSession(baseUrl, "srv1", profile.id, token, profile.name)
+
+    /** Keeps [sessions] as earlier sign-ins on srv1 (the server takes their tokens), with the picker as the next screen. */
+    private suspend fun keep(api: TvServer, vararg sessions: StoredSession) {
+        store.update { state -> sessions.fold(state) { s, it -> s.signedIn(it) }.connected(baseUrl, "srv1") }
+        sessions.forEach { api.valid[it.token] = it.userId }
+    }
+
+    private fun SessionManager.signedInUser() = (state.value as AuthState.SignedIn).session.userId
+
+    @Test
+    fun rememberKeepsLeftPasswordToken() = runTest {
+        val api = tvServer("remember")
+        store.update { it.connected(baseUrl, "srv1") }
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(daria))
+        manager.signIn(daria, "pw")
+        assertEquals("remember", store.load().lastMode["srv1"])
+        manager.switchProfile()
+        assertTrue(manager.resume(guest))
+        assertEquals(3L, manager.signedInUser())
+        // nothing revoked: Daria's token stays for a switch back without asking
+        assertEquals(emptyList<String>(), api.logouts)
+        assertEquals("tok-daria-1", store.load().tokenFor("srv1", 2)?.token)
+        manager.switchProfile()
+        assertEquals(ProfileGate.Need.None, manager.gate(daria))
+        assertTrue(manager.resume(daria))
+        assertEquals(2L, manager.signedInUser())
+        assertEquals(2, api.count("POST /api/auth/token"))
+        assertEquals(emptyList<String>(), api.logouts)
+    }
+
+    @Test
+    fun askSweepsRememberedPasswordTokens() = runTest {
+        // «Помнить всех» kept Daria and Pavel (both with a password) and Guest; the admin switched to «Спрашивать».
+        val api = tvServer("ask")
+        keep(api, kept(pavel, "tok-pavel"), kept(daria, "tok-daria"), kept(guest, "tok-guest"), kept(family, "tok-family"))
+        store.update { it.signedIn(kept(family, "tok-family")) }
+        val manager = tvManager()
+        manager.restore()
+        manager.switchProfile()
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(daria))
+        assertFalse(manager.resume(daria))
+        manager.signIn(daria, "pw")
+        assertEquals(2L, manager.signedInUser())
+        // Pavel's kept token is revoked with its own Bearer and forgotten; the passwordless ones stay
+        assertEquals(listOf("tok-pavel"), api.logouts)
+        val state = store.load()
+        assertNull(state.tokenFor("srv1", 1))
+        assertEquals("tok-guest", state.tokenFor("srv1", 3)?.token)
+        assertEquals("tok-family", state.tokenFor("srv1", 5)?.token)
+        assertTrue(state.tokenFor("srv1", 2)!!.token.startsWith("tok-daria-"))
+    }
+
+    @Test
+    fun rememberedTokenRevokedFallsBackToConfirm() = runTest {
+        val api = tvServer("remember")
+        store.update { it.signedIn(kept(pavel, "tok-pavel")).connected(baseUrl, "srv1").withLastKid("srv1", false) }
+        // the server no longer takes it (password changed, device removed): tok-pavel is not in api.valid
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(ProfileGate.Need.None, manager.gate(pavel))
+        assertFalse(manager.resume(pavel))
+        assertTrue(manager.state.value is AuthState.ChooseProfile)
+        assertNull(store.load().tokenFor("srv1", 1))
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertEquals(1, api.count("GET /api/auth/tv-signin")) // once per opening of the picker
+    }
+
+    @Test
+    fun lastKidSurvivesSignOutAndRestore() = runTest {
+        // Review Focus 1: a kid watched, «Sign Out», the TV restarts; Pavel's token is kept.
+        val api = tvServer("remember")
+        keep(api, kept(pavel, "tok-pavel"))
+        val manager = tvManager()
+        manager.restore()
+        assertTrue(manager.resume(child))
+        assertEquals(true, store.load().lastKid["srv1"])
+        manager.signOut()
+        assertEquals(true, store.load().lastKid["srv1"])
+        val restarted = tvManager()
+        restarted.restore()
+        assertTrue(restarted.state.value is AuthState.ChooseProfile)
+        assertEquals(ProfileGate.Need.Confirm(true), restarted.gate(pavel))
+        assertFalse(restarted.resume(pavel))
+        assertEquals(ProfileGate.Need.Confirm(false), restarted.gate(guest))
+        assertFalse(restarted.resume(guest))
+        assertEquals("tok-pavel", store.load().tokenFor("srv1", 1)?.token)
+    }
+
+    @Test
+    fun restoredKidSessionSetsGuard() = runTest {
+        // A kid's session from before the update (or restored at launch): no flag yet.
+        val api = tvServer("remember")
+        keep(api, kept(child, "tok-kid"))
+        store.update { it.signedIn(kept(child, "tok-kid")) }
+        assertNull(store.load().lastKid["srv1"])
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(true, store.load().lastKid["srv1"])
+    }
+
+    @Test
+    fun signOutAfterRestoreKeepsGuard() = runTest {
+        val api = tvServer("remember")
+        keep(api, kept(pavel, "tok-pavel"), kept(child, "tok-kid"))
+        store.update { it.signedIn(kept(child, "tok-kid")) }
+        val manager = tvManager()
+        manager.restore()
+        manager.signOut()
+        assertEquals(listOf("tok-kid"), api.logouts)
+        assertEquals(true, store.load().lastKid["srv1"])
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertFalse(manager.resume(pavel))
+    }
+
+    @Test
+    fun refreshUserRecordsAChangedKidFlag() = runTest {
+        val api = tvServer("remember")
+        keep(api, kept(guest, "tok-guest"))
+        store.update { it.signedIn(kept(guest, "tok-guest")).withLastKid("srv1", true) }
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(false, store.load().lastKid["srv1"])
+    }
+
+    @Test
+    fun modeFetchFailureUsesLastMode() = runTest {
+        // Review Focus 7: the server said «Помнить всех» before; now it cannot be asked.
+        val api = tvServer("fail")
+        keep(api, kept(pavel, "tok-pavel"))
+        store.update { it.withLastMode("srv1", TvSignInMode.Remember).withLastKid("srv1", true) }
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(TvSignInMode.Remember, manager.signInMode())
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertEquals(ProfileGate.Need.Confirm(false), manager.gate(guest))
+        assertEquals("remember", store.load().lastMode["srv1"])
+        // never named: «Спрашивать»
+        store.update { it.copy(lastMode = emptyMap()) }
+        val fresh = tvManager()
+        fresh.restore()
+        assertEquals(TvSignInMode.Ask, fresh.signInMode())
+        assertEquals(ProfileGate.Need.None, fresh.gate(guest))
+        // only a 404 proves an older server, and is kept like any answer
+        api.mode = null
+        val older = tvManager()
+        older.restore()
+        assertEquals(TvSignInMode.Legacy, older.signInMode())
+        assertEquals("legacy", store.load().lastMode["srv1"])
+    }
+
+    @Test
+    fun returnToCurrentSkipsGate() = runTest {
+        val api = tvServer("remember")
+        store.update { it.connected(baseUrl, "srv1") }
+        val manager = tvManager()
+        manager.restore()
+        assertTrue(manager.resume(child))
+        manager.switchProfile()
+        val before = api.calls.size
+        assertTrue(manager.resume(child))
+        assertEquals(4L, manager.signedInUser())
+        assertEquals(before, api.calls.size)
+    }
+
+    @Test
+    fun neverRecordedWithTokensIsGuarded() = runTest {
+        val api = tvServer("remember")
+        store.update { it.connected(baseUrl, "srv1") }
+        val empty = tvManager()
+        empty.restore()
+        // nothing kept on this TV: not from a kid
+        assertEquals(ProfileGate.Need.None, empty.gate(guest))
+        assertEquals(ProfileGate.Need.Confirm(true), empty.gate(pavel))
+
+        keep(api, kept(pavel, "tok-pavel"))
+        val manager = tvManager()
+        manager.restore()
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(pavel))
+        assertEquals(ProfileGate.Need.Confirm(false), manager.gate(guest))
+        // a passwordless «Семья» offers a member's password when one has a password
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(family))
+        assertEquals(1, api.count("GET /api/profiles/5/members"))
+        assertEquals(ProfileGate.Need.None, manager.gate(child))
+    }
+
+    @Test
+    fun phoneNeverRemembers() = runTest {
+        val api = tvServer("remember")
+        store.update { it.connected(baseUrl, "srv1") }
+        val manager = tvManager(tv = false)
+        manager.restore()
+        assertEquals(TvSignInMode.Legacy, manager.signInMode())
+        assertEquals(ProfileGate.Need.Confirm(true), manager.gate(daria))
+        assertEquals(ProfileGate.Need.None, manager.gate(guest))
+        assertTrue(manager.resume(child))
+        manager.switchProfile()
+        manager.signIn(daria, "pw")
+        manager.switchProfile()
+        assertTrue(manager.resume(guest))
+        // Daria's token is revoked as before; her profile asks again
+        assertEquals(listOf("tok-daria-2"), api.logouts)
+        manager.switchProfile()
+        assertFalse(manager.resume(daria))
+        assertEquals(0, api.count("GET /api/auth/tv-signin"))
+        assertEquals(0, api.count("GET /api/profiles"))
+        assertTrue(store.load().lastKid.isEmpty())
+        assertTrue(store.load().lastMode.isEmpty())
+    }
+
+    @Test
+    fun signInAsMemberSendsMemberId() = runTest {
+        val api = tvServer("remember")
+        store.update { it.connected(baseUrl, "srv1") }
+        val manager = tvManager()
+        manager.restore()
+        manager.signInAsMember(family, memberId = 1, password = "pw")
+        assertEquals(5L, manager.signedInUser())
+        val body = api.tokenBodies.single()
+        assertTrue(body, body.contains("\"userId\":5"))
+        assertTrue(body, body.contains("\"memberId\":1"))
+        assertTrue(body, body.contains("\"password\":\"pw\""))
+    }
+
+    // endregion
 }

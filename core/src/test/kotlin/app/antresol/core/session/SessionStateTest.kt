@@ -33,6 +33,18 @@ class SessionStateTest {
     }
 
     @Test
+    fun whatTheTvRemembersOutlivesTokensAndIsPerServer() {
+        var state = SessionState().signedIn(kid).withLastKid("srv", true).withLastMode("srv", TvSignInMode.Remember)
+        assertNull(state.lastKid["other"])
+        state = state.forgotten("srv", 2).disconnected()
+        assertEquals(true, state.lastKid["srv"])
+        assertEquals("remember", state.lastMode["srv"])
+        state = state.withLastKid("srv", false).withLastKid("other", true)
+        assertEquals(mapOf("srv" to false, "other" to true), state.lastKid)
+        assertEquals(listOf(admin), SessionState().signedIn(admin).signedIn(kid.copy(serverId = "other")).savedOn("srv"))
+    }
+
+    @Test
     fun deviceIds() {
         assertTrue(DeviceIds.isValid(DeviceIds.generate()))
         assertFalse(DeviceIds.isValid("short"))

@@ -47,6 +47,9 @@
 
     <!-- Playback, readers, settings -->
     <string name="player_pip">Picture in Picture</string>
+    <string name="player_send_to_tv">Continue on TV</string>
+    <string name="player_send_to_title">Send to</string>
+    <string name="player_sent_to">Sent to %1$s</string>
     <string name="player_fullscreen">Full Screen</string>
     <string name="player_fullscreen_exit">Exit Full Screen</string>
     <string name="player_audio_subtitles">Audio &amp; Subtitles</string>

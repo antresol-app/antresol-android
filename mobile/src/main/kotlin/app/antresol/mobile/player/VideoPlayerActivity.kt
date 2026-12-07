@@ -28,11 +28,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaSession
 import app.antresol.core.session.AuthState
+import app.antresol.core.sendto.sendToApi
 import app.antresol.core.ways.WayTicket
 import app.antresol.mobile.AntresolMobileApp
 import app.antresol.ui.playback.ResumeMode
 import app.antresol.ui.playback.VideoPlayerOptions
 import app.antresol.ui.playback.VideoPlayerViewModel
+import app.antresol.ui.sendto.SendToTvModel
 import app.antresol.ui.theme.AntresolTheme
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
@@ -140,6 +142,14 @@ class VideoPlayerActivity : MobileActivity() {
             .build()
         viewModel.player.addListener(pipUpdater)
         updatePictureInPictureParams()
+        // «Продолжить на TV»: the TVs of this profile, the place the player is at; a send that is taken pauses here.
+        val sendToTv = SendToTvModel(
+            api = client.sendToApi(),
+            payload = { key -> viewModel.sendPayload(key) },
+            // The phone plays nothing saved offline: out of reach, the list fails to load and the button stays hidden.
+            isOffline = { false },
+            pause = { if (viewModel.player.playWhenReady) viewModel.togglePlayPause() },
+        )
 
         setContent {
             AntresolTheme {
@@ -149,6 +159,7 @@ class VideoPlayerActivity : MobileActivity() {
                     canPictureInPicture = canPictureInPicture,
                     onPictureInPicture = ::enterPictureInPicture,
                     onExit = ::finish,
+                    sendToTv = sendToTv,
                 )
             }
         }

@@ -81,6 +81,8 @@ import app.antresol.core.ways.WaysSource
 import app.antresol.core.ways.WayTarget
 import app.antresol.core.ways.inputPlaybackApi
 import app.antresol.core.ways.inputVideoApi
+import app.antresol.core.model.SendBody
+import app.antresol.ui.sendto.SendPayload
 import app.antresol.core.ways.waysApi
 import app.antresol.core.ways.wayPlaybackApi
 import app.antresol.ui.R
@@ -938,6 +940,21 @@ open class VideoPlayerViewModel(
                 isSwitching = false
             }
         }
+    }
+
+    /**
+     * What «Continue on TV» hands to the TV [deviceKey] ("" asks only whether there is anything): the library title
+     * and its place, or the addon's stream with the play-ref of its last answer. null: nothing a TV could play (the
+     * core's input player, an addon's stream before its ref came, nothing loaded).
+     */
+    suspend fun sendPayload(deviceKey: String = ""): SendBody? {
+        val way = when (val current = currentWay) {
+            null, is WayPlayback.Input -> current
+            // the stream that plays now (its last answer), once it opened
+            is WayPlayback.Direct -> wayDirect?.takeIf { it.addonId == current.addonId } ?: return null
+        }
+        val itemId = if (way == null) item?.id ?: 0L else 0L
+        return SendPayload.body(deviceKey, itemId, way, reportedPositionMs())
     }
 
     /** A 410 from the media server: its link is stale. */

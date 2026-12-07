@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,6 +81,7 @@ import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.format.Durations
 import app.antresol.ui.playback.PlayerPhase
 import app.antresol.ui.playback.VideoPlayerViewModel
+import app.antresol.ui.sendto.SendToTvModel
 import app.antresol.ui.playback.rememberKeepScreenOn
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
@@ -103,11 +106,17 @@ fun VideoPlayerScreen(
     canPictureInPicture: Boolean,
     onPictureInPicture: () -> Unit,
     onExit: () -> Unit,
+    /** «Продолжить на TV»; null: none (the player's activity makes it). */
+    sendToTv: SendToTvModel? = null,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
     val phase = viewModel.phase
     LaunchedEffect(phase) { if (phase == PlayerPhase.Finished) onExit() }
+    // The TVs once; whether what plays can be sent, each time another stream opens.
+    if (sendToTv != null) {
+        LaunchedEffect(sendToTv, viewModel.source, viewModel.currentWay) { sendToTv.load() }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VideoSurface(viewModel.player)
@@ -117,7 +126,7 @@ fun VideoPlayerScreen(
             is PlayerPhase.AskResume -> Overlay(viewModel.item, onExit) {
                 ResumePrompt(phase.positionMs, onChoose = viewModel::chooseResume)
             }
-            PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit)
+            PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit, sendToTv)
             is PlayerPhase.UpNext -> UpNextPanel(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
             is PlayerPhase.Failed -> Overlay(viewModel.item, onExit) {
                 FailedPanel(phase.error, onRetry = viewModel::retry, onBack = onExit)
@@ -125,6 +134,10 @@ fun VideoPlayerScreen(
             PlayerPhase.Finished -> Unit
         }
         Notice(viewModel)
+        if (sendToTv != null) {
+            SendToTvNotice(sendToTv)
+            SendToTvSheet(sendToTv)
+        }
     }
 }
 
@@ -176,6 +189,7 @@ private fun PlayingLayer(
     canPictureInPicture: Boolean,
     onPictureInPicture: () -> Unit,
     onExit: () -> Unit,
+    sendToTv: SendToTvModel?,
 ) {
     var visible by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
@@ -185,8 +199,9 @@ private fun PlayingLayer(
     // While the seek bar is dragged the controls stay, or the slider would vanish mid-gesture.
     var scrubbing by remember { mutableStateOf(false) }
     val choosingSource = viewModel.ways.pickerState() != null
-    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource) {
-        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource) {
+    val choosingTv = sendToTv?.picking == true
+    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource, choosingTv) {
+        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource && !choosingTv) {
             delay(CONTROLS_HIDE_MS)
             visible = false
         }
@@ -240,6 +255,7 @@ private fun PlayingLayer(
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             Controls(
                 viewModel, canPictureInPicture, onPictureInPicture, onExit,
+                sendToTv = sendToTv,
                 onMenu = { menu = it },
                 onTouch = touched,
                 onScrubbing = { active ->
@@ -282,24 +298,14 @@ private fun Controls(
     canPictureInPicture: Boolean,
     onPictureInPicture: () -> Unit,
     onExit: () -> Unit,
+    sendToTv: SendToTvModel?,
     onMenu: (PlayerMenu) -> Unit,
     onTouch: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
-        // Top: back, title, track menus.
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            GlassIconButton(MobileIcons.ChevronLeft, stringResource(UiR.string.player_back), onExit)
-            TitleBlock(viewModel.item, Modifier.weight(1f))
+        // Top: back, title, track menus, «Продолжить на TV» and picture-in-picture.
+        PlayerTopBar(onExit, title = { TitleBlock(viewModel.item) }, modifier = Modifier.align(Alignment.TopCenter)) {
             val audioMenu = remember(viewModel.source) { viewModel.audioMenu }
             if (audioMenu.rows.size > 1 || audioMenu.toggle != null || viewModel.hasExtraAudioMenu) {
                 RoundIconButton(AntresolIcons.Audio, stringResource(UiR.string.detail_audio), { onTouch(); onMenu(PlayerMenu.Audio) }, glass = true, size = 44.dp, iconSize = 22.dp)
@@ -313,8 +319,10 @@ private fun Controls(
             if (viewModel.hasSkipSegments) {
                 RoundIconButton(AntresolIcons.SkipAhead, stringResource(UiR.string.player_auto_skip), { onTouch(); onMenu(PlayerMenu.AutoSkip) }, glass = true, size = 44.dp, iconSize = 22.dp)
             }
+            // beside picture-in-picture: the other way to watch it elsewhere
+            if (sendToTv != null) SendToTvButton(sendToTv, onTouch)
             if (canPictureInPicture) {
-                RoundIconButton(MobileIcons.Pip, stringResource(R.string.player_pip), onPictureInPicture, glass = true, size = 44.dp, iconSize = 22.dp)
+                PlayerTopBarTool(MobileIcons.Pip, stringResource(R.string.player_pip), onClick = onPictureInPicture)
             }
         }
         // Centre: skip back, play/pause, skip forward.
@@ -362,6 +370,35 @@ private fun Controls(
             )
         }
     }
+}
+
+/** The player's top bar over the gradient: back, [title] taking the room left, then the round [tools]. */
+@Composable
+internal fun PlayerTopBar(
+    onExit: () -> Unit,
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    tools: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        GlassIconButton(MobileIcons.ChevronLeft, stringResource(UiR.string.player_back), onExit)
+        Box(Modifier.weight(1f)) { title() }
+        tools()
+    }
+}
+
+/** A round glass tool of the top bar (44 dp, its glyph 22 dp). */
+@Composable
+internal fun PlayerTopBarTool(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    RoundIconButton(icon, label, onClick, modifier = modifier, glass = true, size = 44.dp, iconSize = 22.dp)
 }
 
 @Composable
@@ -530,9 +567,15 @@ private fun Notice(viewModel: VideoPlayerViewModel) {
         viewModel.notice = null
         viewModel.noticeText = null
     }
+    PlayerNoticePill(sentence ?: stringResource(message!!))
+}
+
+/** A short message pill at the top of the player. */
+@Composable
+internal fun PlayerNoticePill(text: String) {
     Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 20.dp), contentAlignment = Alignment.TopCenter) {
         Text(
-            text = sentence ?: stringResource(message!!),
+            text = text,
             style = Antresol.typography.body,
             modifier = Modifier
                 .background(AntresolColors.Glass, AntresolShapes.pill)

@@ -413,6 +413,40 @@ object AntresolIcons {
         lineTo(15.5f, 20f)
     }
 
+    /**
+     * «Continue on TV» (icon A): a screen `2.5,4 19×13 r2`, its stand `M8 21h8`, and an arrow into it
+     * `M9 10.5h6 M12.5 8l2.5 2.5-2.5 2.5`. Stroke 1.8, as the spec draws it.
+     */
+    val SendToTv: ImageVector = ImageVector.Builder("SendToTv", 24.dp, 24.dp, 24f, 24f).apply {
+        path(
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // Screen
+            moveTo(4.5f, 4f)
+            lineTo(19.5f, 4f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+            lineTo(21.5f, 15f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+            lineTo(4.5f, 17f)
+            arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+            lineTo(2.5f, 6f)
+            arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+            close()
+            // Stand
+            moveTo(8f, 21f)
+            lineTo(16f, 21f)
+            // Arrow
+            moveTo(9f, 10.5f)
+            lineTo(15f, 10.5f)
+            moveTo(12.5f, 8f)
+            lineTo(15f, 10.5f)
+            lineTo(12.5f, 13f)
+        }
+    }.build()
+
     /** A phone: «Sign in with your phone» on the TV. */
     val Phone: ImageVector = lineIcon("Phone") {
         moveTo(8.5f, 3f)

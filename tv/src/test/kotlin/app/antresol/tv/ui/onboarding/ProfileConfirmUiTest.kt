@@ -233,7 +233,7 @@ class ProfileConfirmUiTest {
     fun passwordProfileOpensQrFirst() {
         val (session, _) = start(kept(3, "tok-guest"))
         pick("profile-1")
-        waitFor(hasText("Confirm on Pavel’s phone"))
+        waitFor(hasText("Confirm on Pavel's phone"))
         waitFor(hasText("or code ABC 234 in the app"))
         assertEquals(listOf<Long?>(1), pairing.userIds)
         compose.onNodeWithText("Enter Password").assertExists()
@@ -262,7 +262,7 @@ class ProfileConfirmUiTest {
     fun backOnTheConfirmationReturnsToThePicker() {
         start(kept(3, "tok-guest"))
         pick("profile-1")
-        waitFor(hasText("Confirm on Pavel’s phone"))
+        waitFor(hasText("Confirm on Pavel's phone"))
         key(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Who’s watching?"))
     }
@@ -271,15 +271,15 @@ class ProfileConfirmUiTest {
     fun familyMemberPassword() {
         val (session, _) = start(kept(3, "tok-guest"))
         pick("profile-5")
-        waitFor(hasText("Confirm on any member’s phone"))
+        waitFor(hasText("Confirm on any member's phone"))
         assertEquals(listOf<Long?>(5), pairing.userIds)
         key(KeyEvent.KEYCODE_DPAD_CENTER) // «Enter Password»
         waitFor(hasText("Who is entering the password?"))
         compose.onNodeWithText("Guest has no password — confirm on the phone").assertExists()
         compose.onNodeWithTag("member-3").assertIsNotEnabled()
-        compose.onNodeWithText("Family’s password").assertExists()
+        compose.onNodeWithText("Family's password").assertExists()
         pick("member-2")
-        waitFor(hasText("Daria’s password"))
+        waitFor(hasText("Daria's password"))
         typePassword("pw")
         waitForState(session) { it is AuthState.SignedIn }
         assertEquals(5L, (session.state.value as AuthState.SignedIn).session.userId)
@@ -293,7 +293,7 @@ class ProfileConfirmUiTest {
         api.remote = true
         start(kept(4, "tok-tima"), kept(6, "tok-home"))
         pick("profile-6")
-        waitFor(hasText("Confirm on any member’s phone"))
+        waitFor(hasText("Confirm on any member's phone"))
         assertFalse(exists(hasText("Enter Password")))
         // At home the same switch offers a member's password.
         key(KeyEvent.KEYCODE_BACK)
@@ -308,13 +308,13 @@ class ProfileConfirmUiTest {
         api.mode = "remember"
         start(kept(4, "tok-tima"), kept(1, "tok-pavel"), kept(3, "tok-guest"))
         pick("profile-1")
-        waitFor(hasText("Confirm on Pavel’s phone"))
+        waitFor(hasText("Confirm on Pavel's phone"))
         compose.onNodeWithText("Enter Password").assertExists()
         key(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Who’s watching?"))
         // A passwordless grown-up: the phone only.
         pick("profile-3")
-        waitFor(hasText("Confirm on Guest’s phone"))
+        waitFor(hasText("Confirm on Guest's phone"))
         assertFalse(exists(hasText("Enter Password")))
         // No kept token was tried, nothing was signed in.
         assertEquals(0, api.count("POST /api/auth/token"))
@@ -340,7 +340,7 @@ class ProfileConfirmUiTest {
         api.mode = "ask"
         val (session, store) = start(kept(6, "tok-home"), kept(1, "tok-pavel"), kept(2, "tok-daria"), kept(3, "tok-guest"))
         pick("profile-2")
-        waitFor(hasText("Confirm on Daria’s phone"))
+        waitFor(hasText("Confirm on Daria's phone"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Enter the password for Daria"))
         typePassword("pw")
@@ -359,7 +359,7 @@ class ProfileConfirmUiTest {
         val (session, store) = start(kept(2, "tok-daria"), kept(1, "tok-pavel"), lastKid = false)
         api.valid.remove("tok-pavel") // revoked on the server
         pick("profile-1")
-        waitFor(hasText("Confirm on Pavel’s phone"))
+        waitFor(hasText("Confirm on Pavel's phone"))
         compose.onNodeWithText("Enter Password").assertExists()
         assertNull(runBlocking { store.load().tokenFor(serverId, 1) })
         assertTrue(session.state.value is AuthState.ChooseProfile)
@@ -420,7 +420,7 @@ class ProfileConfirmUiTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Who’s watching?"))
         pick("profile-1")
-        waitFor(hasText("Confirm on Pavel’s phone"))
+        waitFor(hasText("Confirm on Pavel's phone"))
         assertEquals(1L, pairing.userIds.last())
         assertEquals(0, api.count("POST /api/auth/token"))
     }
@@ -449,22 +449,22 @@ class ProfileConfirmUiTest {
         val restoration = StateRestorationTester(compose)
         val (session, _) = start(kept(3, "tok-guest"), restoration = restoration)
         pick("profile-5")
-        waitFor(hasText("Confirm on any member’s phone"))
+        waitFor(hasText("Confirm on any member's phone"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Who is entering the password?"))
         pick("member-2")
-        waitFor(hasText("Daria’s password"))
+        waitFor(hasText("Daria's password"))
         val asked = api.count("GET /api/profiles/5/members")
         restoration.emulateSavedInstanceStateRestore()
-        waitFor(hasText("Confirm on any member’s phone"))
-        assertFalse(exists(hasText("Family’s password")))
+        waitFor(hasText("Confirm on any member's phone"))
+        assertFalse(exists(hasText("Family's password")))
         assertFalse(exists(hasSetTextAction()))
         // The members are asked again: the picker lists them, and a member's password goes as a member's.
         compose.waitUntil(10_000) { api.count("GET /api/profiles/5/members") > asked }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Who is entering the password?"))
         pick("member-2")
-        waitFor(hasText("Daria’s password"))
+        waitFor(hasText("Daria's password"))
         typePassword("pw")
         waitForState(session) { it is AuthState.SignedIn }
         val body = api.tokenBodies.single()
@@ -484,9 +484,9 @@ class ProfileConfirmUiTest {
         restoration.emulateSavedInstanceStateRestore()
         waitFor(hasText("Who is entering the password?"))
         waitFor(hasTestTag("member-2"))
-        assertFalse(exists(hasText("Home’s password")))
+        assertFalse(exists(hasText("Home's password")))
         pick("member-2")
-        waitFor(hasText("Daria’s password"))
+        waitFor(hasText("Daria's password"))
         assertEquals(0, api.count("POST /api/auth/token"))
     }
 
@@ -524,7 +524,7 @@ class ProfileConfirmUiTest {
         shot("confirm-$lang-password-profile")
         key(KeyEvent.KEYCODE_BACK)
         pick("profile-5")
-        waitFor(hasText(if (lang == "ru") "Подтвердите на телефоне любого участника" else "Confirm on any member’s phone"))
+        waitFor(hasText(if (lang == "ru") "Подтвердите на телефоне любого участника" else "Confirm on any member's phone"))
         waitFor(hasText(if (lang == "ru") "или код XYZ 789 в приложении" else "or code XYZ 789 in the app"))
         shot("confirm-$lang-family")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -533,7 +533,7 @@ class ProfileConfirmUiTest {
         key(KeyEvent.KEYCODE_BACK)
         key(KeyEvent.KEYCODE_BACK)
         pick("profile-7")
-        waitFor(hasText(if (lang == "ru") "Подтвердите на телефоне ${passwordless.name}" else "Confirm on ${passwordless.name}’s phone"))
+        waitFor(hasText(if (lang == "ru") "Подтвердите на телефоне ${passwordless.name}" else "Confirm on ${passwordless.name}'s phone"))
         waitFor(hasText(if (lang == "ru") "или код XYZ 789 в приложении" else "or code XYZ 789 in the app"))
         shot("confirm-$lang-kid-to-adult-qr-only")
     }

@@ -512,7 +512,7 @@ class TvShellUiTest {
         waitFor(hasTestTag("settings-ask-profile"))
         assertEquals("off by default", false, app.settings.current.askProfileAtLaunch)
         waitFor(hasTestTag("settings-ask-profile") and hasAnyDescendant(hasText("Off")))
-        waitFor(hasText("Ask who’s watching at launch"))
+        waitFor(hasText("Ask who's watching at launch"))
         // focused directly: the rows above it differ for a kid and for an administrator
         compose.onNode(hasTestTag("settings-ask-profile"), useUnmergedTree = true)
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)

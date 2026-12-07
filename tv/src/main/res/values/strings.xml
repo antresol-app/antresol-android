@@ -76,12 +76,12 @@
     <string name="pair_use_remote">Sign In with the Remote</string>
     <string name="pair_qr_description">QR code to sign in on this TV</string>
     <string name="pair_signing_in">Signing in…</string>
-    <string name="confirm_on_phone">Confirm on %1$s’s phone</string>
-    <string name="confirm_on_member_phone">Confirm on any member’s phone</string>
+    <string name="confirm_on_phone">Confirm on %1$s\'s phone</string>
+    <string name="confirm_on_member_phone">Confirm on any member\'s phone</string>
     <string name="confirm_or_code">or code %1$s in the app</string>
     <string name="confirm_enter_password">Enter Password</string>
     <string name="confirm_back">Back</string>
-    <string name="confirm_password_of">%1$s’s password</string>
+    <string name="confirm_password_of">%1$s\'s password</string>
     <string name="confirm_who_enters_password">Who is entering the password?</string>
     <string name="confirm_member_no_password">%1$s has no password — confirm on the phone</string>
     <string name="setup_title">Set Up with Your Phone</string>
@@ -95,9 +95,9 @@
     <string name="search_voice">Voice search</string>
     <string name="search_voice_prompt">Say a movie, show or artist</string>
 
-    <!-- Launch: ask who’s watching when the app starts -->
+    <!-- Launch: ask who's watching when the app starts -->
     <string name="settings_launch_section">Launch</string>
-    <string name="settings_ask_profile">Ask who’s watching at launch</string>
+    <string name="settings_ask_profile">Ask who\'s watching at launch</string>
 
     <!-- Autostart: open the app when the TV or box starts or wakes -->
     <string name="settings_on">On</string>

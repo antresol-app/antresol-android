@@ -61,7 +61,8 @@ data class HistoryRef(val id: Long, val name: String = "")
 /**
  * The device block sent to `POST /api/auth/token` and `POST /api/auth/pair/start`. `id` must match
  * [app.antresol.core.session.DeviceIds.PATTERN]. [platform] is what the app runs on ([ANDROID_TV] for the TV
- * app); an app that does not say ("") is never offered by the server as a TV, and an unknown value is kept as "other".
+ * app, [ANDROID] for the phone); an app that does not say ("") is never offered by the server as a TV, and an
+ * unknown value is kept as "other".
  */
 @Serializable
 data class DeviceInfo(
@@ -74,6 +75,9 @@ data class DeviceInfo(
     companion object {
         /** [platform] of the Android TV app. */
         const val ANDROID_TV = "androidtv"
+
+        /** [platform] of the phone app: a device the server never offers as a TV. */
+        const val ANDROID = "android"
     }
 }
 

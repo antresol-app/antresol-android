@@ -87,6 +87,14 @@ class AntresolClientTest {
     }
 
     @Test
+    fun thePhoneSignsInAsAndroidAndIsNotATv() = runTest {
+        assertEquals("android", DeviceInfo.ANDROID)
+        enqueue("""{"token":"tok123","user":{"id":1,"name":"Admin","avatar":"grad-1","isAdmin":true}}""")
+        client.signIn(1, "admin123", DeviceInfo("abcd-1234-efgh", "Pixel 8", "Pixel 8", "0.1.0", DeviceInfo.ANDROID))
+        assertEquals("android", takeJson(server.takeRequest())["device"]!!.jsonObject["platform"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun reportPlatformPatchesTheDeviceAndOlderServersAreAnAnswer() = runTest {
         client.token = "secret"
         enqueue("", 204)

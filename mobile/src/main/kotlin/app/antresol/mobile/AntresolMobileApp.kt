@@ -74,6 +74,7 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
                     name = deviceName(),
                     model = Build.MODEL,
                     version = BuildConfig.VERSION_NAME,
+                    platform = DeviceInfo.ANDROID,
                 )
             },
             language = ::serverLanguage,

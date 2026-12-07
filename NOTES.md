@@ -2012,7 +2012,7 @@ the shell), `LaunchProfileActivityTest` (the real `MainActivity`: start, start w
 ## `platform` in the session (Family & TV)
 
 The server offers a device as a TV («Continue on TV») only when its token says it is one. `DeviceInfo.platform` (`DeviceInfo.ANDROID_TV` =
-`androidtv`, set in `AntresolTvApp`; the phone's `"android"` comes with the phone plan, until then its `""` means «not said» and sends nothing
+`androidtv`, set in `AntresolTvApp`; the phone's `DeviceInfo.ANDROID` = `android`, set in `AntresolMobileApp`; `""` means «not said» and sends nothing
 more) goes in the `device` of `POST /api/auth/token` and `POST /api/auth/pair/start` (the TV's QR sign-in). A token signed in before the app said it is told
 once: `SessionManager.reportPlatformIfNeeded(session)` calls `AntresolClient.reportPlatform` (`PATCH /api/me/device {"platform"}`, with the session's own token on
 its own client) after `restore()` and every `activate()` (a sign-in, a QR sign-in, a saved token reused by «Switch Profile»). The flag is `SessionState.platformSent`

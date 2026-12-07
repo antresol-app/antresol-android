@@ -224,6 +224,15 @@ class FakeServer {
 
     @Volatile var deviceHistory: Long? = null
 
+    /**
+     * How `PATCH /api/me/device` (the platform of a token signed in before the app said it) answers: 404 is a server
+     * without the call, 204 one that takes it.
+     */
+    @Volatile var platformStatus: Int = 404
+
+    /** The body of each `POST /api/auth/token` and `PATCH /api/me/device`, as "METHOD path body", in order. */
+    val deviceBodies = CopyOnWriteArrayList<String>()
+
     private val nextHistory = java.util.concurrent.atomic.AtomicLong(21)
 
     val baseUrl: String get() = server.url("/").toString().trimEnd('/')
@@ -233,6 +242,9 @@ class FakeServer {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 requests += "${request.method} $path"
+                if (path == "/api/auth/token" || path == "/api/me/device") {
+                    deviceBodies += "${request.method} $path ${request.body.clone().readUtf8()}"
+                }
                 // Keyed without the `?w=` the apps ask a sized image with.
                 if (path.startsWith("/api/images/")) imageAuth[path.substringBefore('?')] = request.getHeader("Authorization").orEmpty()
                 if (path.startsWith("/api/me/managed") || path.startsWith("/api/me/devices/")) {
@@ -285,6 +297,8 @@ class FakeServer {
             path == "/api/auth/token" -> json("""{"token":"test-device-token","user":${me()}}""")
             path == "/api/me" -> json(me())
             path == "/api/auth/media-key" -> json("""{"key":"test-mk","expiresAt":"2099-01-01T00:00:00Z"}""")
+            path == "/api/me/device" && method == "PATCH" ->
+                MockResponse().setResponseCode(platformStatus).setBody(if (platformStatus in 200..299) "" else """{"error":"not found"}""")
             path == "/api/me/devices" -> json(devicesJson)
             path == "/api/me/ui-language" -> json("""{"language":"","effective":"$uiLanguage"}""")
             path == "/api/me/playback-prefs" -> json("""{"audioLangs":[],"subMode":"off","subLangs":[]}""")

@@ -13,7 +13,7 @@ import kotlinx.coroutines.coroutineScope
 
 // «Семья» watching on its own profile writes into its members' progress. A member then has two places in a title: the
 // Family's (where the progress is now; `viaFamily` names whose watching it is) and its own mark from before («Вернуться к
-// своей отметке»: `POST /api/progress/{id}/own`). The online addon keeps its own history and its own mark (`x/app/own`).
+// своей отметке»: `POST /api/progress/{id}/own`). An addon that keeps its own history keeps its own mark too (`x/app/own`).
 // The words are the apps'; this says what a place is made of and what plays after going back.
 
 /** Where an own mark is, in what the words are made of: «С1 Э2 0:43», «0:43» for a movie, «С1 Э2 просмотрено». */

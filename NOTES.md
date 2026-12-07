@@ -2074,8 +2074,10 @@ expired offer sends nothing.
   «Watch»: a library item → `PlayerRoute(id, Chosen, startAtMs)` (no prompt, no family question), an addon's → `wayRun(addon, way/kind/tmdbId/season/
   episode/ref/startSec + maxHeight)` → the way player; open media closes first.
 - Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon
-  did not answer, 503 the title service) and an unreachable server show the text and keep the banner, to be pressed again. «Not now» while «Watch»
-  waits for its answer does nothing (a double OK never declines).
+  did not answer, 503 the title service) and an unreachable server show the text and keep the banner, to be pressed again. While «Watch»
+  waits for its answer it shows a spinner in place of its play icon (`OfferBanner(busy)`, from `OfferCoordinator.answering`) and keeps its buttons;
+  «Not now» does nothing then (a double OK never declines), and Back, wherever the focus is, gives the wait up (`OfferCoordinator.abandonWatch`: the
+  accept call is cancelled, the banner closes as «Not now», nothing plays even if the answer was on its way; it never reaches the page or the player).
 - The addon run failing after a successful accept (`wayRun` throws, or answers neither `input` nor `play`): the offer is already taken over (the
   server handed the place to the addon's `family.adopt` and dropped the offer), so the banner is gone and only the notice says why; nothing is
   offered again. The title plays from its own page with the addon's way as usual (the addon now has the place).
@@ -2091,7 +2093,7 @@ expired offer sends nothing.
   name alone at 0), else as before. `GET /api/progress/{id}` gives a member `own` `{itemId, season?, episode?, positionMs,
   played}` (a series': the episode it was left at) and `viaFamily` `{id, name}`; `POST /api/progress/{id}/own`
   (`AntresolClient.restoreOwnMark`) puts the rows a Family wrote back (a series: the whole series), 404 without a mark.
-- The online addon (v0.2.1): `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}` (`addonOwn`; 404/405 → null: it keeps
+- An addon that keeps its own history (its place): `GET x/app/own?kind=&tmdbId=` → `{own, viaFamily, current}` (`addonOwn`; 404/405 → null: it keeps
   no marks); `POST x/app/own {kind, tmdbId}` → 204 (`restoreAddonOwn`), 409 «Своего места здесь нет» when there is nothing to go
   back to: the server's words are shown (it is not "the way is gone"). `viaFamily` null does not make the place the profile's
   own: a mark is offered by `own`.

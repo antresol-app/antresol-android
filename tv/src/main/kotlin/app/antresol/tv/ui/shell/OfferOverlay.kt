@@ -39,6 +39,9 @@ import app.antresol.tv.ui.player.LocalFocusHeldOverPlayer
  * - Elsewhere an Up that has nowhere to go (from the nav, or from the top of a page without it) brings them.
  * - Under other full-screen media ([waits]: a live channel, a trailer, a comic) it waits.
  * - Back on the buttons is «Не сейчас» (the offer is declined). The focus leaving the banner (Down) puts it back to its hint.
+ * - While «Смотреть» waits for the server ([busy]: a spinner in its place) the buttons stay, and Back, wherever the focus
+ *   is, gives the wait up ([onAbandon]: the banner closes as «Не сейчас», nothing plays). It never reaches the page or
+ *   the player, which would go away and then be pulled to the video.
  *
  * [onFocusedChange] says when the banner got the focus and when its buttons went (the page takes the focus back).
  */
@@ -51,6 +54,10 @@ internal fun OfferOverlay(
     onWatch: () -> Unit,
     onNotNow: () -> Unit,
     modifier: Modifier = Modifier,
+    /** «Смотреть» is waiting for the server. */
+    busy: Boolean = false,
+    /** Back while [busy]. */
+    onAbandon: () -> Unit = {},
     /** Off the player: what is above the banner (the nav). */
     topInset: Dp = 0.dp,
     onFocusedChange: (Boolean) -> Unit = {},
@@ -62,10 +69,11 @@ internal fun OfferOverlay(
     // The Up that brought the buttons is still held.
     var arming by remember { mutableStateOf(false) }
     val shown = offer != null && !waits
-    val buttons = shown && armed
+    val buttons = shown && (armed || busy)
     var focused by remember { mutableStateOf(false) }
     val focusedChange by rememberUpdatedState(onFocusedChange)
     val notNow by rememberUpdatedState(onNotNow)
+    val abandon by rememberUpdatedState(onAbandon)
     val focusManager = LocalFocusManager.current
     LaunchedEffect(buttons) {
         if (!buttons && focused) {
@@ -73,11 +81,16 @@ internal fun OfferOverlay(
             focusedChange(false)
         }
     }
-    CompositionLocalProvider(LocalFocusHeldOverPlayer provides (overPlayer && buttons)) {
+    CompositionLocalProvider(LocalFocusHeldOverPlayer provides (overPlayer && shown && armed)) {
         Box(
             modifier
                 .onPreviewKeyEvent { event ->
                     when {
+                        // The wait for the server: Back is the banner's wherever the focus is (the press and its release).
+                        event.key == Key.Back && shown && busy -> {
+                            if (event.type == KeyEventType.KeyUp) abandon()
+                            true
+                        }
                         event.key != Key.DirectionUp || !shown -> false
                         // The rest of the press that brought the buttons (its release, repeats) is the banner's too.
                         arming -> {
@@ -111,6 +124,7 @@ internal fun OfferOverlay(
                     offer = offer,
                     photoUrl = photoUrl,
                     showsButtons = buttons,
+                    busy = busy,
                     onWatch = onWatch,
                     onNotNow = onNotNow,
                     modifier = Modifier

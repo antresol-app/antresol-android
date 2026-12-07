@@ -491,6 +491,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     // media (a live channel, a trailer, a comic) it waits. Nothing plays without «Смотреть».
     val offers = app.offers
     val offer by offers.current.collectAsStateWithLifecycle()
+    val offerAnswering by offers.answering.collectAsStateWithLifecycle()
     val destination = backStack?.destination
     val offerOverPlayer = destination?.hasRoute(PlayerRoute::class) == true
     val offerWaits = destination == null || destination.hasRoute(LiveRoute::class) || destination.hasRoute(TrailerRoute::class) ||
@@ -552,6 +553,8 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
             topInset = if (navVisible) TopNavHeight else 0.dp,
             onWatch = { scope.launch { offers.watch(offerPlayer) } },
             onNotNow = { scope.launch { offers.notNow() } },
+            busy = offerAnswering,
+            onAbandon = { scope.launch { offers.abandonWatch() } },
             // The banner's buttons went away (answered, «Не сейчас», expired): the page takes the focus back (a player
             // takes it back by itself, see [LocalFocusHeldOverPlayer]).
             onFocusedChange = { focused ->

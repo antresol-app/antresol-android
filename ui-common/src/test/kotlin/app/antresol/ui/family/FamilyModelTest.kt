@@ -117,7 +117,7 @@ class FamilyModelTest {
     }
 
     private fun online(userId: Long, positionMs: Long = 0, season: Int = 0, episode: Int = 0, next: Boolean = false) = FamilyMember(
-        userId = userId, name = "Anna", itemId = 0, addonId = "online", positionMs = positionMs, season = season, episode = episode, next = next,
+        userId = userId, name = "Anna", itemId = 0, addonId = "alpha", positionMs = positionMs, season = season, episode = episode, next = next,
         updatedAt = "2026-11-25T18:00:00Z",
     )
 
@@ -133,7 +133,7 @@ class FamilyModelTest {
         family.loadTitle("series", 9001)
         assertEquals(emptyList<FamilyMember>(), family.members)
         runCurrent()
-        assertEquals(listOf("online"), family.members.map { it.addonId })
+        assertEquals(listOf("alpha"), family.members.map { it.addonId })
         family.refresh()
         runCurrent()
         assertEquals(listOf("members 10", "titleMembers series 9001", "titleMembers series 9001"), api.calls)
@@ -149,7 +149,7 @@ class FamilyModelTest {
         family.jump(family.members.single()) { opened = it }
         runCurrent()
         assertEquals(3L, opened?.userId)
-        assertEquals(listOf("titleMembers series 9001", "adoptTitle series 9001 3 online"), api.calls)
+        assertEquals(listOf("titleMembers series 9001", "adoptTitle series 9001 3 alpha"), api.calls)
     }
 
     @Test

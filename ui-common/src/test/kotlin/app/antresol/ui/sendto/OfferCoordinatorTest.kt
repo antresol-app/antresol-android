@@ -295,4 +295,79 @@ class OfferCoordinatorTest {
         runCurrent()
         assertEquals(listOf(19L to 43_000L), player.items)
     }
+
+    @Test
+    fun backWhileWatchingGivesTheWaitUp() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        api.acceptGate = CompletableDeferred()
+        api.acceptAnswer = { AcceptedOffer(item = OfferItem(19), positionMs = 43_000) }
+        offers.check(OfferCheckReason.LAUNCH)
+        val watching = launch { offers.watch(player) }
+        runCurrent()
+        assertTrue(offers.answering.value)
+        offers.abandonWatch()
+        runCurrent()
+        assertTrue("the caller was cancelled with the wait", watching.isCompleted && !watching.isCancelled)
+        assertFalse(offers.answering.value)
+        assertNull("the banner is still there", offers.current.value)
+        assertEquals("closed as «Не сейчас»", listOf(5L), api.declined)
+        // The server's answer, had it come, plays nothing.
+        api.acceptGate!!.complete(Unit)
+        runCurrent()
+        assertTrue(player.items.isEmpty() && player.online.isEmpty())
+        // The same offer is not shown again.
+        offers.check(OfferCheckReason.EVENT)
+        assertNull(offers.current.value)
+    }
+
+    @Test
+    fun backWithTheAnswerOnItsWayPlaysNothing() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        api.acceptGate = CompletableDeferred()
+        api.acceptAnswer = { AcceptedOffer(item = OfferItem(19), positionMs = 43_000) }
+        offers.check(OfferCheckReason.LAUNCH)
+        launch { offers.watch(player) }
+        runCurrent()
+        // The answer is on its way (not yet taken up by «Смотреть») when Back comes.
+        api.acceptGate!!.complete(Unit)
+        offers.abandonWatch()
+        runCurrent()
+        assertTrue("it played after Back", player.items.isEmpty() && player.online.isEmpty())
+        assertFalse(offers.answering.value)
+        assertNull(offers.current.value)
+    }
+
+    @Test
+    fun backWithNoWaitIsNotNow() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        offers.check(OfferCheckReason.LAUNCH)
+        offers.abandonWatch()
+        assertNull(offers.current.value)
+        assertEquals(listOf(5L), api.declined)
+        // A later «Смотреть» on another offer is not mistaken for an abandoned one.
+        api.offer = offer(id = 6)
+        api.acceptAnswer = { AcceptedOffer(item = OfferItem(19), positionMs = 43_000) }
+        offers.check(OfferCheckReason.EVENT)
+        assertNotNull(offers.watch(player))
+        assertEquals(listOf(19L to 43_000L), player.items)
+    }
+
+    @Test
+    fun aCancelledCallerStillCancels() = runTest {
+        val offers = coordinator()
+        api.offer = offer()
+        api.acceptGate = CompletableDeferred()
+        offers.check(OfferCheckReason.LAUNCH)
+        val watching = launch { offers.watch(player) }
+        runCurrent()
+        watching.cancel()
+        runCurrent()
+        assertTrue(watching.isCancelled)
+        assertFalse(offers.answering.value)
+        assertEquals("the banner stays for another try", 5L, offers.current.value?.id)
+        assertTrue(api.declined.isEmpty())
+    }
 }

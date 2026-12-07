@@ -82,6 +82,8 @@ class OfferBannerUiTest {
     private var toggles = 0
     private var watched = 0
     private var declined = 0
+    private var abandoned = 0
+    private var busy by mutableStateOf(false)
     private var exits = 0
     private var pageClicks = 0
 
@@ -98,6 +100,12 @@ class OfferBannerUiTest {
                     onWatch = { watched++ },
                     onNotNow = {
                         declined++
+                        offer = null
+                    },
+                    busy = busy,
+                    onAbandon = {
+                        abandoned++
+                        busy = false
                         offer = null
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -259,6 +267,70 @@ class OfferBannerUiTest {
         assertEquals(0, pageClicks)
     }
 
+    /** «Смотреть» waits for the server: a spinner in place of the play icon, and the buttons stay. */
+    @Test
+    fun watchWaitingShowsASpinner() {
+        shell()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
+        compose.onNodeWithTag(OfferTags.BUSY, useUnmergedTree = true).assertDoesNotExist()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, watched)
+        serverWaits(true)
+        compose.onNodeWithTag(OfferTags.BUSY, useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag(OfferTags.WATCH).assertIsFocused()
+        shot("offer-tv-shell-busy")
+        // The answer came and the offer stayed (a server fault): the play icon is back.
+        serverWaits(false)
+        compose.onNodeWithTag(OfferTags.BUSY, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(OfferTags.WATCH).assertExists()
+    }
+
+    /** Back while «Смотреть» waits gives the wait up, wherever the focus is; it never reaches the page. */
+    @Test
+    fun backWhileWatchingAbandonsTheWait() {
+        shell()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        serverWaits(true)
+        key(KeyEvent.KEYCODE_BACK)
+        advance(500)
+        assertEquals(1, abandoned)
+        assertEquals("Back declined as a plain «Не сейчас»", 0, declined)
+        compose.onNodeWithTag(OfferTags.BANNER).assertDoesNotExist()
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        assertEquals(1, watched)
+    }
+
+    @Test
+    fun backWhileWatchingWithTheFocusOnThePage() {
+        shell()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        serverWaits(true)
+        key(KeyEvent.KEYCODE_DPAD_DOWN) // off the banner: the buttons stay while it waits
+        compose.onNodeWithTag("page-top").assertIsFocused()
+        compose.onNodeWithTag(OfferTags.BUSY, useUnmergedTree = true).assertExists()
+        key(KeyEvent.KEYCODE_BACK)
+        advance(500)
+        assertEquals(1, abandoned)
+        assertEquals(0, declined)
+        compose.onNodeWithTag(OfferTags.BANNER).assertDoesNotExist()
+    }
+
+    @Test
+    fun backWhileWatchingOverThePlayerStaysInThePlayer() {
+        overPlayer()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        serverWaits(true)
+        key(KeyEvent.KEYCODE_BACK)
+        advance(500)
+        assertEquals(1, abandoned)
+        assertEquals("Back left the player while «Смотреть» waited", 0, exits)
+        assertEquals(0, declined)
+    }
+
     @Test
     @Config(qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
     fun shellBannerInRussian() {
@@ -291,6 +363,13 @@ class OfferBannerUiTest {
 
     private var bannerFocused = false
 
+    private fun serverWaits(value: Boolean) {
+        busy = value
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() // see [key]
+        compose.waitForIdle()
+        advance(100)
+    }
+
     /**
      * A page of two buttons, one under the other, with the focus on the top one (as the shell's page has it); when the
      * banner's buttons go, the page takes the focus back (as the shell does).
@@ -307,6 +386,12 @@ class OfferBannerUiTest {
                     onWatch = { watched++ },
                     onNotNow = {
                         declined++
+                        offer = null
+                    },
+                    busy = busy,
+                    onAbandon = {
+                        abandoned++
+                        busy = false
                         offer = null
                     },
                     onFocusedChange = { focused ->

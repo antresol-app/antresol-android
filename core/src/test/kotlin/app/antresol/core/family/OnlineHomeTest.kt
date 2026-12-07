@@ -43,12 +43,12 @@ class OnlineHomeTest {
     private val home = """{"hero":[{"id":5,"kind":"series","title":"Show"},{"id":0,"kind":"movie","title":"Far Film","tmdbKind":"movie","tmdbId":9003}],"shelves":[
       {"id":"continue","title":"Continue","cards":[
         {"id":7,"kind":"movie","title":"Film"},
-        {"id":0,"kind":"series","title":"Far Show","tmdbKind":"series","tmdbId":9001,"season":2,"episode":1,"resumeSec":600,"addonId":"online","key":"addon:online:9001"},
+        {"id":0,"kind":"series","title":"Far Show","tmdbKind":"series","tmdbId":9001,"season":2,"episode":1,"resumeSec":600,"addonId":"alpha","key":"addon:alpha:9001"},
         {"id":0,"kind":"series","title":"Far Show","tmdbKind":"series","tmdbId":9001,"addonId":"other","key":"addon:other:9001"},
         {"id":0,"kind":"series","title":"Far Show","tmdbKind":"series","tmdbId":9001,"addonId":"other","key":"addon:other:9001"},
         {"id":0,"kind":"movie","title":"No Id","tmdbKind":"movie"}]},
       {"id":"family","title":"Family","cards":[
-        {"id":0,"kind":"movie","title":"Far Film","tmdbKind":"movie","tmdbId":9003,"addonId":"online","key":"addon:online:9003","viewer":{"userId":2,"name":"Anna","positionMs":43000}}]}
+        {"id":0,"kind":"movie","title":"Far Film","tmdbKind":"movie","tmdbId":9003,"addonId":"alpha","key":"addon:alpha:9003","viewer":{"userId":2,"name":"Anna","positionMs":43000}}]}
     ]}"""
 
     @Test
@@ -66,8 +66,8 @@ class OnlineHomeTest {
         assertEquals("GET /api/home?addons=1&family=1", server.takeRequest().let { "${it.method} ${it.path}" })
         val cards = result.shelves.first { it.id == "continue" }.cards
         // The same title from two addons is two cards; one card held twice is one. A title with no TMDB id has no page.
-        assertEquals(listOf("movie/7/0", "addon:online:9001", "addon:other:9001"), cards.map { it.rowKey })
-        assertEquals(listOf("addon:online:9003"), result.shelves.first { it.id == "family" }.cards.map { it.rowKey })
+        assertEquals(listOf("movie/7/0", "addon:alpha:9001", "addon:other:9001"), cards.map { it.rowKey })
+        assertEquals(listOf("addon:alpha:9003"), result.shelves.first { it.id == "family" }.cards.map { it.rowKey })
         // The hero is the library's.
         assertEquals(listOf(5L), result.hero.map { it.id })
     }
@@ -76,7 +76,7 @@ class OnlineHomeTest {
     fun onlineCardsKeepWhatTheServerSaidOfThem() = runTest {
         enqueue(home)
         val far = client.home(online = true).shelves.first().cards[1]
-        assertEquals("online", far.addonId)
+        assertEquals("alpha", far.addonId)
         assertEquals(9001L, far.tmdbId)
         assertEquals(2, far.season)
         assertEquals(1, far.episode)
@@ -85,22 +85,22 @@ class OnlineHomeTest {
 
     @Test
     fun aCardOfTheFamilyMemberAdoptsTheirPlaceFirstAndOneAtTheStartDoesNot() {
-        val started = Card(id = 0, kind = "movie", tmdbId = 9003, addonId = "online", viewer = CardViewer(userId = 2, name = "Anna", positionMs = 43_000))
-        assertEquals(OnlineStart("online", "movie", 9003, adoptFrom = 2), started.onlineStart)
+        val started = Card(id = 0, kind = "movie", tmdbId = 9003, addonId = "alpha", viewer = CardViewer(userId = 2, name = "Anna", positionMs = 43_000))
+        assertEquals(OnlineStart("alpha", "movie", 9003, adoptFrom = 2), started.onlineStart)
         val notStarted = started.copy(viewer = CardViewer(userId = 2, name = "Anna", positionMs = 0))
-        assertEquals(OnlineStart("online", "movie", 9003, adoptFrom = null), notStarted.onlineStart)
+        assertEquals(OnlineStart("alpha", "movie", 9003, adoptFrom = null), notStarted.onlineStart)
         // Own card (no viewer), and a card no addon sent.
-        assertEquals(OnlineStart("online", "movie", 9003), started.copy(viewer = null).onlineStart)
+        assertEquals(OnlineStart("alpha", "movie", 9003), started.copy(viewer = null).onlineStart)
         assertNull(started.copy(addonId = "").onlineStart)
         assertNull(Card(id = 7, kind = "movie").onlineStart)
     }
 
     @Test
     fun theFamilysPlacesInATitleOffTheLibraryComeFromItsOwnPath() = runTest {
-        enqueue("""{"members":[{"userId":2,"name":"Anna","itemId":0,"addonId":"online","positionMs":43000,"season":1,"episode":2}]}""")
+        enqueue("""{"members":[{"userId":2,"name":"Anna","itemId":0,"addonId":"alpha","positionMs":43000,"season":1,"episode":2}]}""")
         val members = client.titleFamily("series", 9001)
         assertEquals("GET /api/title/series/9001/family", server.takeRequest().let { "${it.method} ${it.path}" })
-        assertEquals(listOf("online"), members.map { it.addonId })
+        assertEquals(listOf("alpha"), members.map { it.addonId })
         assertEquals(0L, members.single().itemId)
     }
 
@@ -134,12 +134,12 @@ class OnlineHomeTest {
     @Test
     fun adoptingATitlePlaceNamesTheProfileAndTheAddon() = runTest {
         server.enqueue(MockResponse().setResponseCode(204))
-        client.adoptTitle("series", 9001, 2, "online")
+        client.adoptTitle("series", 9001, 2, "alpha")
         val request = server.takeRequest()
         assertEquals("POST /api/title/series/9001/adopt", "${request.method} ${request.path}")
         val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
         assertEquals("2", body["userId"]!!.jsonPrimitive.content)
-        assertEquals("online", body["addonId"]!!.jsonPrimitive.content)
+        assertEquals("alpha", body["addonId"]!!.jsonPrimitive.content)
         assertEquals(setOf("userId", "addonId"), body.keys)
     }
 
@@ -147,7 +147,7 @@ class OnlineHomeTest {
     fun theAddonsRefusalComesInItsOwnWords() = runTest {
         enqueue("""{"error":"Нечего продолжить"}""", 409)
         try {
-            client.adoptTitle("series", 9001, 2, "online")
+            client.adoptTitle("series", 9001, 2, "alpha")
             fail("expected a 409")
         } catch (e: ApiException) {
             assertEquals(409, e.status)
@@ -157,7 +157,7 @@ class OnlineHomeTest {
 
     @Test
     fun takingAPlaceThatIsGoneIsNoErrorButARefusalIs() = runTest {
-        val start = OnlineStart("online", "series", 9001, adoptFrom = 2)
+        val start = OnlineStart("alpha", "series", 9001, adoptFrom = 2)
         // Nobody to take it from: the run goes on from this profile's own record.
         server.enqueue(MockResponse().setResponseCode(404).setHeader("Content-Type", "application/json").setBody("""{"error":"Not found"}"""))
         client.takePlace(start)
@@ -170,7 +170,7 @@ class OnlineHomeTest {
         }
         // A card of this profile's own takes nothing: no request.
         val before = server.requestCount
-        client.takePlace(OnlineStart("online", "series", 9001))
+        client.takePlace(OnlineStart("alpha", "series", 9001))
         assertEquals(before, server.requestCount)
     }
 

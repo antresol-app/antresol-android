@@ -13,10 +13,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Why the TV asks for its offer. */
@@ -69,7 +71,7 @@ interface OfferPlayer {
  *   second time once it was answered, hidden or expired.
  * - Nothing is shown or asked while «Кто смотрит?» is open ([picking]).
  * - It hides at `expiresAt` by its own timer: the server sends no `sendto.cleared` for an expired offer.
- * - It never plays anything by itself: only [watch] does.
+ * - It never plays anything by itself: only [watch] does. Back while it waits ([abandonWatch]) gives the wait up.
  *
  * A `401` needs nothing here: the client reports it to the session, which ends it if `/api/me` agrees.
  */
@@ -106,6 +108,10 @@ class OfferCoordinator(
     private var running: Deferred<Unit>? = null
     private var again = false
     private var expiry: Job? = null
+
+    /** The server's answer to the «Смотреть» that waits, and whether the viewer gave that wait up (Back). */
+    private var accepting: Deferred<Result<AcceptedOffer>>? = null
+    private var abandoned = false
 
     /** Grows on every profile change and picker: an answer that comes back after it is dropped. */
     private var generation = 0
@@ -230,18 +236,37 @@ class OfferCoordinator(
         val api = api ?: return null
         if (answeringFlow.value) return null
         answeringFlow.value = true
-        val accepted = try {
-            api.accept(offer.id)
+        abandoned = false
+        // The call runs in a job of its own, so [abandonWatch] can end the wait without ending the caller's.
+        val call = scope.async {
+            try {
+                Result.success(api.accept(offer.id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+        accepting = call
+        val result = try {
+            call.await()
         } catch (e: CancellationException) {
+            // Gave up by the viewer: nothing plays. Anything else is the caller's own cancellation.
+            call.cancel()
+            if (abandoned && currentCoroutineContext().isActive) return null
             throw e
-        } catch (e: Exception) {
+        } finally {
+            accepting = null
+            answeringFlow.value = false
+        }
+        // Gave up just as the answer arrived: the server took the place over, but nothing plays.
+        if (abandoned) return null
+        val accepted = result.getOrElse { e ->
             // A refusal (4xx) is final: the banner closes. A server fault (502 from the addon, 503 from the title service)
             // and a failure to reach the server leave the offer as it is: the banner stays, to be pressed again.
             if (e is ApiException && e.status in 400..499 && currentFlow.value?.id == offer.id) hide()
             onFailure(e)
             return null
-        } finally {
-            answeringFlow.value = false
         }
         if (currentFlow.value?.id == offer.id) hide()
         val startAtMs = accepted.positionMs.coerceAtLeast(0)
@@ -258,6 +283,23 @@ class OfferCoordinator(
     suspend fun notNow() {
         // While «Смотреть» waits for its answer, a second press (focus moved meanwhile) never declines.
         if (answeringFlow.value) return
+        decline()
+    }
+
+    /**
+     * Back while «Смотреть» waits for the server: the wait is given up and the banner closes as «Не сейчас». Nothing
+     * plays afterwards, even if the server's answer was already on its way. With no wait it is [notNow].
+     */
+    suspend fun abandonWatch() {
+        val call = accepting
+        if (call != null || answeringFlow.value) {
+            abandoned = true
+            call?.cancel()
+        }
+        decline()
+    }
+
+    private suspend fun decline() {
         val offer = currentFlow.value ?: return
         hide()
         try {

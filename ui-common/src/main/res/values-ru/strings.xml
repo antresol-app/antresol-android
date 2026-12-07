@@ -367,5 +367,6 @@
     <string name="family_continue_from_via">Продолжить с %1$s · %2$s</string>
     <string name="family_my_mark">Моя отметка · %1$s</string>
     <string name="family_back_to_my_mark">Вернуться к своей отметке %1$s</string>
+    <string name="family_stopped_at">%1$s: %2$s — продолжить отсюда</string>
     <string name="family_mark_watched">просмотрено</string>
 </resources>

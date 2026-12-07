@@ -36,6 +36,16 @@ object FamilyTexts {
     fun viaFamily(resources: Resources, family: String, positionMs: Long, label: String): String =
         if (positionMs > 0) resources.getString(R.string.family_continue_from_via, Durations.clock(positionMs), family) else "$label · $family"
 
+    /**
+     * A line of the page of a title off the library: where [m] stopped, and that a tap continues from there («Anna: 0:43 —
+     * продолжить отсюда», a series' «Boris: С1 Э2 · 1:02:03 — продолжить отсюда»).
+     */
+    fun stoppedAt(resources: Resources, kind: FamilyKind, m: FamilyMember): String {
+        val at = Durations.clock(m.positionMs)
+        val place = if (kind == FamilyKind.Series && m.episode > 0) "${code(resources, m)} · $at" else at
+        return resources.getString(R.string.family_stopped_at, m.displayName, place)
+    }
+
     /** «Том 3» (or the volume's own title); 3.5 stays «3.5». */
     fun volume(resources: Resources, m: FamilyMember): String =
         if (m.volume > 0) resources.getString(R.string.family_volume, number(m.volume)) else m.title

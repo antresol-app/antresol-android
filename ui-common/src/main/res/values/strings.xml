@@ -363,5 +363,6 @@
     <string name="family_continue_from_via">Resume from %1$s · %2$s</string>
     <string name="family_my_mark">My Mark · %1$s</string>
     <string name="family_back_to_my_mark">Back to my mark %1$s</string>
+    <string name="family_stopped_at">%1$s: %2$s — continue from here</string>
     <string name="family_mark_watched">watched</string>
 </resources>

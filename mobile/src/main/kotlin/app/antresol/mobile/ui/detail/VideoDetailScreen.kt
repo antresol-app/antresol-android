@@ -50,7 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.antresol.core.family.Family
 import app.antresol.core.family.FamilyKind
+import app.antresol.core.model.FamilyMember
 import app.antresol.ui.family.FamilyTexts
 import app.antresol.core.model.AddonPlace
 import app.antresol.core.family.OwnMarkStart
@@ -193,12 +195,20 @@ private fun VideoDetailContent(
     val urls = LocalMediaUrls.current
     val configuration = LocalConfiguration.current
     val bottom = LocalBottomBarPadding.current
-    // «Семья»: where the other profiles are in this page's item (a title off the library has no progress); read when the
-    // page is shown and again when it is back in front, since the player moves the places.
+    // «Семья»: where the other profiles are in this page's item; read when the page is shown and again when it is back in
+    // front, since the player moves the places. A movie or show off the library has the others' places in the addons'
+    // histories (by its TMDB id): each is a line of its own that continues from there.
     val familyKind = if (detail.outsideLibrary) null else FamilyKind.of(item.kind)
+    val titleFamilyKind = detail.titleFamilyKind()
     if (familyKind != null) {
         LifecycleResumeEffect(item.id) {
             viewModel.family.load(item.id)
+            onPauseOrDispose { }
+        }
+    } else if (titleFamilyKind != null) {
+        val tmdbId = item.tmdbId ?: 0
+        LifecycleResumeEffect(item.kind, tmdbId) {
+            viewModel.family.loadTitle(item.kind, tmdbId)
             onPauseOrDispose { }
         }
     }
@@ -252,6 +262,16 @@ private fun VideoDetailContent(
                 // The addon's way, at once (quick): it goes on from the own place.
                 is OwnMarkStart.Way -> watchWays.firstOrNull { it.addonId == start.addonId }?.let { runWay(it, null, null, false) }
             }
+        }
+    }
+    // «Anna: 0:43 — continue from here»: the addon that has their place takes it as this profile's own (theirs is never
+    // written), then its way plays the title on from there at once. The way is looked for first: without one nothing is taken.
+    val continueTitleFrom: (FamilyMember) -> Unit = { member ->
+        val way = watchWays.firstOrNull { it.addonId == member.addonId }
+        if (way == null) {
+            viewModel.showNotice(UiR.string.family_jump_failed)
+        } else {
+            viewModel.family.jump(member) { runWay(way, null, null, false) }
         }
     }
     val rowWays = WaysRowState(
@@ -437,6 +457,18 @@ private fun VideoDetailContent(
         if (familyKind != null && viewModel.family.members.isNotEmpty()) {
             item("family") {
                 FamilyLine(viewModel.family.members, familyKind, emptyList(), viewModel.family.failed, onClick = { familySheet = true })
+            }
+        }
+        if (titleFamilyKind != null && viewModel.family.members.any(Family::continuesTitle)) {
+            item("title-family") {
+                TitleFamily(
+                    members = viewModel.family.members,
+                    kind = titleFamilyKind,
+                    busy = viewModel.family.busy,
+                    failed = viewModel.family.failed,
+                    refusal = viewModel.family.refusal,
+                    onContinue = continueTitleFrom,
+                )
             }
         }
         if (item.overview.isNotBlank()) item("overview") { ExpandableText(item.overview) }
@@ -861,4 +893,15 @@ private fun CastRow(cast: List<CastMember>) {
             }
         }
     }
+}
+
+/**
+ * What «Семья» is on the page of a title off the library: a movie or show by its TMDB id (the addons' histories); null on a
+ * library page (its own family line), or when the library has the title after all (its own page replaces this one).
+ */
+internal fun VideoDetail.titleFamilyKind(): FamilyKind? = when {
+    !outsideLibrary || libraryItemId != null || (item.tmdbId ?: 0) <= 0 -> null
+    item.kind == Kind.MOVIE -> FamilyKind.Movie
+    item.kind == Kind.SERIES -> FamilyKind.Series
+    else -> null
 }

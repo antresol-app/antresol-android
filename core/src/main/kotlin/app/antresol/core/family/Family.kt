@@ -73,6 +73,12 @@ object Family {
      */
     fun adopts(m: FamilyMember): Boolean = !m.finished && !m.next && (m.positionMs > 0 || m.locator.isNotEmpty())
 
+    /**
+     * Whether the page of a title off the library can continue from [m]'s place (the web's `continuableHere`): started, not
+     * finished, not just the next episode, and an addon that has it.
+     */
+    fun continuesTitle(m: FamilyMember): Boolean = !m.finished && !m.next && m.positionMs > 0 && m.addonId.isNotEmpty()
+
     /** Whether there is somewhere to continue from [m] on a page of [kind] (the web's `jumpLabel() !== ''`). */
     fun canContinue(kind: FamilyKind, m: FamilyMember): Boolean {
         if (m.finished) return false

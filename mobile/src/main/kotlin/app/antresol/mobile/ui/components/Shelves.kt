@@ -68,8 +68,8 @@ fun Shelf(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(top = 4.dp),
             ) {
-                // A title off the library has id 0: its TMDB id keeps the keys apart.
-                items(cards, key = { "${it.kind}:${it.id}:${it.tmdbId ?: 0}" }) { card ->
+                // A title off the library has id 0: its TMDB id (and an addon's key: two addons may send the same title) keeps the keys apart.
+                items(cards, key = { it.rowKey }) { card ->
                     val cardStyle = style ?: card.defaultStyle()
                     MediaCard(
                         card = card,

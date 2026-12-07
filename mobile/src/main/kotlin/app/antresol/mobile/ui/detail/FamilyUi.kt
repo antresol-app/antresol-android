@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -146,6 +148,59 @@ fun FamilySheet(
                 stringResource(UiR.string.family_note),
                 style = Antresol.typography.caption,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+/**
+ * «Семья» on the page of a title off the library (the web's TitleFamily): a quiet line for each profile that stopped there,
+ * «Anna: 0:43 — continue from here», their face beside it. A tap continues from that place ([onContinue]); nothing is drawn
+ * when nobody can be continued from (finished, only a next episode, no addon that has it).
+ */
+@Composable
+fun TitleFamily(
+    members: List<FamilyMember>,
+    kind: FamilyKind,
+    /** The profile whose place is being taken: its line waits, the others rest. */
+    busy: Long?,
+    failed: Boolean,
+    /** The addon's own words when it refused to hand the place over. */
+    refusal: String?,
+    onContinue: (FamilyMember) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = members.filter(Family::continuesTitle)
+    if (rows.isEmpty()) return
+    val resources = LocalContext.current.resources
+    val urls = LocalMediaUrls.current
+    val title = stringResource(UiR.string.family_title)
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = PageGutter - 6.dp, vertical = 4.dp).semantics { contentDescription = title }.testTag("title-family"),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        rows.forEach { m ->
+            val line = if (busy == m.userId) stringResource(UiR.string.way_busy) else FamilyTexts.stoppedAt(resources, kind, m)
+            // The library page's quiet family line: a face, the words (wrapping, never cut), the play glyph.
+            Row(
+                Modifier
+                    .clip(AntresolShapes.pill)
+                    .focusClickable(AntresolShapes.pill, enabled = busy == null) { onContinue(m) }
+                    .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)
+                    .testTag("title-family-${m.userId}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                RingAvatar(m, urls?.image(m.photo), size = 28.dp)
+                Text(line, style = Antresol.typography.bodyEmphasis, color = AntresolColors.Label, modifier = Modifier.weight(1f, fill = false))
+                Icon(AntresolIcons.Play, contentDescription = null, tint = AntresolColors.LabelSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
+        if (failed) {
+            Text(
+                refusal ?: stringResource(UiR.string.family_jump_failed),
+                style = Antresol.typography.caption.copy(color = AntresolColors.Red),
+                modifier = Modifier.padding(horizontal = 6.dp).testTag("family-failed"),
             )
         }
     }

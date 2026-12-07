@@ -26,7 +26,8 @@ enum class ShelfPage {
     Home, Music, Books;
 
     suspend fun shelves(client: AntresolClient): List<Shelf> = when (this) {
-        Home -> client.home().shelves
+        // As Home shows it: with what is watched outside the library (its cards open by their title page, not by id).
+        Home -> client.home(online = true).shelves
         Music -> client.musicHome().shelves
         Books -> client.booksHome().shelves
     }

@@ -115,8 +115,8 @@ import app.antresol.mobile.ui.detail.ItemDetailViewModel
 import app.antresol.mobile.ui.detail.MediaDetailScreen
 import app.antresol.mobile.ui.detail.MediaDetailViewModel
 import app.antresol.mobile.ui.detail.VideoDetailScreen
-import app.antresol.core.model.HomeContent
 import app.antresol.mobile.ui.home.HomeScreen
+import app.antresol.mobile.ui.home.HomeViewModel
 import app.antresol.mobile.ui.music.ShuffleAllViewModel
 import app.antresol.mobile.ui.music.SongsScreen
 import app.antresol.mobile.ui.music.SongsViewModel
@@ -327,7 +327,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     composable<HomeRoute> {
                         ProvidePosterTransition {
                             HomeScreen(
-                                viewModel = viewModel { LoadViewModel(pendingWrites = app.pendingWrites) { HomeContent.from(client.home()) } },
+                                viewModel = viewModel { HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight) },
                                 onOpen = open,
                                 onContinue = continueCard,
                                 // Videos play (resuming); a hero album or book opens its page.
@@ -335,6 +335,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 onSeeAll = { shelf -> openGrid(GridSource.forShelf(ShelfPage.Home, shelf.id), shelf.title) },
                                 // The addons' ways are asked for again with the next page that needs them.
                                 onPullRefresh = app.ways::invalidate,
+                                onPlayWay = playWay,
                                 onAir = {
                                     OnAirShelf(
                                         viewModel = channels,

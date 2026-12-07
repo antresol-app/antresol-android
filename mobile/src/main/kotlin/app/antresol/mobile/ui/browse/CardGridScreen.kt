@@ -153,7 +153,7 @@ fun CardGridScreen(
                     if (state.value.items.isEmpty()) {
                         fullWidth("empty") { EmptyView(stringResource(R.string.state_empty)) }
                     }
-                    items(state.value.items, key = { "${it.kind}:${it.id}" }, contentType = { "card" }) { card ->
+                    items(state.value.items, key = { it.rowKey }, contentType = { "card" }) { card ->
                         MediaCard(card = card, onClick = { onOpen(card) }, style = style ?: card.defaultStyle())
                     }
                     fullWidth("footer") {

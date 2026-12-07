@@ -62,6 +62,7 @@ import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WayTarget
 import app.antresol.core.ways.defaultWay
+import app.antresol.core.ways.wayOfAddon
 import kotlinx.coroutines.launch
 import app.antresol.ui.family.FamilyTexts
 import app.antresol.ui.ways.Attach
@@ -329,7 +330,7 @@ private fun DetailContent(
     val familyKind = model.familyKind()
     // The way of [addonId] that plays this title: the one remembered for it when that addon has it, else its first.
     val wayOfAddon: (String) -> AddonWay? = { addonId ->
-        offer.watch.filter { it.addonId == addonId }.let { own -> own.firstOrNull { it.key == defaultWay?.key } ?: own.firstOrNull() }
+        offer.watch.wayOfAddon(addonId, defaultWay?.key)
     }
     // Continuing from a profile's place: the server copies it into this profile's progress, then it plays from there. On
     // a title off the library the place is in an addon's history: the addon takes it, and its way plays it on at once.

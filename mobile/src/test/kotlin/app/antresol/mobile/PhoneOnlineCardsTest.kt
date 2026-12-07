@@ -19,11 +19,13 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.antresol.core.model.Card
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
 import app.antresol.fixtures.FakeServer.FakeFamilyMember
 import app.antresol.mobile.ui.components.LocalPosterZoom
+import app.antresol.mobile.ui.components.posterKey
 import app.antresol.mobile.ui.shell.MainShell
 import app.antresol.ui.theme.AntresolTheme
 import kotlinx.coroutines.runBlocking
@@ -80,6 +82,18 @@ class PhoneOnlineCardsTest {
     }
 
     private fun card(title: String) = compose.onAllNodes(titled(title), useUnmergedTree = true).onFirst()
+
+    /** One title from two addons is two tiles of one shelf: each has its own poster key (the zoom's shared bounds). */
+    @Test
+    fun twoCardsOfOneTitleHaveTheirOwnPosterKeys() {
+        val alpha = Card(id = 0, kind = "series", title = "S", tmdbId = 9002, addonId = "alpha", key = "addon:alpha:series-9002")
+        val beta = alpha.copy(addonId = "beta", key = "addon:beta:series-9002")
+        assertTrue(posterKey("continue", alpha) != posterKey("continue", beta))
+        assertEquals(posterKey("continue", alpha), posterKey("continue", alpha.copy()))
+        // the library's cards keep one key per item
+        val item = Card(id = 7, kind = "movie", title = "Film", tmdbId = 603)
+        assertTrue(posterKey("continue", item) != posterKey("continue", item.copy(id = 8)))
+    }
 
     @Test
     fun homeAsksForTheAddonsAndTheFamilyAndShowsTheOnlineCards() {

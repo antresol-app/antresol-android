@@ -93,7 +93,9 @@ val LocalPosterTransition = compositionLocalOf<PosterTransition?> { null }
 /** Which shelf or grid a tile sits in: the same card in two shelves of a page must not share one key. */
 val LocalPosterOrigin = compositionLocalOf { "" }
 
-fun posterKey(origin: String, card: Card): String = "poster/$origin/${card.kind}:${card.id}:${card.tmdbId ?: 0}"
+/** One tile's key: its item, and for a title off the library also the addon card it is (one title from two addons is two tiles). */
+fun posterKey(origin: String, card: Card): String =
+    "poster/$origin/${card.kind}:${card.id}:${card.tmdbId ?: 0}" + (if (card.key.isNotEmpty()) "/${card.key}" else "")
 
 /** Gives the page the shell's shared transition with the page's own [AnimatedVisibilityScope] (a destination's content). */
 @Composable

@@ -26,6 +26,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +69,7 @@ import app.antresol.core.model.KidAsk
 import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WaysController
+import app.antresol.core.ways.wayOfAddon
 import app.antresol.core.library.EpisodeState
 import app.antresol.core.library.GuideEpisode
 import app.antresol.mobile.R
@@ -249,6 +251,8 @@ private fun VideoDetailContent(
         }
     }
     val watchWays = offer.watch
+    // The way remembered for this title: the page and Home choose an addon's way by the same rule (`wayOfAddon`).
+    val wayDefaultKey = ways?.defaultKey?.collectAsState()?.value
     val primaryWay = watchWays.firstOrNull().takeIf { detail.playTarget == null }
     // «Вернуться к своей отметке»: a Family member's own mark in the library item, or in an addon's history of a title off it.
     LaunchedEffect(wayTarget, offer) { if (detail.outsideLibrary) viewModel.loadAddonOwnMark(wayTarget) }
@@ -260,14 +264,14 @@ private fun VideoDetailContent(
                 is OwnMarkStart.Item -> onPlay(start.id, ResumeMode.Chosen)
                 is OwnMarkStart.Series -> onPlay(start.id, ResumeMode.Chosen)
                 // The addon's way, at once (quick): it goes on from the own place.
-                is OwnMarkStart.Way -> watchWays.firstOrNull { it.addonId == start.addonId }?.let { runWay(it, null, null, false) }
+                is OwnMarkStart.Way -> watchWays.wayOfAddon(start.addonId, wayDefaultKey)?.let { runWay(it, null, null, false) }
             }
         }
     }
     // «Anna: 0:43 — continue from here»: the addon that has their place takes it as this profile's own (theirs is never
     // written), then its way plays the title on from there at once. The way is looked for first: without one nothing is taken.
     val continueTitleFrom: (FamilyMember) -> Unit = { member ->
-        val way = watchWays.firstOrNull { it.addonId == member.addonId }
+        val way = watchWays.wayOfAddon(member.addonId, wayDefaultKey)
         if (way == null) {
             viewModel.showNotice(UiR.string.family_jump_failed)
         } else {
@@ -465,6 +469,7 @@ private fun VideoDetailContent(
                     members = viewModel.family.members,
                     kind = titleFamilyKind,
                     busy = viewModel.family.busy,
+                    locked = wayBusy != null,
                     failed = viewModel.family.failed,
                     refusal = viewModel.family.refusal,
                     onContinue = continueTitleFrom,

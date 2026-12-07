@@ -169,6 +169,8 @@ fun TitleFamily(
     refusal: String?,
     onContinue: (FamilyMember) -> Unit,
     modifier: Modifier = Modifier,
+    /** A way's run is under way (the page's or a line's): every line waits for it. */
+    locked: Boolean = false,
 ) {
     val rows = members.filter(Family::continuesTitle)
     if (rows.isEmpty()) return
@@ -185,7 +187,7 @@ fun TitleFamily(
             Row(
                 Modifier
                     .clip(AntresolShapes.pill)
-                    .focusClickable(AntresolShapes.pill, enabled = busy == null) { onContinue(m) }
+                    .focusClickable(AntresolShapes.pill, enabled = busy == null && !locked) { onContinue(m) }
                     .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp)
                     .testTag("title-family-${m.userId}"),
                 verticalAlignment = Alignment.CenterVertically,

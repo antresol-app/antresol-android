@@ -17,6 +17,11 @@ data class TvPreferences(
     val profileLanguage: String = "",
     /** A [Quality] value asked for when a video starts. */
     val defaultQuality: String = Quality.AUTO,
+    /**
+     * «Экономия трафика»: video is asked for at 480p and about 2 Mbit/s whatever [defaultQuality] says (off by
+     * default; see [app.antresol.core.playback.DataSaver]).
+     */
+    val dataSaver: Boolean = false,
     /** ISO 639-1 code of the subtitle language to turn on automatically, or "" for off. */
     val subtitleLanguage: String = "",
     /** «Открывать Antresol при включении»: the app comes to the front when the TV or box starts (off by default). */
@@ -52,6 +57,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
         val edit = prefs.edit()
             .putString(KEY_PROFILE_LANGUAGE, next.profileLanguage)
             .putString(KEY_QUALITY, next.defaultQuality)
+            .putBoolean(KEY_DATA_SAVER, next.dataSaver)
             .putString(KEY_SUBTITLES, next.subtitleLanguage)
             .putBoolean(KEY_AUTOSTART, next.autostart)
             .putBoolean(KEY_AUTOSTART_WAKE, next.autostartOnWake)
@@ -66,6 +72,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
     private fun read(): TvPreferences = TvPreferences(
         profileLanguage = prefs.getString(KEY_PROFILE_LANGUAGE, null).orEmpty(),
         defaultQuality = prefs.getString(KEY_QUALITY, null)?.takeIf { it in Quality.ALL } ?: Quality.AUTO,
+        dataSaver = prefs.getBoolean(KEY_DATA_SAVER, false),
         subtitleLanguage = prefs.getString(KEY_SUBTITLES, null).orEmpty(),
         autostart = prefs.getBoolean(KEY_AUTOSTART, false),
         autostartOnWake = prefs.getBoolean(KEY_AUTOSTART_WAKE, true),
@@ -77,6 +84,7 @@ class TvSettings(context: Context) : ProfileLanguageCache {
         private const val FILE = "tv_settings"
         private const val KEY_PROFILE_LANGUAGE = "profile_ui_language"
         private const val KEY_QUALITY = "default_quality"
+        private const val KEY_DATA_SAVER = "data_saver"
         private const val KEY_SUBTITLES = "subtitle_language"
         private const val KEY_AUTOSTART = "autostart"
         private const val KEY_AUTOSTART_WAKE = "autostart_on_wake"

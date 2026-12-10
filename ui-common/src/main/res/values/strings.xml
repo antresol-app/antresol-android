@@ -159,6 +159,7 @@
     <string name="player_auto_credits">Credits</string>
     <string name="player_subtitles_failed">Couldn’t load these subtitles.</string>
     <string name="player_mode_direct">Direct Play</string>
+    <string name="player_quality_data_saver">Data Saver: video up to %1$s</string>
     <string name="player_mode_remux">Direct Stream</string>
     <string name="player_mode_transcode">Transcoding</string>
     <string name="player_back">Back</string>
@@ -254,6 +255,9 @@
     <string name="sleep_off">Off</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_favorites_first">Favorite Channels First</string>
+    <string name="settings_data_saver">Data Saver</string>
+    <string name="settings_data_saver_hint">Video up to 480p (about 2 Mbps), for slow Wi-Fi when travelling</string>
+    <string name="settings_quality_data_saver">%1$s · Data Saver</string>
     <string name="settings_language">Language</string>
     <string name="search_browse">Browse</string>
     <!-- «Отдельная история на этом устройстве»: the web's wording (comp.devices.*, comp.managed.*) -->

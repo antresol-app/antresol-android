@@ -586,7 +586,10 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
                 title = quality.title,
                 actions = quality.options.map { option -> PanelAction(option.label, AntresolIcons.Check.takeIf { option.selected }) },
                 selected = panelIndex,
-            )
+            ) {
+                // «Экономия трафика» on: why 480p is the one row
+                quality.note?.let { Text(it, style = Antresol.typography.caption, color = AntresolColors.LabelSecondary) }
+            }
         }
     }
 }

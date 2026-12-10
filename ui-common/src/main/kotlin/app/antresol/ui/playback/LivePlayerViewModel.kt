@@ -134,7 +134,17 @@ class LivePlayerViewModel(
      * Авто and the stream's own heights when its master has several (else none: no menu).
      */
     val qualityOptions: List<LiveQualityOption>
-        get() = if (isExternal) LiveQuality.external(streamHeights, externalMaxHeight) else LiveQuality.own(quality, qualityInfo)
+        get() = when {
+            isExternal -> LiveQuality.external(streamHeights, externalMaxHeight)
+            dataSaver -> LiveQuality.dataSaver()
+            else -> LiveQuality.own(quality, qualityInfo)
+        }
+
+    /**
+     * «Экономия трафика» is on for this device and the channel is ours: it plays at 480p whatever [quality] says (the
+     * choice stays as the app's setting for when the saver is off), so the menu offers that one only.
+     */
+    val dataSaver: Boolean get() = client.dataSaverOn && !isExternal
 
     /** The viewer's audio/subtitle choice on the channel on screen (remembered per channel on the device, never sent). */
     var trackChoice: LiveTrackChoice by mutableStateOf(trackMemory.get(channelId) ?: LiveTrackChoice())
@@ -425,7 +435,7 @@ class LivePlayerViewModel(
             player.trackSelectionParameters = builder.build()
             return
         }
-        if (value == quality || value !in Quality.ALL) return
+        if (value == quality || value !in Quality.ALL || dataSaver) return
         quality = value
         qualityInfo = null
         qualityInfoFor = null

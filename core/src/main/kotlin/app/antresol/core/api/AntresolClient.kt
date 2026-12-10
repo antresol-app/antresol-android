@@ -101,6 +101,7 @@ import app.antresol.core.model.WayProgressBody
 import app.antresol.core.model.WaySearchResults
 import app.antresol.core.model.WayStateResponse
 import app.antresol.core.model.WayStep
+import app.antresol.core.playback.DataSaver
 import app.antresol.core.playback.SubtitlePart
 import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +134,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * Every call throws [ApiException] for non-2xx answers and [java.io.IOException] for network errors.
  * A 401 on an authenticated call also invokes [onUnauthorized] so apps can return to the profile picker.
+ *
+ * [dataSaver] says whether «Экономия трафика» (see [DataSaver]) is on for this device; it is read at every
+ * request that carries a video quality or a height cap, so a switch needs no new client.
  */
 class AntresolClient(
     baseUrl: String,
@@ -140,6 +144,7 @@ class AntresolClient(
     language: () -> String = { ServerLanguage.EN },
     @Volatile var token: String? = null,
     private val onUnauthorized: (failedToken: String) -> Unit = {},
+    private val dataSaver: () -> Boolean = { false },
 ) {
     val urls = MediaUrls(baseUrl)
     val baseUrl: String get() = urls.baseUrl
@@ -155,6 +160,9 @@ class AntresolClient(
     private val slowHttpClient: OkHttpClient by lazy {
         httpClient.newBuilder().readTimeout(SLOW_READ_TIMEOUT_SEC, TimeUnit.SECONDS).build()
     }
+
+    /** «Экономия трафика» is on for this device now: video is asked for at 480p (see [DataSaver]). */
+    val dataSaverOn: Boolean get() = dataSaver()
 
     /** The language the app asks the server for now (`Accept-Language`, and `?lang=` of the event stream). */
     internal val serverLanguage: String get() = language()
@@ -174,7 +182,7 @@ class AntresolClient(
      * run after the profile was switched. Its 401s are reported here with the pinned token.
      */
     fun pinned(token: String? = this.token): AntresolClient =
-        AntresolClient(baseUrl, baseHttpClient, language, token, onUnauthorized)
+        AntresolClient(baseUrl, baseHttpClient, language, token, onUnauthorized, dataSaver)
 
     // region Auth and profiles
 
@@ -421,8 +429,12 @@ class AntresolClient(
 
     // region Video playback
 
-    /** Asks how to play a **file** id. Throws [ApiException] with status 429 when the profile has 2 HLS sessions. */
-    suspend fun play(fileId: Long, request: PlayRequest): PlayResponse = post("api/play/$fileId", jsonBody(request))
+    /**
+     * Asks how to play a **file** id. Throws [ApiException] with status 429 when the profile has 2 HLS sessions.
+     * With [dataSaverOn] the quality sent is 480p and the caps carry the saver's height and bitrate ([DataSaver.request]).
+     */
+    suspend fun play(fileId: Long, request: PlayRequest): PlayResponse =
+        post("api/play/$fileId", jsonBody(DataSaver.request(request, dataSaver())))
 
     suspend fun hlsKeepalive(session: String): HlsStatus = send("PUT", url("api/hls/$session"), null)
 
@@ -619,7 +631,7 @@ class AntresolClient(
      * answer is thrown as [ApiException] with the server's message.
      */
     suspend fun openLiveChannel(id: Long, quality: String = Quality.AUTO): String {
-        val url = urls.liveChannel(id, mediaKeys.get(LIVE_KEY_LIFETIME), quality)
+        val url = urls.liveChannel(id, mediaKeys.get(LIVE_KEY_LIFETIME), DataSaver.quality(quality, dataSaver()))
         execute(buildRequest("GET", url.toHttpUrl(), null))
         return url
     }
@@ -629,7 +641,7 @@ class AntresolClient(
      * choice [quality] (`applied`, and `remote` when the device is away from home).
      */
     suspend fun liveQuality(quality: String): QualityInfo =
-        send("GET", urls.liveQuality(quality).toHttpUrl(), null)
+        send("GET", urls.liveQuality(DataSaver.quality(quality, dataSaver())).toHttpUrl(), null)
 
     /**
      * The URL the player opens for an external channel's [url]: a provider URL as it is (the media
@@ -676,8 +688,11 @@ class AntresolClient(
         sendSlow("POST", addonUrl(addonId, "app", "step"), jsonBody(request))
 
     /** `POST x/app/run`: runs a way; the answer says what to do next ([RunResult]). */
-    suspend fun wayRun(addonId: String, request: RunRequest): RunResult =
-        sendSlow("POST", addonUrl(addonId, "app", "run"), jsonBody(request))
+    suspend fun wayRun(addonId: String, request: RunRequest): RunResult {
+        // «Экономия трафика»: a way that picks its quality by the picture height gets the saver's cap
+        val sent = if (dataSaver()) request.copy(maxHeight = DataSaver.maxHeight(request.maxHeight, on = true)) else request
+        return sendSlow("POST", addonUrl(addonId, "app", "run"), jsonBody(sent))
+    }
 
     /** `PUT x/app/progress`: the position of a stream an addon serves itself. */
     suspend fun wayProgress(addonId: String, body: WayProgressBody) =
@@ -736,7 +751,8 @@ class AntresolClient(
      * [app.antresol.core.ways.InputPlayback.open] adds the waiting.
      */
     suspend fun inputPlay(id: String, request: PlayRequest): InputPlay {
-        val raw = execute(buildRequest("POST", url(listOf("api", "play", "input", id)), jsonBody(request)), http = slowHttpClient)
+        val body = jsonBody(DataSaver.request(request, dataSaver()))
+        val raw = execute(buildRequest("POST", url(listOf("api", "play", "input", id)), body), http = slowHttpClient)
         if (raw.status == 202) return InputPlay.Pending
         return InputPlay.Ready(decodeOffMain(raw.body, serializer<PlayResponse>()))
     }

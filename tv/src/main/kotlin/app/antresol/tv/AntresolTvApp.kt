@@ -141,6 +141,8 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
             scope = appScope,
             // A TV: profile switches follow «Вход на ТВ» (confirmations, the profiles it remembers).
             tv = true,
+            // «Экономия трафика» of this TV, read by the client at every video request.
+            dataSaver = { settings.current.dataSaver },
         )
         // Save the audiobook position while the token still works; sign-out revokes it next.
         session.beforeSignOut = { if (audioEngine.isInitialized()) audio.stopAndFlush() }

@@ -60,6 +60,7 @@ import app.antresol.core.model.DeviceSession
 import app.antresol.core.model.Health
 import app.antresol.core.model.Me
 import app.antresol.core.model.Quality
+import app.antresol.core.playback.DataSaver
 import app.antresol.core.session.StoredSession
 import app.antresol.mobile.BuildConfig
 import app.antresol.mobile.R
@@ -213,7 +214,21 @@ fun SettingsScreen(
 
             header(UiR.string.settings_playback)
             group {
-                ValueRow(stringResource(R.string.settings_video_quality), qualityLabel(settings.videoQuality), onClick = { qualitySheet = true }, tag = "settings-quality")
+                // «Экономия трафика» on: what plays is 480p, the saved quality comes back when it is off
+                val shownQuality = if (settings.dataSaver) {
+                    stringResource(UiR.string.settings_quality_data_saver, qualityLabel(DataSaver.QUALITY))
+                } else {
+                    qualityLabel(settings.videoQuality)
+                }
+                ValueRow(stringResource(R.string.settings_video_quality), shownQuality, onClick = { qualitySheet = true }, tag = "settings-quality")
+                Divider()
+                SwitchRow(
+                    stringResource(UiR.string.settings_data_saver),
+                    settings.dataSaver,
+                    settings::updateDataSaver,
+                    "settings-data-saver",
+                    detail = stringResource(UiR.string.settings_data_saver_hint),
+                )
                 Divider()
                 SwitchRow(stringResource(R.string.settings_autoplay), settings.autoplayNext, settings::updateAutoplayNext, "settings-autoplay")
                 // The profile's, on the server (absent on an older server that has no such choice).
@@ -354,7 +369,7 @@ private fun ValueRow(label: String, value: String, onClick: (() -> Unit)? = null
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String, detail: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -366,7 +381,15 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = Antresol.typography.body, modifier = Modifier.weight(1f))
+        if (detail == null) {
+            Text(label, style = Antresol.typography.body, modifier = Modifier.weight(1f))
+        } else {
+            // A line under the label says what the switch does.
+            Column(Modifier.weight(1f)) {
+                Text(label, style = Antresol.typography.body)
+                Text(detail, style = Antresol.typography.caption)
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = null,

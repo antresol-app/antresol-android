@@ -310,6 +310,13 @@ open class VideoPlayerViewModel(
     val quality: String get() = source?.play?.quality?.selected?.ifEmpty { null } ?: Quality.AUTO
 
     /**
+     * «Экономия трафика» is on for this device: the core's qualities are asked at 480p whatever the menu says
+     * (see [app.antresol.core.playback.DataSaver]), so the quality menu offers that one only. A stream an addon
+     * serves keeps its own menu.
+     */
+    val dataSaver: Boolean get() = client.dataSaverOn && wayDirect == null
+
+    /**
      * The quality menu has something to choose. A file or an input of the core: always (the core's qualities). A
      * stream the addon serves itself: only the qualities its answer lists ([wayQualities]).
      */
@@ -1107,7 +1114,7 @@ open class VideoPlayerViewModel(
     }
 
     fun selectQuality(value: String) {
-        if (value == quality) return
+        if (value == quality || dataSaver) return
         // A stream an addon serves: one of its own names, the addon plays it again from where this one is.
         wayDirect?.let { direct ->
             if (value in wayQualities) reopenDirect(direct, quality = value)

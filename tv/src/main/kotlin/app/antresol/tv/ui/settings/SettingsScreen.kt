@@ -43,6 +43,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.Quality
+import app.antresol.core.playback.DataSaver
 import app.antresol.ui.history.DeviceHistoryModel
 import app.antresol.tv.ui.components.TextFieldPanel
 import app.antresol.core.session.AuthState
@@ -195,9 +196,25 @@ fun SettingsScreen(
                 item {
                     SettingRow(
                         label = stringResource(TvR.string.settings_default_quality),
-                        value = qualityLabel(preferences.defaultQuality),
+                        // «Экономия трафика» on: what plays is 480p, the saved quality comes back when it is off
+                        value = if (preferences.dataSaver) {
+                            stringResource(R.string.settings_quality_data_saver, qualityLabel(DataSaver.QUALITY))
+                        } else {
+                            qualityLabel(preferences.defaultQuality)
+                        },
                         onClick = { menu = SettingsMenu.Quality },
                         modifier = Modifier.focusRequester(openers.getValue(SettingsMenu.Quality)),
+                    )
+                }
+                // This TV's, not the profile's: the video is asked for at 480p whatever the quality says.
+                item {
+                    SettingRow(
+                        label = stringResource(R.string.settings_data_saver),
+                        detail = stringResource(R.string.settings_data_saver_hint),
+                        value = onOffLabel(preferences.dataSaver),
+                        chevron = false,
+                        onClick = { settings.update { it.copy(dataSaver = !it.dataSaver) } },
+                        modifier = Modifier.testTag("settings-data-saver"),
                     )
                 }
                 item {

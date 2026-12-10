@@ -159,6 +159,7 @@
     <string name="player_auto_credits">Титры</string>
     <string name="player_subtitles_failed">Не удалось загрузить субтитры.</string>
     <string name="player_mode_direct">Прямое воспроизведение</string>
+    <string name="player_quality_data_saver">Экономия трафика: видео до %1$s</string>
     <string name="player_mode_remux">Перепаковка потока</string>
     <string name="player_mode_transcode">Перекодирование</string>
     <string name="player_back">Назад</string>
@@ -254,6 +255,9 @@
     <string name="sleep_off">Выкл.</string>
     <string name="settings_playback">Воспроизведение</string>
     <string name="settings_favorites_first">Избранные каналы первыми</string>
+    <string name="settings_data_saver">Экономия трафика</string>
+    <string name="settings_data_saver_hint">Видео до 480p (около 2 Мбит/с) — для медленного Wi-Fi в поездках</string>
+    <string name="settings_quality_data_saver">%1$s · экономия</string>
     <string name="settings_language">Язык</string>
     <string name="search_browse">Обзор</string>
     <!-- «Отдельная история на этом устройстве»: как на вебе (comp.devices.*, comp.managed.*) -->

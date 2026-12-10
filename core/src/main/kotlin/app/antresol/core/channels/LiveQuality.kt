@@ -2,6 +2,7 @@ package app.antresol.core.channels
 
 import app.antresol.core.model.Quality
 import app.antresol.core.model.QualityInfo
+import app.antresol.core.playback.DataSaver
 
 /**
  * One row of the live player's «Качество» menu: a [Quality] value ([Quality.AUTO], [Quality.ORIGINAL]
@@ -23,6 +24,12 @@ object LiveQuality {
             LiveQualityOption(value, value == current, applied.takeIf { value == Quality.AUTO })
         }
     }
+
+    /**
+     * Our channel with «Экономия трафика» on ([app.antresol.core.playback.DataSaver]): it plays at 480p whatever was
+     * chosen, so 480p is the one row, ticked. The choice itself stays as the app's setting for when the saver is off.
+     */
+    fun dataSaver(): List<LiveQualityOption> = listOf(LiveQualityOption(DataSaver.QUALITY, selected = true))
 
     /**
      * An external stream: «Авто» and its own video variants by height, highest first, only when its

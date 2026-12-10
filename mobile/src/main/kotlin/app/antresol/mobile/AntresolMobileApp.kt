@@ -79,6 +79,8 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
             },
             language = ::serverLanguage,
             scope = appScope,
+            // «Экономия трафика» of this phone, read by the client at every video request.
+            dataSaver = { settings.dataSaver },
         )
         playback = PlaybackConnection(this, appScope, settings) { session.client }
         // The last audiobook position must be written before sign-out revokes the token.

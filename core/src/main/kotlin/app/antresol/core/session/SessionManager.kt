@@ -78,6 +78,9 @@ private const val HTTPS_PROBE_SECONDS = 8L
  * confirmation, and the TV remembers per server whether its last active profile was a kid's and which mode the server
  * named last ([SessionState.lastKid], [SessionState.lastMode]). The phone passes false: a password profile is asked
  * at every switch into it, and its token is revoked when the phone leaves it, as before.
+ *
+ * [dataSaver]: whether «Экономия трафика» is on for this device, read by the client at every request that carries a
+ * video quality ([AntresolClient.dataSaverOn]).
  */
 class SessionManager(
     private val store: SessionStore,
@@ -86,6 +89,7 @@ class SessionManager(
     private val scope: CoroutineScope,
     private val httpClient: OkHttpClient = AntresolClient.defaultHttpClient(),
     private val tv: Boolean = false,
+    private val dataSaver: () -> Boolean = { false },
 ) {
     private val _state = MutableStateFlow<AuthState>(AuthState.Starting)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -546,6 +550,7 @@ class SessionManager(
             httpClient = httpClient,
             language = language,
             onUnauthorized = ::onUnauthorized,
+            dataSaver = dataSaver,
         )
         client = created
         return created

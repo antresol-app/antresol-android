@@ -32,6 +32,13 @@ class AppSettings(context: Context) : ProfileLanguageCache {
     var videoQuality: String by mutableStateOf(prefs.getString(KEY_QUALITY, null)?.takeIf { it in Quality.ALL } ?: Quality.AUTO)
         private set
 
+    /**
+     * «Экономия трафика»: video is asked for at 480p and about 2 Mbit/s whatever [videoQuality] says (off by
+     * default; this device only, see [app.antresol.core.playback.DataSaver]).
+     */
+    var dataSaver: Boolean by mutableStateOf(prefs.getBoolean(KEY_DATA_SAVER, false))
+        private set
+
     /** Start the next episode after a 10 s countdown. */
     var autoplayNext: Boolean by mutableStateOf(prefs.getBoolean(KEY_AUTOPLAY, true))
         private set
@@ -47,6 +54,11 @@ class AppSettings(context: Context) : ProfileLanguageCache {
     fun updateVideoQuality(value: String) {
         videoQuality = value
         prefs.edit().putString(KEY_QUALITY, value).apply()
+    }
+
+    fun updateDataSaver(value: Boolean) {
+        dataSaver = value
+        prefs.edit().putBoolean(KEY_DATA_SAVER, value).apply()
     }
 
     fun updateAutoplayNext(value: Boolean) {
@@ -79,6 +91,7 @@ class AppSettings(context: Context) : ProfileLanguageCache {
     private companion object {
         const val KEY_PROFILE_LANGUAGE = "profile_ui_language"
         const val KEY_QUALITY = "video_quality"
+        const val KEY_DATA_SAVER = "data_saver"
         const val KEY_AUTOPLAY = "autoplay_next"
         const val KEY_SPEED = "audiobook_speed"
         const val KEY_NOTIFICATIONS_ASKED = "notifications_asked"

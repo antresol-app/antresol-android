@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import app.antresol.core.family.FamilyKind
 import app.antresol.core.model.PlayMode
 import app.antresol.core.model.Quality
+import app.antresol.core.playback.DataSaver
 import app.antresol.ui.R
 import app.antresol.ui.family.familyMenuOptions
 import app.antresol.ui.format.TrackLabels
@@ -97,11 +98,16 @@ fun playerMenu(menu: PlayerMenu, viewModel: VideoPlayerViewModel): PlayerMenuCon
         } else {
             emptyList()
         }
-        // The core's qualities, or for a stream an addon serves the names its answer lists.
+        // The core's qualities, or for a stream an addon serves the names its answer lists. With «Экономия трафика»
+        // the core's video is asked at 480p whatever was chosen: that one row, ticked.
         PlayerMenu.Quality -> viewModel.wayQualities.ifEmpty { null }?.map { name ->
             MenuOption(name, name == viewModel.quality) { viewModel.selectQuality(name) }
-        } ?: Quality.ALL.map { value ->
-            MenuOption(qualityLabel(value), value == viewModel.quality) { viewModel.selectQuality(value) }
+        } ?: if (viewModel.dataSaver) {
+            listOf(MenuOption(qualityLabel(DataSaver.QUALITY), selected = true) {})
+        } else {
+            Quality.ALL.map { value ->
+                MenuOption(qualityLabel(value), value == viewModel.quality) { viewModel.selectQuality(value) }
+            }
         }
         // «Семья»: the profiles that are in this item; choosing one continues from their place
         PlayerMenu.Family -> familyMenuOptions(
@@ -122,7 +128,7 @@ fun playerMenu(menu: PlayerMenu, viewModel: VideoPlayerViewModel): PlayerMenuCon
         }
     }
     val note = when (menu) {
-        PlayerMenu.Quality -> streamNote(viewModel)
+        PlayerMenu.Quality -> listOfNotNull(if (viewModel.dataSaver) dataSaverNote() else null, streamNote(viewModel)).joinToString("\n").ifEmpty { null }
         PlayerMenu.Family -> stringResource(R.string.family_note)
         else -> null
     }
@@ -150,9 +156,14 @@ fun liveQualityMenu(viewModel: LivePlayerViewModel): PlayerMenuContent? {
             val text = option.applied?.let { "${label(option.value)} · ${label(it)}" } ?: label(option.value)
             MenuOption(text, option.selected) { viewModel.selectQuality(option.value) }
         },
-        note = null,
+        // «Экономия трафика» on: why the menu offers 480p only
+        note = if (viewModel.dataSaver) dataSaverNote() else null,
     )
 }
+
+/** «Экономия трафика»: what the quality menu says while the saver holds the video at 480p. */
+@Composable
+private fun dataSaverNote(): String = stringResource(R.string.player_quality_data_saver, qualityLabel(DataSaver.QUALITY))
 
 /** "Auto", "Original" or "720p". */
 @Composable

@@ -955,14 +955,16 @@ open class VideoPlayerViewModel(
      * and its place, or the addon's stream with the play-ref of its last answer. null: nothing a TV could play (the
      * core's input player, an addon's stream before its ref came, nothing loaded).
      */
-    suspend fun sendPayload(deviceKey: String = ""): SendBody? {
+    suspend fun sendPayload(deviceKey: String = ""): SendBody? = withContext(Dispatchers.Main.immediate) {
+        // The player is read here (its position): on the main thread whatever thread the caller's coroutine was resumed on
+        // (a UI test's effect context resumes it on the thread of the network call that answered).
         val way = when (val current = currentWay) {
             null, is WayPlayback.Input -> current
             // the stream that plays now (its last answer), once it opened: none while another source opens in its place
-            is WayPlayback.Direct -> wayDirect?.takeIf { it.addonId == current.addonId && !isSwitching } ?: return null
+            is WayPlayback.Direct -> wayDirect?.takeIf { it.addonId == current.addonId && !isSwitching } ?: return@withContext null
         }
         val itemId = if (way == null) item?.id ?: 0L else 0L
-        return SendPayload.body(deviceKey, itemId, way, reportedPositionMs())
+        SendPayload.body(deviceKey, itemId, way, reportedPositionMs())
     }
 
     /** A 410 from the media server: its link is stale. */

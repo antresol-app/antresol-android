@@ -345,7 +345,7 @@ class ProfileConfirmUiTest {
         waitFor(hasText("Enter the password for Daria"))
         typePassword("pw")
         waitForState(session) { it is AuthState.SignedIn }
-        compose.waitUntil(10_000) { api.logouts.isNotEmpty() }
+        waitUntilIdling { api.logouts.isNotEmpty() }
         assertEquals(listOf("tok-pavel"), api.logouts.toList())
         val saved = runBlocking { store.load() }
         assertNull(saved.tokenFor(serverId, 1))
@@ -399,7 +399,7 @@ class ProfileConfirmUiTest {
         pairing.gone = true
         idle(301_000)
         waitFor(hasText("Who’s watching?"))
-        compose.waitUntil(10_000) { api.count("GET /api/profiles") > loads }
+        waitUntilIdling { api.count("GET /api/profiles") > loads }
         assertFalse(exists(hasText("Pavel")))
         assertEquals(listOf<Long?>(1, 1), pairing.userIds)
     }
@@ -460,7 +460,7 @@ class ProfileConfirmUiTest {
         assertFalse(exists(hasText("Family's password")))
         assertFalse(exists(hasSetTextAction()))
         // The members are asked again: the picker lists them, and a member's password goes as a member's.
-        compose.waitUntil(10_000) { api.count("GET /api/profiles/5/members") > asked }
+        waitUntilIdling { api.count("GET /api/profiles/5/members") > asked }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Who is entering the password?"))
         pick("member-2")
@@ -585,9 +585,17 @@ class ProfileConfirmUiTest {
     }
 
     private fun waitForState(session: SessionManager, predicate: (AuthState) -> Boolean) {
-        compose.waitUntil(10_000) {
+        waitUntilIdling { predicate(session.state.value) }
+    }
+
+    /**
+     * Waits for [condition] with the main looper running: the app's coroutines (a sweep of tokens after a sign-in, a reload)
+     * resume on it, and a plain `compose.waitUntil` leaves it paused, so what they do never happens.
+     */
+    private fun waitUntilIdling(timeoutMs: Long = 10_000, condition: () -> Boolean) {
+        compose.waitUntil(timeoutMs) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-            predicate(session.state.value)
+            condition()
         }
     }
 

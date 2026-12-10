@@ -153,6 +153,9 @@ class LaunchProfileActivityTest {
         waitFor("Who’s watching?")
         assertEquals(AutostartTarget.Tv, app.autostartRequested.value?.target)
         fake.kid = true
+        // Its own token, as on a real server: the launch's `/api/me` of the first profile may still be on its way, and when it
+        // arrives it is not the picked profile's answer.
+        fake.token = "kid-device-token"
         runBlocking { app.session.signIn(Profile(2, "Kiddo", "grad-4"), null) }
         waitFor("No channels yet")
         assertEquals("the picked profile is a kid", true, (app.session.state.value as AuthState.SignedIn).user?.isKid)

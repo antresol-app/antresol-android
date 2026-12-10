@@ -237,6 +237,13 @@ class FakeServer {
     @Volatile var deviceHistory: Long? = null
 
     /**
+     * The token `POST /api/auth/token` hands out. A test that signs in again as another profile sets a different one, as the
+     * real server does: an answer to the earlier profile's `/api/me` that arrives late is then dropped by its token
+     * instead of being taken for the new profile's.
+     */
+    @Volatile var token: String = "test-device-token"
+
+    /**
      * How `PATCH /api/me/device` (the platform of a token signed in before the app said it) answers: 404 is a server
      * without the call, 204 one that takes it.
      */
@@ -306,7 +313,7 @@ class FakeServer {
                 """[{"id":1,"name":"Alex","avatar":"grad-3","hasPassword":false}""" +
                     (if (passwordProfile) """,{"id":2,"name":"Boris","avatar":"grad-5","hasPassword":true}""" else "") + "]",
             )
-            path == "/api/auth/token" -> json("""{"token":"test-device-token","user":${me()}}""")
+            path == "/api/auth/token" -> json("""{"token":"$token","user":${me()}}""")
             path == "/api/me" -> json(me())
             path == "/api/auth/media-key" -> json("""{"key":"test-mk","expiresAt":"2099-01-01T00:00:00Z"}""")
             path == "/api/me/device" && method == "PATCH" ->

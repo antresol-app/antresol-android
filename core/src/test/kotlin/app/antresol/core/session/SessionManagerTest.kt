@@ -6,6 +6,7 @@ import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.Profile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -707,6 +708,25 @@ class SessionManagerTest {
         assertEquals("tok-guest", state.tokenFor("srv1", 3)?.token)
         assertEquals("tok-family", state.tokenFor("srv1", 5)?.token)
         assertTrue(state.tokenFor("srv1", 2)!!.token.startsWith("tok-daria-"))
+    }
+
+    @Test
+    fun askSweepGoesOnWhenTheCallerIsCancelledOnceSignedIn() = runTest {
+        // The picker's coroutine is cancelled as soon as the new profile is signed in (the picker leaves the screen): the
+        // revoking of what the TV remembered is not cut off by it.
+        val api = tvServer("ask")
+        keep(api, kept(pavel, "tok-pavel"), kept(daria, "tok-daria"), kept(guest, "tok-guest"), kept(family, "tok-family"))
+        store.update { it.signedIn(kept(family, "tok-family")) }
+        val manager = tvManager()
+        manager.restore()
+        manager.switchProfile()
+        val signIn = launch { manager.signIn(daria, "pw") }
+        manager.state.first { it is AuthState.SignedIn }
+        signIn.cancel()
+        signIn.join()
+        assertEquals(listOf("tok-pavel"), api.logouts)
+        assertNull(store.load().tokenFor("srv1", 1))
+        assertEquals("tok-guest", store.load().tokenFor("srv1", 3)?.token)
     }
 
     @Test

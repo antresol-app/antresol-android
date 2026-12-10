@@ -11,12 +11,14 @@ import app.antresol.core.model.HistoryRef
 import app.antresol.core.model.Profile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.net.UnknownHostException
@@ -414,9 +416,12 @@ class SessionManager(
      * - [TvSignInMode.Ask] on the TV also clears what «Помнить всех» kept: every other saved token of a password
      *   profile on this server is revoked with its own Bearer and forgotten (which have a password: `/api/profiles`;
      *   without an answer it waits for the next switch).
+     *
+     * It runs to its end although the caller is cancelled: the picker's coroutine is, as soon as the new profile is signed in
+     * and the picker leaves the screen, and the revoking would be cut off half way (a token left alive and remembered).
      */
-    private suspend fun retire(chooser: AuthState.ChooseProfile, mode: TvSignInMode) {
-        if (mode == TvSignInMode.Remember) return
+    private suspend fun retire(chooser: AuthState.ChooseProfile, mode: TvSignInMode): Unit = withContext(NonCancellable) {
+        if (mode == TvSignInMode.Remember) return@withContext
         val incoming = (_state.value as? AuthState.SignedIn)?.session?.userId
         chooser.switchingFrom?.let { from ->
             val old = from.session

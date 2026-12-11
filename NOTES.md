@@ -1982,6 +1982,21 @@ CI was red on and off since 21.11, a different test each run. Five causes, all f
   `FakeServer.uiLanguage` is now empty, as a fresh app's cache is, so the app never restarts in a test. With 8 `yes` processes beside the loop the class failed in 6 of 8 runs
   before, 0 of 8 after; the whole tv and mobile suites pass under the same load.
 
+## CI hang of `:tv:testDebugUnitTest` (7-11 December)
+
+Runs on 4af20c8 and 685cb62 sat on `:tv:testDebugUnitTest` for the six hours of the job's limit with no line of output, while the same tree had passed in the run before. Cause:
+a Robolectric test body runs on the app's main thread, so `runBlocking { app.session.cancelSwitch() }` in `LaunchProfileActivityTest` stops the main looper until it returns.
+`MainActivity.onStart` has `refreshUser()` running on `lifecycleScope` (`Dispatchers.Main.immediate`); it holds the session's mutex across a DataStore access that resumes it through
+the main looper. A test thread that reaches `runBlocking` while `refreshUser` is inside that section waits for the mutex, the holder waits for the looper: no timeout, no log.
+Whether a run hung depended on when the launch's `/api/me` answered against the moment the picker's text appeared. Reproduced with `FakeServer` delaying `/api/me` by a random 0-700 ms
+and the real start-ask-cancel flow looped: the plain `runBlocking` variant hung in its first test, the same flow through `runOnMainLooper` passed 300 rounds; the thread dump
+of the hung worker has `SDK 34 Main Thread` in `BlockingCoroutine.joinBlocking`, every dispatcher worker idle.
+
+- **Rule:** in a UI test, a call into a session (or anything an activity or the root composable uses at the same time) goes through `runOnMainLooper` (test-fixtures), which
+  runs it on the main dispatcher and waits by running the looper, with a limit of 30 s. A `runBlocking` is for `@Before` (no UI yet) and for objects no main-thread coroutine uses.
+- **Safety net:** the CI job has 45 minutes, the unit-test step 30 (it still uploads the reports when it times out), each Android module's test task 25 (`-Pantresol.testTimeoutMinutes=N`
+  changes it), and the log has a `STARTED` line per test, so the last one names a hung test.
+
 ## The avatar opens «Who's watching?»; a gear opens Settings (TV)
 
 `TopNav` has two controls at its right end: the gear (`AntresolIcons.Settings`, `nav_settings`) opens `SettingsRoute`, and the avatar

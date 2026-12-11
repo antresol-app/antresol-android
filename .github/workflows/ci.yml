@@ -12,6 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # A run takes about 15 minutes, 20 with a red module. Without a limit a hung test holds the job for GitHub's six hours (7-11 December).
+    timeout-minutes: 45
     env:
       # Release signing (docs/RELEASE.md). Without these secrets the release outputs are unsigned.
       ANTRESOL_KEYSTORE_BASE64: ${{ secrets.ANTRESOL_KEYSTORE_BASE64 }}
@@ -28,6 +30,8 @@ jobs:
 
       # --continue: one failing module does not hide the others' failures (a red TV run once kept the phone's tests from running at all).
       - name: Unit tests and debug builds
+        # Shorter than the job's limit: a hang fails this step, and the step below still uploads the reports (a job that times out does not run it).
+        timeout-minutes: 30
         run: ./gradlew --no-daemon --continue :core:test :ui-common:testDebugUnitTest :tv:testDebugUnitTest :mobile:testDebugUnitTest assembleDebug
 
       # What a red run needs to be diagnosed without a rerun: the test results (messages, stack traces) and the screenshots the UI tests take.

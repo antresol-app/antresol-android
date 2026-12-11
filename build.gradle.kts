@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import java.time.Duration
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -99,6 +100,11 @@ subprojects {
                 dependsOn(prepareRobolectricRuntimes)
                 systemProperty("robolectric.offline", "true")
                 systemProperty("robolectric.dependency.dir", rootProject.layout.buildDirectory.dir("robolectric-runtimes").get().asFile.path)
+                // A test that never returns (a runBlocking on the main thread waiting for a coroutine that needs the main looper) would hold
+                // the build for ever and say nothing: a run takes 7-10 minutes per module, so past this the task is stopped and fails, and the
+                // "started" lines name the test that was running.
+                timeout.set(Duration.ofMinutes((findProperty("antresol.testTimeoutMinutes") as String?)?.toLong() ?: 25))
+                testLogging { events("started", "failed", "skipped") }
             }
         }
     }

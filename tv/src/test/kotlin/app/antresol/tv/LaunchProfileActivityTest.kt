@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.runOnMainLooper
 import app.antresol.tv.autostart.AutostartLauncher
 import app.antresol.tv.autostart.AutostartTarget
 import kotlinx.coroutines.runBlocking
@@ -104,7 +105,7 @@ class LaunchProfileActivityTest {
         app.settings.update { it.copy(askProfileAtLaunch = true) }
         launch()
         waitFor("Who’s watching?")
-        runBlocking { app.session.cancelSwitch() }
+        runOnMainLooper { app.session.cancelSwitch() }
         waitFor("The Test Show")
         scenario!!.recreate()
         waitFor("The Test Show")
@@ -116,7 +117,7 @@ class LaunchProfileActivityTest {
         app.settings.update { it.copy(askProfileAtLaunch = true) }
         launch()
         waitFor("Who’s watching?")
-        runBlocking { app.session.cancelSwitch() }
+        runOnMainLooper { app.session.cancelSwitch() }
         waitFor("The Test Show")
         // the TV woke from standby: the same activity gets the autostart's intent
         autostart(AutostartTarget.Channel)
@@ -124,7 +125,7 @@ class LaunchProfileActivityTest {
         assertNull("the autostart's target was kept", app.autostartRequested.value)
         assertTrue(app.session.state.value is AuthState.ChooseProfile)
         // Back to the shell as it was: the target was not applied
-        runBlocking { app.session.cancelSwitch() }
+        runOnMainLooper { app.session.cancelSwitch() }
         waitFor("The Test Show")
         assertTrue("the target was applied", !shown("No channels yet"))
     }
@@ -140,7 +141,7 @@ class LaunchProfileActivityTest {
         waitFor("Who’s watching?")
         assertEquals("the target was dropped", AutostartTarget.Tv, app.autostartRequested.value?.target)
         assertTrue("the TV tab showed under the question", !shown("No channels yet"))
-        runBlocking { app.session.cancelSwitch() }
+        runOnMainLooper { app.session.cancelSwitch() }
         waitFor("No channels yet")
         assertNull("the target was not used", app.autostartRequested.value)
     }
@@ -156,7 +157,7 @@ class LaunchProfileActivityTest {
         // Its own token, as on a real server: the launch's `/api/me` of the first profile may still be on its way, and when it
         // arrives it is not the picked profile's answer.
         fake.token = "kid-device-token"
-        runBlocking { app.session.signIn(Profile(2, "Kiddo", "grad-4"), null) }
+        runOnMainLooper { app.session.signIn(Profile(2, "Kiddo", "grad-4"), null) }
         waitFor("No channels yet")
         assertEquals("the picked profile is a kid", true, (app.session.state.value as AuthState.SignedIn).user?.isKid)
         assertNull("the target was not used", app.autostartRequested.value)

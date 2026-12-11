@@ -20,6 +20,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.runOnMainLooper
 import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.root.AntresolTvRoot
 import app.antresol.tv.ui.shell.TAB_RESET_MS
@@ -645,7 +646,7 @@ class TvShellUiTest {
     @Test
     fun kidsHaveNoSeparateHistoryRow() {
         fake.kid = true
-        runBlocking { app.session.refreshUser() }
+        runOnMainLooper { app.session.refreshUser() }
         openSettings()
         waitFor(hasText("Playback", ignoreCase = true))
         shot("shell-history-kid")

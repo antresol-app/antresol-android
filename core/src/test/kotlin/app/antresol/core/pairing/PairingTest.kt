@@ -301,6 +301,8 @@ class PairingTest {
             server.enqueue(MockResponse().setBody("""{"needsSetup":false}"""))
             manager.connect(base)
             assertEquals("test-device-0001", manager.deviceInfo().id)
+            // another id: the server is asked once more, and it still answers with its own
+            server.enqueue(MockResponse().setBody("""{"ok":true,"serverId":"srv1","version":"1.4.0"}"""))
             val wrongServer = runCatching { manager.signInWithPairing("tok", kid, serverId = "other") }
             assertTrue(wrongServer.isFailure)
             manager.signInWithPairing("tok", kid, serverId = "srv1")
@@ -309,6 +311,31 @@ class PairingTest {
             assertEquals(3L, state.session.userId)
             assertEquals("tok", manager.client?.token)
             assertEquals("tok", store.load().tokenFor("srv1", 3)?.token)
+        } finally {
+            server.shutdown()
+        }
+    }
+    /**
+     * The picker was opened with a stale stored id (the server's database made anew at the same address): the pairing
+     * answer carries the id the server answers with now, `/api/health` confirms it, and the token is stored under it.
+     */
+    @Test
+    fun aStaleStoredIdTakesTheIdTheServerAnswersWith() = runTest {
+        val server = MockWebServer().apply { start() }
+        try {
+            val store = InMemorySessionStore(deviceId = "test-device-0001")
+            val base = server.url("/").toString().trimEnd('/')
+            store.update { it.connected(base, "old-id") }
+            val manager = SessionManager(store, { DeviceInfo(it, "TV", "Test", "0.1") }, { "en" }, this)
+            manager.restore()
+            assertEquals("old-id", (manager.state.value as AuthState.ChooseProfile).serverId)
+            server.enqueue(MockResponse().setBody("""{"ok":true,"serverId":"new-id","version":"1.4.0"}"""))
+            manager.signInWithPairing("tok", kid, serverId = "new-id")
+            val state = manager.state.value as AuthState.SignedIn
+            assertEquals("new-id", state.session.serverId)
+            assertEquals("new-id", store.load().serverId)
+            assertEquals("tok", store.load().tokenFor("new-id", 3)?.token)
+            assertEquals("/api/health", server.takeRequest().path)
         } finally {
             server.shutdown()
         }

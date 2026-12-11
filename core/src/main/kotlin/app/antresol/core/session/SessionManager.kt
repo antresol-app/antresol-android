@@ -12,6 +12,8 @@ import app.antresol.core.model.Profile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -242,8 +244,44 @@ class SessionManager(
         scope.launch { reportPlatformIfNeeded(session) }
     }
 
-    /** The profile picker of the current server (no auth). */
-    suspend fun profiles(): List<Profile> = requireClient().profiles()
+    /**
+     * The profile picker of the current server (no auth). `/api/health` is asked alongside: the picker opened from the
+     * stored session ([restore], an expired token) carries the stored server id, which is stale when the server's
+     * database was made anew at the same address, and a sign-in from it would keep that id (the phone then refuses
+     * this server's TVs as «another server»). An id that differs is taken ([refreshServerId]).
+     */
+    suspend fun profiles(): List<Profile> = coroutineScope {
+        val client = requireClient()
+        val checked = async { refreshServerId(client) }
+        val profiles = client.profiles()
+        checked.await()
+        profiles
+    }
+
+    /**
+     * Takes the id [client]'s server answers with now for the open picker (and the stored state), when it differs from
+     * the one the picker has. Not over a live session («Switch Profile»: its token works, so its id is this server's),
+     * and nothing changes when the server cannot be asked. Tokens kept under the old id stay as they are (the new
+     * database refuses them anyway); they are no longer offered on this server.
+     */
+    private suspend fun refreshServerId(client: AntresolClient) {
+        val chooser = _state.value as? AuthState.ChooseProfile ?: return
+        if (chooser.switchingFrom != null) return
+        val live = try {
+            client.health().serverId
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (live.isBlank() || live.equals(chooser.serverId, ignoreCase = true)) return
+        mutex.withLock {
+            val now = _state.value as? AuthState.ChooseProfile ?: return@withLock
+            if (now.serverUrl != chooser.serverUrl || now.switchingFrom != null || this.client !== client) return@withLock
+            store.update { if (it.serverUrl == now.serverUrl && it.active == null) it.copy(serverId = live) else it }
+            _state.value = now.copy(serverId = live)
+        }
+    }
 
     /** The mode the picker open now follows (asked once per opening of the picker); [TvSignInMode.Legacy] on the phone. */
     @Volatile
@@ -367,10 +405,15 @@ class SessionManager(
     /**
      * Finishes a QR sign-in: [token] came from `/api/auth/pair/poll` and is exactly a device token of
      * `/api/auth/token`, so it is stored and used the same way. [serverId] (the pairing answer's) must
-     * be the current server's, or the token is not taken.
+     * be the current server's, or the token is not taken. The current server's id is what it answers now: a picker
+     * opened with a stale stored id asks `/api/health` once more before it refuses ([refreshServerId]).
      */
     suspend fun signInWithPairing(token: String, user: Me, serverId: String? = null) {
-        val chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
+        var chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
+        if (!serverId.isNullOrBlank() && !serverId.equals(chooser.serverId, ignoreCase = true)) {
+            refreshServerId(requireClient())
+            chooser = _state.value as? AuthState.ChooseProfile ?: error("Not choosing a profile")
+        }
         require(serverId.isNullOrBlank() || serverId.equals(chooser.serverId, ignoreCase = true)) { "Token of another server" }
         val mode = signInMode()
         activate(

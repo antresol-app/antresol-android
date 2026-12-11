@@ -58,8 +58,10 @@ class TvSetupPhoneUiTest {
     private val serverUrl = "http://192.168.1.10:8420"
     private val qr = "http://192.168.1.50:41234/setup?n=AAAAAAAAAAAAAAAAAAAAAA&v=1"
 
-    private class FakeApprover(var approveError: Exception? = null) : PairApprover {
+    private class FakeApprover(var approveError: Exception? = null, private val live: String? = null) : PairApprover {
         val calls = mutableListOf<String>()
+
+        override suspend fun serverId(): String? = live
 
         override suspend fun lookup(code: String): PairLookup {
             calls += "lookup $code"
@@ -106,6 +108,22 @@ class TvSetupPhoneUiTest {
         AntresolTheme {
             PairTvScreen(viewModel, ownName = name, ownAvatar = avatar, onBack = {}, cameraAllowed = true, scanner = scanner(qr))
         }
+    }
+
+    /** A stale stored id: the TV is sent the id the server answers with now, and its code of that id is approved. */
+    @Test
+    fun setupSendsTheIdTheServerAnswersWith() {
+        val api = FakeApprover(live = serverId)
+        val tv = FakeTv(sid = serverId)
+        val stale = "00000000000000000000000000000000"
+        val viewModel = PairTvViewModel(api, stale, ownUserId = 1, isAdmin = false, ownServerUrl = serverUrl, sendSetup = tv::send)
+        show(viewModel)
+        compose.onNodeWithText("camera").performClick()
+        waitFor(hasText("Set Up a TV"))
+        compose.onNodeWithTag("pair-setup").performScrollTo().performClick()
+        waitFor(hasText("The TV is connecting."))
+        assertEquals(listOf("192.168.1.50:41234 AAAAAAAAAAAAAAAAAAAAAA $serverUrl $serverId"), tv.posts)
+        assertEquals(listOf("lookup ABC234", "approve ABC234 0"), api.calls)
     }
 
     @Test

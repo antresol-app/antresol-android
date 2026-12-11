@@ -122,8 +122,14 @@ class LanPairingPhoneUiTest {
         assertEquals(serverId, chooser.serverId)
     }
 
-    private class FakeApprover : PairApprover {
+    private class FakeApprover(private val live: String? = null) : PairApprover {
         val calls = mutableListOf<String>()
+        var healthAsks = 0
+
+        override suspend fun serverId(): String? {
+            healthAsks++
+            return live
+        }
 
         override suspend fun lookup(code: String): PairLookup {
             calls += "lookup $code"
@@ -213,6 +219,49 @@ class LanPairingPhoneUiTest {
         compose.onNodeWithTag("pair-approve").performScrollTo().performClick()
         waitFor(hasText("The TV is signing in."))
         assertEquals(listOf("lookup ABC234", "approve ABC234 0"), api.calls)
+    }
+
+    /**
+     * The signed-in session remembers a stale server id (the server's database made anew at the same address): a QR of
+     * this server (the id it answers with now) is approved; the old id is another server now. The server is asked once.
+     */
+    @Test
+    fun aStaleStoredIdDoesNotRefuseTheTvsOfThisServer() {
+        val api = FakeApprover(live = serverId)
+        val stale = "00000000000000000000000000000000"
+        val viewModel = PairTvViewModel(api, ownServerId = stale, ownUserId = 1, isAdmin = false)
+        compose.setContent {
+            AntresolTheme { PairTvScreen(viewModel, ownName = "Alex", ownAvatar = "grad-1", onBack = {}, cameraAllowed = true, scanner = fakeScanner("")) }
+        }
+        compose.runOnUiThread { viewModel.onScanned("http://192.168.1.10:8420/pair?code=ABC234&sid=$serverId") }
+        waitFor(hasText("Living Room"))
+        assertEquals(listOf("lookup ABC234"), api.calls)
+        compose.runOnUiThread {
+            viewModel.again()
+            viewModel.onScanned("http://192.168.1.10:8420/pair?code=ABC234&sid=$stale")
+        }
+        waitFor(hasText("different Antresol server", substring = true))
+        assertEquals(listOf("lookup ABC234"), api.calls)
+        assertEquals(1, api.healthAsks)
+    }
+
+    /** The server cannot be asked: the stored id decides, as before. */
+    @Test
+    fun withoutAnAnswerTheStoredIdDecides() {
+        val api = FakeApprover(live = null)
+        val viewModel = PairTvViewModel(api, ownServerId = serverId, ownUserId = 1, isAdmin = false)
+        compose.setContent {
+            AntresolTheme { PairTvScreen(viewModel, ownName = "Alex", ownAvatar = "grad-1", onBack = {}, cameraAllowed = true, scanner = fakeScanner("")) }
+        }
+        compose.runOnUiThread { viewModel.onScanned("http://192.168.1.10:8420/pair?code=ABC234&sid=ffffffffffffffffffffffffffffffff") }
+        waitFor(hasText("different Antresol server", substring = true))
+        assertTrue(api.calls.isEmpty())
+        compose.runOnUiThread {
+            viewModel.again()
+            viewModel.onScanned("http://192.168.1.10:8420/pair?code=ABC234&sid=$serverId")
+        }
+        waitFor(hasText("Living Room"))
+        assertEquals(listOf("lookup ABC234"), api.calls)
     }
 
     @Test

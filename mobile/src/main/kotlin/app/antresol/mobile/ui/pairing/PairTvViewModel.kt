@@ -31,6 +31,9 @@ interface PairApprover {
 
     /** The profile picker (admins may sign the TV in to another profile). */
     suspend fun profiles(): List<Profile>
+
+    /** The id the server answers with now (`/api/health`), or null when it cannot be asked. */
+    suspend fun serverId(): String? = null
 }
 
 internal fun PairApprover.asTvSetupApprover(): TvSetupApprover = object : TvSetupApprover {
@@ -47,6 +50,8 @@ fun AntresolClient.pairApprover(): PairApprover = object : PairApprover {
     override suspend fun deny(code: String) = pairDeny(code)
 
     override suspend fun profiles(): List<Profile> = this@pairApprover.profiles()
+
+    override suspend fun serverId(): String? = attempt { health().serverId }?.takeIf { it.isNotBlank() }
 }
 
 /** Where «Sign in a TV» is. */
@@ -96,8 +101,10 @@ sealed interface PairNotice {
 
 /**
  * «Sign in a TV»: a scanned QR (or a typed code) → `lookup` → show the device → Approve (as this
- * profile, or for admins another one) / Decline. The phone always calls its own signed-in server
- * ([ownServerId]); a QR naming another server is refused with a message.
+ * profile, or for admins another one) / Decline. The phone always calls its own signed-in server; a QR naming
+ * another server is refused with a message. «Its own server's id» is what the server answers now ([PairApprover.serverId],
+ * asked once per screen): the stored [ownServerId] can be stale (the server's database made anew at the same address)
+ * and is only used when the server cannot be asked.
  *
  * The QR of a TV that has no server yet («TV setup by phone») → «Set Up a TV» card → `POST /setup`
  * to the TV with this phone's server ([ownServerUrl]) → `lookup` + `approve` of the code it
@@ -117,6 +124,17 @@ class PairTvViewModel(
 
     private var lastRejectedScan: String? = null
 
+    /** The server's id as it answered (asked once per screen). */
+    private var answeredServerId: String? = null
+
+    /** The id of this phone's server: what it answers now, else the stored [ownServerId]. */
+    private suspend fun currentServerId(): String {
+        answeredServerId?.let { return it }
+        val live = api.serverId() ?: return ownServerId
+        answeredServerId = live
+        return live
+    }
+
     init {
         initialLink?.let(::onScanned)
     }
@@ -127,7 +145,15 @@ class PairTvViewModel(
         when (val scanned = ScannedTvCode.parse(text)) {
             null -> reject(text, PairNotice.NotATvCode)
             is ScannedTvCode.Setup -> confirmSetup(scanned.link)
-            is ScannedTvCode.SignIn -> if (scanned.link.belongsTo(ownServerId)) lookup(scanned.link.code) else reject(text, PairNotice.OtherServer)
+            is ScannedTvCode.SignIn -> signIn(text, scanned.link)
+        }
+    }
+
+    private fun signIn(text: String, link: PairLink) {
+        if (link.serverId == null) return lookup(link.code)
+        step = PairStep.Checking
+        viewModelScope.launch {
+            if (link.belongsTo(currentServerId())) lookup(link.code) else reject(text, PairNotice.OtherServer)
         }
     }
 
@@ -160,7 +186,7 @@ class PairTvViewModel(
             var code = confirm.code
             step = try {
                 if (code == null) {
-                    code = sendTvSetup(sendSetup, confirm.link, confirm.serverUrl, ownServerId).code
+                    code = sendTvSetup(sendSetup, confirm.link, confirm.serverUrl, currentServerId()).code
                 }
                 val target = if (confirm.selectedUserId == ownUserId) 0 else confirm.selectedUserId
                 approveTvCode(api.asTvSetupApprover(), code, target)

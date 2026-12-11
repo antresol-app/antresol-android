@@ -108,6 +108,75 @@ class SessionManagerTest {
         assertNull(store.load().serverUrl)
     }
 
+    /** Answers by path (the picker asks `/api/health` and `/api/profiles` together, in no set order). */
+    private fun route(health: String?, vararg more: Pair<String, String>) {
+        val bodies = mapOf(*more)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty().substringBefore('?')
+                if (path == "/api/health") {
+                    return if (health == null) MockResponse().setResponseCode(503) else MockResponse().setBody(health)
+                }
+                return bodies[path]?.let { MockResponse().setBody(it) } ?: MockResponse().setResponseCode(404)
+            }
+        }
+    }
+
+    private val profilesJson = """[{"id":1,"name":"Admin","avatar":"grad-1","hasPassword":true}]"""
+
+    /**
+     * The stored server id is stale (the server's database made anew at the same address): the picker opened from the
+     * stored session takes the id the server answers with now, and the sign-in keeps it (a phone would otherwise refuse
+     * this server's TVs as «another server»). The token of the old id is not used and not dropped.
+     */
+    @Test
+    fun thePickerTakesTheIdTheServerAnswersWith() = runTest {
+        val manager = manager()
+        val old = StoredSession(baseUrl, "old-id", 1, "tok-old", "Admin", "grad-1")
+        store.update { it.connected(baseUrl, "old-id").signedIn(old).copy(active = null) }
+        manager.restore()
+        assertEquals("old-id", (manager.state.value as AuthState.ChooseProfile).serverId)
+        route(
+            """{"ok":true,"serverId":"new-id","version":"1.4.0"}""",
+            "/api/profiles" to profilesJson,
+            "/api/auth/token" to """{"token":"tok-new","user":${user(1, "Admin")}}""",
+        )
+        assertEquals(listOf(1L), withContext(Dispatchers.IO) { manager.profiles() }.map { it.id })
+        assertEquals("new-id", (manager.state.value as AuthState.ChooseProfile).serverId)
+        assertEquals("new-id", store.load().serverId)
+        withContext(Dispatchers.IO) { manager.signIn(admin, "admin123") }
+        val state = manager.state.value as AuthState.SignedIn
+        assertEquals("new-id", state.session.serverId)
+        assertEquals("tok-new", store.load().tokenFor("new-id", 1)?.token)
+        assertEquals("the old id's token stays where it was", "tok-old", store.load().tokenFor("old-id", 1)?.token)
+    }
+
+    /** The server cannot be asked for its health: the picker keeps the stored id, and the profiles still load. */
+    @Test
+    fun withoutAHealthAnswerThePickerKeepsTheStoredId() = runTest {
+        val manager = manager()
+        store.update { it.connected(baseUrl, "srv1") }
+        manager.restore()
+        route(null, "/api/profiles" to profilesJson)
+        assertEquals(1, withContext(Dispatchers.IO) { manager.profiles() }.size)
+        assertEquals("srv1", (manager.state.value as AuthState.ChooseProfile).serverId)
+        assertEquals("srv1", store.load().serverId)
+    }
+
+    /** «Switch Profile» over a live session: its token works, so its id is this server's; nothing is changed. */
+    @Test
+    fun aSwitchOverALiveSessionKeepsItsId() = runTest {
+        val manager = manager()
+        signedInAdmin()
+        enqueue(user(1, "Admin"))
+        manager.restore()
+        advanceUntilIdle()
+        manager.switchProfile()
+        route("""{"ok":true,"serverId":"other","version":"1.4.0"}""", "/api/profiles" to profilesJson)
+        withContext(Dispatchers.IO) { manager.profiles() }
+        assertEquals("srv1", (manager.state.value as AuthState.ChooseProfile).serverId)
+    }
+
     @Test
     fun signInPersistsTokenAndDeviceName() = runTest {
         val manager = manager()

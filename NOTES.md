@@ -2189,3 +2189,33 @@ does not (`AddonTitleSearch(withCards = false)`). `SearchCardsController` (core)
 - UI tests: the list runs on under the floating bottom bar, so `performScrollToNode` alone may leave a button under it
   and the tap goes to the bar; `PhoneCardsUiTest.tap` scrolls it clear first.
 - `scripts/fake-server.py --addons --cards` serves the cards for a run by hand.
+
+## Anime season view, «Вид» on series pages (12.12)
+
+Mirror of the web's (core v0.8.55): `GET /api/tracking/series/{tmdbId}/episodes` may carry `animeSeasons`, the anime's own
+seasons over TMDB's one long season (docs/API.md §4.6).
+
+- `:core`: `AnimeSeason` (model; `keys` = TMDB `(season, number)` per place, a malformed pair is a hole, not a shift) and
+  `EpisodeGuideResponse.animeSeasons`. `library/AnimeSeasonView.kt` is the one place of the grouping:
+  `AnimeSeasonView.released(tmdbSeasons, anime)` returns the anime's seasons (`SeasonKind.Anime`, `GuideSeason.id` `a<N>`,
+  rows = the same `GuideEpisode`s copied with `animeNumber` = the place in the season; `shownNumber` / `tmdbNumber` read
+  from it) followed by what no season holds under their TMDB season (`SeasonKind.Rest`, id `t<N>`, specials last), or
+  null when no season holds an episode of the list. `EpisodeGuide.build` stores it in `EpisodeGuide.released`
+  (`seasons` stay TMDB's, so a page without the map is exactly as before). `seasonsIn(view)`, `seasonShown(view, selectedId,
+  nextEpisodeId)` (released: the first season with something unwatched and aired, the page's own next episode is a TMDB
+  number and is ignored; TMDB: as before) and `seasonKeeping(from, view)` (switching keeps the season holding the episode the
+  old one started with) are shared by both apps. `GuideView` + `EpisodeViewMemory` (kept per kind + TMDB id).
+- `:ui-common`: `DeviceEpisodeViewMemory` (SharedPreferences `episode_views`, only the non-default `tmdb` is stored),
+  `EpisodeLabels.season` ("Season N on TMDB" for `Rest` seasons above 0) and `view`, strings `episode_view*`.
+- Phone: `SegmentedPills` of «Вид» above the season pills (only when `guide.hasReleasedView`); the eyebrow of a row reads
+  «С3 · Э5» (the anime's season and the place in it) with TMDB's number after it, small and tertiary («· 53»), only when it
+  differs. The watched toggle of a season is only for a library season (an anime season has none).
+- TV: `SeasonsSection` has `SegmentedPills` of «Вид» above the season pills, chosen with OK (not on focus, unlike seasons, so
+  passing over it with the D-pad never regroups the page); the tile's line reads «5 · 53. Title» with TMDB's number small and
+  secondary. Everything else on the page that says S1E53 (Play, next episode, ways) stays TMDB's: `GuideEpisode.season` /
+  `number` are TMDB's in both views.
+- Tests: `AnimeSeasonViewTest` (grouping, numbering, leftovers, no map, selection, view memory), `SampleDecodingTest`
+  (`tracking-episodes-anime.json`, absent / present / malformed), `DeviceEpisodeViewMemoryTest`, `EpisodeLabelsTest` (phone
+  module), `VideoDetailGuideTest` (phone), `VideoInfoTest` (TV), `SeasonsSectionViewTest` (TV: «Вид» reached and chosen with
+  D-pad key events), `PhoneAnimeSeasonsUiTest` and `TvAnimeSeasonsUiTest` (whole pages against `FakeServer.animeSeasons`).
+- Not verified on a device or against a live server.

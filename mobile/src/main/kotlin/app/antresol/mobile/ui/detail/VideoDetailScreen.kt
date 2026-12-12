@@ -29,7 +29,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +46,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -73,6 +76,8 @@ import app.antresol.core.ways.WaysController
 import app.antresol.core.ways.wayOfAddon
 import app.antresol.core.library.EpisodeState
 import app.antresol.core.library.GuideEpisode
+import app.antresol.core.library.GuideView
+import app.antresol.core.library.SeasonKind
 import app.antresol.mobile.R
 import app.antresol.ui.LoadState
 import app.antresol.mobile.ui.LocalBottomBarPadding
@@ -109,6 +114,7 @@ import app.antresol.ui.components.ProgressBar
 import app.antresol.ui.format.Durations
 import app.antresol.ui.format.EpisodeLabels
 import app.antresol.ui.format.episodeStateLabel
+import app.antresol.ui.format.guideViewLabel
 import app.antresol.ui.format.seasonLabel
 import app.antresol.ui.format.TrackLabels
 import app.antresol.ui.format.spokenDuration
@@ -228,12 +234,24 @@ private fun VideoDetailContent(
     // Every episode of the guide (or the library's when the server has none); recomputed after
     // each watched toggle, which changes the item.
     val guide = remember(detail) { detail.episodeGuide() }
-    val seasons = guide.seasons
-    val initialSeason = item.next?.let { next -> seasons.firstOrNull { s -> s.libraryEpisodes.any { it.id == next.id } } }
-        ?: seasons.firstOrNull { it.libraryEpisodes.isNotEmpty() }
-        ?: seasons.firstOrNull()
-    var selectedSeason by rememberSaveable(item.id) { mutableIntStateOf(initialSeason?.number ?: 0) }
-    val season = seasons.firstOrNull { it.number == selectedSeason } ?: seasons.firstOrNull()
+    // «Вид» of an anime whose seasons TMDB lacks: the view this series was left in, kept on the device.
+    val guideTmdbId = item.tmdbId?.takeIf { it > 0 && item.kind == Kind.SERIES }
+    var guideViewKey by rememberSaveable(item.id, guideTmdbId) {
+        mutableStateOf((guideTmdbId?.let { viewModel.episodeViews.get(Kind.SERIES, it) } ?: GuideView.Released).key)
+    }
+    val guideView = GuideView.of(guideViewKey)
+    val seasons = guide.seasonsIn(guideView)
+    // The season shown, by its id; kept as the viewer chose it while the page refreshes under it.
+    var selectedSeason by rememberSaveable(item.id) { mutableStateOf(guide.seasonShown(guideView, null, item.next?.id)?.id) }
+    val season = guide.seasonShown(guideView, selectedSeason, item.next?.id)
+    val chooseView: (GuideView) -> Unit = { next ->
+        if (next != guideView) {
+            // The place stays on the same episode in the other grouping.
+            selectedSeason = guide.seasonKeeping(season, next) ?: guide.seasonShown(next, null, item.next?.id)?.id
+            guideViewKey = next.key
+            guideTmdbId?.let { viewModel.episodeViews.set(Kind.SERIES, it, next) }
+        }
+    }
     // The addons' ways: the watch ways join Play (or are its first button), the keep ways are round buttons.
     val ways = viewModel.ways
     val offer = ways.offerState()
@@ -496,12 +514,22 @@ private fun VideoDetailContent(
             item("seasons") {
                 Column(Modifier.padding(top = 16.dp)) {
                     SectionTitle(stringResource(if (seasons.size > 1) UiR.string.detail_seasons else R.string.detail_episodes))
+                    if (guide.hasReleasedView) {
+                        val viewName = stringResource(UiR.string.episode_view)
+                        SegmentedPills(
+                            options = GuideView.entries,
+                            selected = guideView,
+                            label = { guideViewLabel(it) },
+                            onSelect = chooseView,
+                            modifier = Modifier.padding(vertical = 4.dp).semantics { contentDescription = viewName }.testTag("episode-view"),
+                        )
+                    }
                     if (seasons.size > 1) {
                         SegmentedPills(
                             options = seasons,
                             selected = season,
                             label = { seasonLabel(it) },
-                            onSelect = { selectedSeason = it.number },
+                            onSelect = { selectedSeason = it.id },
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
                     }
@@ -516,6 +544,8 @@ private fun VideoDetailContent(
                 val card = episode.card
                 val mark = episodeStateLabel(episode, guide.fromServer)
                 val ofEpisode = episodeWays(episode)
+                // an anime's own season numbers its episodes itself; the rest are TMDB's S/E
+                val shownSeason = if (season.kind == SeasonKind.Anime) season.number else episode.season
                 val chooseWay: (() -> Unit)? = if (ofEpisode.isEmpty()) null else {
                     { waysSheet = WaysChoice(ofEpisode, episode.season, episode.number) }
                 }
@@ -525,7 +555,8 @@ private fun VideoDetailContent(
                         onOpen = { onOpen(card.toCard()) },
                         onPlay = { onPlay(card.id, ResumeMode.Ask) },
                         onToggleWatched = { viewModel.toggleEpisodeWatched(card) },
-                        code = episode.season to episode.number,
+                        code = shownSeason to episode.shownNumber,
+                        tmdbNumber = episode.tmdbNumber,
                         mark = mark,
                         isNew = episode.isNew,
                         onLongClick = chooseWay,
@@ -533,6 +564,7 @@ private fun VideoDetailContent(
                 } else {
                     UnavailableEpisodeRow(
                         episode,
+                        season = shownSeason,
                         mark = mark,
                         playable = ofEpisode.isNotEmpty(),
                         onClick = if (episode.state == EpisodeState.NotDownloaded) {
@@ -744,6 +776,8 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onToggleWatched: () -> Unit,
     code: Pair<Int, Int> = episode.seasonNo to episode.episodeNo,
+    /** The released view: TMDB's own episode number, small beside the one in [code], when they differ. */
+    tmdbNumber: Int? = null,
     mark: String? = null,
     isNew: Boolean = false,
     /** The ways of the addons for this episode, by a long press. */
@@ -788,10 +822,7 @@ private fun EpisodeRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                stringResource(R.string.detail_episode_code, code.first, code.second),
-                style = Antresol.typography.eyebrow,
-            )
+            EpisodeCode(code.first, code.second, tmdbNumber)
             Text(episode.title, style = Antresol.typography.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             episode.durationMs?.takeIf { it > 0 }?.let { Text(spokenDuration(it), style = Antresol.typography.caption) }
             EpisodeMarks(isNew = isNew, state = mark, modifier = Modifier.padding(top = 2.dp))
@@ -817,13 +848,26 @@ private fun EpisodeRow(
     }
 }
 
+/** "S1 · E2" over an episode's title; in the released view TMDB's own number follows, small and secondary ("S3 · E5 · 53"). */
+@Composable
+private fun EpisodeCode(season: Int, number: Int, tmdbNumber: Int?) {
+    val code = stringResource(R.string.detail_episode_code, season, number)
+    Text(
+        text = buildAnnotatedString {
+            append(code)
+            if (tmdbNumber != null) withStyle(SpanStyle(color = AntresolColors.LabelTertiary, fontWeight = FontWeight.Normal)) { append(" · $tmdbNumber") }
+        },
+        style = Antresol.typography.eyebrow,
+    )
+}
+
 /**
  * An episode the library does not have: the same row as [EpisodeRow] without the still, Play and
  * watched toggle, dimmed (not downloaded) or greyed (not aired yet, [onClick] null), with its mark.
  * A not downloaded one an addon's way plays ([playable]) is not dimmed.
  */
 @Composable
-private fun UnavailableEpisodeRow(episode: GuideEpisode, mark: String?, playable: Boolean, onClick: (() -> Unit)?) {
+private fun UnavailableEpisodeRow(episode: GuideEpisode, season: Int, mark: String?, playable: Boolean, onClick: (() -> Unit)?) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val tag = if (episode.state == EpisodeState.Upcoming) "episode-upcoming" else "episode-missing"
     Row(
@@ -845,12 +889,9 @@ private fun UnavailableEpisodeRow(episode: GuideEpisode, mark: String?, playable
                 .aspectRatio(AntresolMotion.BACKDROP_ASPECT),
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            EpisodeCode(season, episode.shownNumber, episode.tmdbNumber)
             Text(
-                stringResource(R.string.detail_episode_code, episode.season, episode.number),
-                style = Antresol.typography.eyebrow,
-            )
-            Text(
-                episode.title.ifBlank { stringResource(UiR.string.detail_episode_number, episode.number) },
+                episode.title.ifBlank { stringResource(UiR.string.detail_episode_number, episode.shownNumber) },
                 style = Antresol.typography.title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

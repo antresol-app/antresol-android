@@ -56,6 +56,7 @@ import app.antresol.core.model.RequestStatus
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.Trailer
 import app.antresol.core.library.EpisodeState
+import app.antresol.core.library.GuideView
 import app.antresol.core.library.GuideEpisode
 import app.antresol.core.model.WayRun
 import app.antresol.core.ways.WayCall
@@ -510,6 +511,9 @@ private fun DetailContent(
                             modifier = Modifier.padding(top = SectionGap),
                             guide = video.guide,
                             initialEpisodeId = video.playTarget?.itemId,
+                            // «Вид» of an anime: the view this series was left in, and the choice kept for it
+                            initialView = remember(video.tmdbId) { video.tmdbId?.takeIf { it > 0 }?.let { viewModel.episodeViews.get(Kind.SERIES, it) } ?: GuideView.Released },
+                            onViewChosen = { view -> video.tmdbId?.takeIf { it > 0 }?.let { viewModel.episodeViews.set(Kind.SERIES, it, view) } },
                             focus = focus,
                             onPlayEpisode = { onPlay(it.id, ResumeMode.Ask) },
                             onOpenEpisode = { onOpen(it.toCard()) },

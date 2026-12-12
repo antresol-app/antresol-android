@@ -75,6 +75,12 @@ class FakeServer {
     /** A second way to watch ("watch2", «Second source»): the menu of ways has two rows. */
     @Volatile var secondWay: Boolean = false
 
+    /**
+     * The library series has the server's episode guide with an anime's own seasons over TMDB's one season of six episodes
+     * (`animeSeasons`: 1×1-1×2, then 1×3-1×6); the library's second season stays outside them, under TMDB's.
+     */
+    @Volatile var animeSeasons: Boolean = false
+
     /** The addon's search also finds a series that is not in the library («Far Away Show»). */
     @Volatile var searchSeries: Boolean = false
 
@@ -362,8 +368,21 @@ class FakeServer {
             path.matches(Regex("/api/music/tracks/\\d+/lyrics")) -> lyricsJson?.let(::json)
                 ?: MockResponse().setResponseCode(404).setBody("""{"error":"no lyrics"}""")
             path == "/api/channels" -> json("""{"channels":[]}""")
+            animeSeasons && path == "/api/tracking/series/$SERIES_TMDB/episodes" -> json(animeGuide())
             else -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
         }
+    }
+
+    /** The guide of the library series when [animeSeasons]: the first four episodes are the library's, the last two are not downloaded. */
+    private fun animeGuide(): String {
+        val entries = (1..6).joinToString(",") { n ->
+            val library = EPISODE_IDS.getOrNull(n - 1)?.takeIf { n <= 4 }
+            val sources = library?.let { """{"kind":"library","ref":"item:$it","labels":[],"firstSeen":"","meta":{"itemId":$it,"fileId":${it + 1000}}}""" }.orEmpty()
+            """{"season":1,"number":$n,"name":"TMDB Episode $n","airDate":"2021-01-0$n","watched":false,"new":false,"sources":[$sources]}"""
+        }
+        return """{"title":{"kind":"series","tmdbId":$SERIES_TMDB,"name":"The Test Show","poster":"/api/images/local/$SERIES_ID/poster","status":"Returning Series","itemId":$SERIES_ID},
+            "episodes":[$entries],
+            "animeSeasons":[{"season":1,"name":"Season 1","episodes":[[1,1],[1,2]]},{"season":2,"name":"Season 2","episodes":[[1,3],[1,4],[1,5],[1,6]]}]}"""
     }
 
     private fun me(): String = ME.replace(
@@ -841,7 +860,7 @@ class FakeServer {
     private fun item(id: Long): String = when (id) {
         SERIES_ID -> """
             {"id":$SERIES_ID,"kind":"series","title":"The Test Show","year":2021,"poster":"/api/images/local/$SERIES_ID/poster",
-             ${if (addons) """"tmdbId":$SERIES_TMDB,""" else ""}
+             ${if (addons || animeSeasons) """"tmdbId":$SERIES_TMDB,""" else ""}
              "backdrop":"/api/images/local/$SERIES_ID/backdrop","overview":"A test series about testing things on a television.",
              "genres":["Drama","Comedy"],"rating":"16+","cast":$CAST,
              "seasons":[

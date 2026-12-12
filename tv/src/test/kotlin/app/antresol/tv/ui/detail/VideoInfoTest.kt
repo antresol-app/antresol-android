@@ -1,6 +1,7 @@
 package app.antresol.tv.ui.detail
 
 import app.antresol.core.library.EpisodeState
+import app.antresol.core.model.AnimeSeason
 import app.antresol.core.model.EpisodeCard
 import app.antresol.core.model.EpisodeGuideResponse
 import app.antresol.core.model.GuideEntry
@@ -75,5 +76,23 @@ class VideoInfoTest {
         )
         // Play still starts the library episode.
         assertEquals(11L, info.playTarget?.itemId)
+    }
+
+    @Test
+    fun anAnimeTmdbListsAsOneSeasonAlsoHasItsOwnSeasons() {
+        val series = ItemDetail(id = 1, kind = Kind.SERIES, tmdbId = 7)
+        val guide = EpisodeGuideResponse(
+            episodes = (1..3).map { GuideEntry(season = 1, number = it, airDate = "2026-01-0$it") },
+            animeSeasons = listOf(AnimeSeason(1, "Season 1", listOf(listOf(1, 1))), AnimeSeason(2, "Season 2", listOf(listOf(1, 2), listOf(1, 3)))),
+        )
+        val info = series.videoInfo(null, guide, today = LocalDate.of(2026, 11, 14))
+        assertTrue(info.guide.hasReleasedView)
+        assertEquals(listOf("a1", "a2"), info.guide.released?.map { it.id })
+        // the page's own list stays TMDB's
+        assertEquals(listOf(1), info.seasons.map { it.number })
+        assertEquals(3, info.seasons.single().episodes.size)
+        // another series has no such view
+        val plain = series.videoInfo(null, guide.copy(animeSeasons = emptyList()), today = LocalDate.of(2026, 11, 14))
+        assertFalse(plain.guide.hasReleasedView)
     }
 }

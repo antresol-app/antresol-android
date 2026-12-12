@@ -727,7 +727,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 page<DetailRoute>(contentFocus) { entry ->
                     val route = entry.toRoute<DetailRoute>()
                     DetailScreen(
-                        viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults) },
+                        viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews) },
                         audio = audio,
                         onOpen = open,
                         onPlay = playFromPage,
@@ -749,7 +749,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     val route = entry.toRoute<TitleRoute>()
                     DetailScreen(
                         viewModel = viewModel {
-                            DetailViewModel(client, audio, route.kind, 0, app.pendingWrites, tmdbId = route.tmdbId, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults)
+                            DetailViewModel(client, audio, route.kind, 0, app.pendingWrites, tmdbId = route.tmdbId, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews)
                         },
                         audio = audio,
                         onOpen = open,

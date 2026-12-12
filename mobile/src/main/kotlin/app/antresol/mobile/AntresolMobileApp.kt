@@ -44,6 +44,9 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
     /** What the addons of the signed-in profile offer (ways to watch, searches); asked once per sign-in. */
     val ways = WaysCatalog { session.client }
 
+    /** The view of each series' episode guide («Как в релизах» or «Как в TMDB»), kept on this device. */
+    val episodeViews: app.antresol.core.library.EpisodeViewMemory by lazy { app.antresol.ui.format.DeviceEpisodeViewMemory(this) }
+
     /** Antresol servers on the home network for the server screen (UDP probe + mDNS). */
     var serverFinder: ServerFinder = ServerFinder.None
 

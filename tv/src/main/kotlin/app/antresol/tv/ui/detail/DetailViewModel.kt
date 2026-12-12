@@ -13,6 +13,8 @@ import app.antresol.core.family.OwnMarkStart
 import app.antresol.core.family.returnToOwnMark
 import app.antresol.core.family.familyApi
 import app.antresol.core.library.EpisodeGuide
+import app.antresol.core.library.EpisodeViewMemory
+import app.antresol.core.library.MemoryEpisodeViewMemory
 import app.antresol.core.library.GuideSeason
 import app.antresol.core.playback.PendingWrites
 import app.antresol.core.model.AlbumDetail
@@ -165,6 +167,8 @@ class DetailViewModel(
     maxHeight: suspend () -> Int? = { null },
     /** What each title plays with «Play» (kept on this device); forgotten with the page by default. */
     wayDefaults: WayDefaults = MemoryWayDefaults(),
+    /** The view each series' episode guide was left in (kept on this device); forgotten with the page by default. */
+    val episodeViews: EpisodeViewMemory = MemoryEpisodeViewMemory(),
 ) : ViewModel() {
     var state: LoadState<DetailModel> by mutableStateOf(LoadState.Loading)
         private set

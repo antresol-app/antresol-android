@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,7 +27,11 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import app.antresol.core.model.AddonWay
@@ -37,6 +40,7 @@ import app.antresol.core.library.EpisodeGuide
 import app.antresol.core.library.EpisodeState
 import app.antresol.core.library.GuideEpisode
 import app.antresol.core.library.GuideSeason
+import app.antresol.core.library.GuideView
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.components.CardSizes
 import app.antresol.tv.ui.components.CardSurface
@@ -55,9 +59,11 @@ import app.antresol.ui.components.WatchedMarkOverlay
 import app.antresol.ui.components.WatchedStyle
 import app.antresol.ui.format.EpisodeLabels
 import app.antresol.ui.format.episodeStateLabel
+import app.antresol.ui.format.guideViewLabel
 import app.antresol.ui.format.seasonLabel
 import app.antresol.ui.format.spokenDuration
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
@@ -72,6 +78,9 @@ fun episodeFocusKey(episode: GuideEpisode) = "episode/${episode.key}"
  * as before; one that is not downloaded is dimmed (not when an addon's way plays it) and one not aired
  * yet greyed, with their mark; they take focus (so the row scrolls to them), and with no way they do
  * nothing, and the hint under the row says why.
+ *
+ * An anime whose seasons TMDB lacks ([EpisodeGuide.hasReleasedView]) has «Вид» above the season pills: «Как в релизах»
+ * (the anime's own seasons, each episode numbered inside its season, TMDB's number small beside it) or «Как в TMDB».
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -90,29 +99,48 @@ fun SeasonsSection(
     onEpisodeWays: (GuideEpisode, List<AddonWay>) -> Unit = { _, _ -> },
     /** A run of a way for this very episode is waiting for the addon: its tile says so. */
     episodeBusy: (GuideEpisode) -> Boolean = { false },
+    /** The view the series' guide was left in (kept on this device); used when [guide] has the released view. */
+    initialView: GuideView = GuideView.Released,
+    /** The viewer chose a view in «Вид»: to keep it for the title. */
+    onViewChosen: (GuideView) -> Unit = {},
 ) {
-    val seasons = guide.seasons
-    var selected by rememberSaveable {
-        mutableIntStateOf(
-            seasons.indexOfFirst { season -> season.libraryEpisodes.any { it.id == initialEpisodeId } }
-                .takeIf { it >= 0 }
-                ?: seasons.indexOfFirst { it.libraryEpisodes.isNotEmpty() }.coerceAtLeast(0),
-        )
-    }
-    val season = seasons[selected.coerceIn(seasons.indices)]
+    var viewKey by rememberSaveable { mutableStateOf(initialView.key) }
+    val view = GuideView.of(viewKey)
+    val seasons = guide.seasonsIn(view)
+    // The season shown, by its id; kept as the viewer chose it while the page refreshes under it.
+    var selected by rememberSaveable { mutableStateOf(guide.seasonShown(view, null, initialEpisodeId)?.id) }
+    val season = guide.seasonShown(view, selected, initialEpisodeId) ?: return
     val titles = seasons.map { seasonLabel(it) }
     // The state of the focused card when it cannot play: the hint under the row explains it.
     var focusedUnavailable by remember { mutableStateOf<EpisodeState?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = modifier.fillMaxWidth()) {
+        if (guide.hasReleasedView) {
+            Box(Modifier.padding(horizontal = ScreenPaddingH)) {
+                // Chosen with OK (not on focus): passing over it with the D-pad must not regroup the page.
+                SegmentedPills(
+                    options = GuideView.entries.map { guideViewLabel(it) },
+                    selectedIndex = view.ordinal,
+                    onSelect = { index ->
+                        val next = GuideView.entries[index]
+                        if (next != view) {
+                            // The place stays on the same episode in the other grouping.
+                            selected = guide.seasonKeeping(season, next) ?: guide.seasonShown(next, null, initialEpisodeId)?.id
+                            viewKey = next.key
+                            onViewChosen(next)
+                        }
+                    },
+                )
+            }
+        }
         Box(Modifier.padding(horizontal = ScreenPaddingH)) {
             if (seasons.size > 1) {
-                SegmentedPills(options = titles, selectedIndex = selected, onSelect = { selected = it }, selectOnFocus = true)
+                SegmentedPills(options = titles, selectedIndex = seasons.indexOf(season), onSelect = { selected = seasons[it].id }, selectOnFocus = true)
             } else {
                 Text(titles.first(), style = Antresol.typography.sectionTitle)
             }
         }
         // Each season gets its own scroll state and focus restorer, starting at the episode to watch.
-        key(season.number) {
+        key(view, season.id) {
             SeasonRow(
                 season, guide.fromServer, initialEpisodeId, focus, onPlayEpisode, onOpenEpisode, episodeWays, onPlayEpisodeWay, onEpisodeWays, episodeBusy,
                 onFocusUnavailable = { focusedUnavailable = it },
@@ -196,7 +224,7 @@ private fun EpisodeTile(
     val urls = LocalMediaUrls.current
     val outline = AntresolShapes.card
     val card = episode.card
-    val title = episode.title.ifBlank { stringResource(R.string.detail_episode_number, episode.number) }
+    val title = episode.title.ifBlank { stringResource(R.string.detail_episode_number, episode.shownNumber) }
     var focused by remember { mutableStateOf(false) }
     Column(
         Modifier
@@ -235,7 +263,7 @@ private fun EpisodeTile(
             }
         }
         Text(
-            text = stringResource(R.string.detail_episode_title, episode.number, title),
+            text = episodeHeading(episode, title),
             style = Antresol.typography.title,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -251,5 +279,23 @@ private fun EpisodeTile(
         card?.overview?.takeIf { it.isNotBlank() }?.let {
             Text(it, style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+/**
+ * «5. Title»: the number shown first, and in the released view TMDB's own beside it, small and secondary («5 · 53. Title»)
+ * when the two differ.
+ */
+@Composable
+private fun episodeHeading(episode: GuideEpisode, title: String): AnnotatedString {
+    val tmdb = episode.tmdbNumber ?: return AnnotatedString(stringResource(R.string.detail_episode_title, episode.shownNumber, title))
+    val small = SpanStyle(fontSize = Antresol.typography.caption.fontSize, color = AntresolColors.LabelSecondary)
+    val head = stringResource(R.string.detail_episode_title, episode.shownNumber, title)
+    // the number leads the line in every language; TMDB's follows it
+    val at = episode.shownNumber.toString().length
+    return buildAnnotatedString {
+        append(head.take(at))
+        withStyle(small) { append(" · $tmdb") }
+        append(head.drop(at))
     }
 }

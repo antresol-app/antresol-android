@@ -27,6 +27,8 @@ import app.antresol.ui.trailers.Trailers
 import app.antresol.core.playback.Episodes
 import app.antresol.core.playback.PendingWrites
 import app.antresol.mobile.R
+import app.antresol.core.library.EpisodeViewMemory
+import app.antresol.core.library.MemoryEpisodeViewMemory
 import app.antresol.core.playback.Resume
 import app.antresol.ui.LoadViewModel
 import kotlinx.coroutines.launch
@@ -102,6 +104,8 @@ class ItemDetailViewModel(
     waysSource: WaysSource? = null,
     /** The tallest picture this device shows, for a way that picks a quality by it (null: no limit). */
     maxHeight: suspend () -> Int? = { null },
+    /** The view each series' episode guide was left in (kept on this device); forgotten with the page by default. */
+    val episodeViews: EpisodeViewMemory = MemoryEpisodeViewMemory(),
 ) : LoadViewModel<VideoDetail>(
     pendingWrites = pendingWrites,
     fetch = { if (title != null) fetchTitle(client, title) else fetchDetail(client, id) },

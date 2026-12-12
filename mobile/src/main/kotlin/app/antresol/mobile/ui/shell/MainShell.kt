@@ -423,7 +423,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             val route = entry.toRoute<DetailRoute>()
                             if (route.kind in Kind.VIDEO) {
                                 VideoDetailScreen(
-                                    viewModel = viewModel { ItemDetailViewModel(client, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight) },
+                                    viewModel = viewModel { ItemDetailViewModel(client, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews) },
                                     onOpen = open,
                                     onBack = back,
                                     onPlay = playVideo,
@@ -446,7 +446,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             val route = entry.toRoute<TitleRoute>()
                             VideoDetailScreen(
                                 viewModel = viewModel {
-                                    ItemDetailViewModel(client, 0, app.pendingWrites, title = TitleRef(route.kind, route.tmdbId), waysSource = app.ways, maxHeight = wayMaxHeight)
+                                    ItemDetailViewModel(client, 0, app.pendingWrites, title = TitleRef(route.kind, route.tmdbId), waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews)
                                 },
                                 onOpen = open,
                                 onBack = back,

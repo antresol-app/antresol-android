@@ -78,6 +78,9 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
     /** The way each title plays with «Play» (chosen in its menu of ways), kept on this device. */
     val wayDefaults: app.antresol.core.ways.WayDefaults by lazy { app.antresol.ui.ways.DeviceWayDefaults(this) }
 
+    /** The view of each series' episode guide («Как в релизах» or «Как в TMDB»), kept on this device. */
+    val episodeViews: app.antresol.core.library.EpisodeViewMemory by lazy { app.antresol.ui.format.DeviceEpisodeViewMemory(this) }
+
     /** Set when the system asks to show the now-playing screen (tap on the media session). */
     val nowPlayingRequested = MutableStateFlow(false)
 

@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalContext
 import app.antresol.core.library.EpisodeState
 import app.antresol.core.library.GuideEpisode
 import app.antresol.core.library.GuideSeason
+import app.antresol.core.library.GuideView
+import app.antresol.core.library.SeasonKind
 import app.antresol.ui.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -42,10 +44,26 @@ object EpisodeLabels {
         EpisodeState.Upcoming -> 0.38f
     }
 
-    /** The season's pill: its library title, "Specials" for season 0, else "Season N". */
-    fun season(resources: Resources, season: GuideSeason): String = season.title.ifBlank {
-        if (season.number == 0) resources.getString(R.string.detail_specials) else resources.getString(R.string.detail_season_number, season.number)
-    }
+    /**
+     * The season's pill: its library title, "Specials" for season 0, else "Season N". In the released view what lies
+     * outside the anime's own seasons is "Season N on TMDB" (the specials keep their name).
+     */
+    fun season(resources: Resources, season: GuideSeason): String =
+        if (season.kind == SeasonKind.Rest && season.number > 0) {
+            resources.getString(R.string.detail_season_on_tmdb, season.number)
+        } else {
+            season.title.ifBlank {
+                if (season.number == 0) resources.getString(R.string.detail_specials) else resources.getString(R.string.detail_season_number, season.number)
+            }
+        }
+
+    /** The segment of the «Вид» control: «Как в релизах», «Как в TMDB». */
+    fun view(resources: Resources, view: GuideView): String = resources.getString(
+        when (view) {
+            GuideView.Released -> R.string.episode_view_released
+            GuideView.Tmdb -> R.string.episode_view_tmdb
+        },
+    )
 }
 
 @Composable
@@ -53,3 +71,6 @@ fun episodeStateLabel(episode: GuideEpisode, guided: Boolean): String? = Episode
 
 @Composable
 fun seasonLabel(season: GuideSeason): String = EpisodeLabels.season(LocalContext.current.resources, season)
+
+@Composable
+fun guideViewLabel(view: GuideView): String = EpisodeLabels.view(LocalContext.current.resources, view)

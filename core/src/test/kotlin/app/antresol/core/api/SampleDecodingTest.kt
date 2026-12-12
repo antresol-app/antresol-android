@@ -145,6 +145,7 @@ class SampleDecodingTest {
         "search" to serializer<SearchResults>(),
         "setup-get" to serializer<SetupStatus>(),
         "tracking-episodes" to serializer<EpisodeGuideResponse>(),
+        "tracking-episodes-anime" to serializer<EpisodeGuideResponse>(),
         "users-create" to serializer<UserAccount>(),
         "users-list" to ListSerializer(serializer<UserAccount>()),
     )
@@ -321,6 +322,29 @@ class SampleDecodingTest {
         assertEquals(listOf("LostFilm"), xSource.sources.single().labels)
         assertTrue(guide.episodes[3].sources.isEmpty())
         assertEquals("", guide.episodes[4].airDate)
+        // an answer without animeSeasons (any title but an anime TMDB lists as one season) has none
+        assertTrue(guide.animeSeasons.isEmpty())
+    }
+
+    @Test
+    fun episodeGuideOfAnAnimeCarriesItsOwnSeasons() {
+        val guide = sample<EpisodeGuideResponse>("tracking-episodes-anime")
+        // the list is TMDB's, the seasons lie over it
+        assertEquals(listOf(1 to 1, 1 to 2, 1 to 3, 0 to 1), guide.episodes.map { it.season to it.number })
+        assertEquals(listOf(1, 2), guide.animeSeasons.map { it.season })
+        assertEquals("Season 2", guide.animeSeasons[1].name)
+        assertEquals(listOf(1 to 1, 1 to 2), guide.animeSeasons[0].keys)
+        assertEquals(listOf(1 to 3), guide.animeSeasons[1].keys)
+    }
+
+    @Test
+    fun animeSeasonsKeepThePlaceOfAMalformedPair() {
+        val guide = json.decodeFromString(
+            serializer<EpisodeGuideResponse>(),
+            """{"episodes":[],"animeSeasons":[{"season":3,"episodes":[[1,49],[7],[1,51]]}]}""",
+        )
+        assertEquals(listOf(1 to 49, null, 1 to 51), guide.animeSeasons.single().keys)
+        assertEquals("", guide.animeSeasons.single().name)
     }
 
     @Test

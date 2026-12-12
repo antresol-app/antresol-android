@@ -1,0 +1,15 @@
+{
+  "title": {"kind": "series", "tmdbId": 85937, "name": "Test Anime", "poster": "/api/images/local/9/poster", "status": "Returning Series", "itemId": 9},
+  "episodes": [
+    {"season": 1, "number": 1, "name": "Episode 1", "airDate": "2019-04-06", "watched": true, "new": false,
+     "sources": [{"kind": "library", "ref": "item:21", "quality": "1080p", "labels": [], "firstSeen": "2026-01-06T10:00:00Z", "meta": {"itemId": 21, "fileId": 31}}]},
+    {"season": 1, "number": 2, "name": "Episode 2", "airDate": "2019-04-13", "watched": false, "new": false,
+     "sources": [{"kind": "library", "ref": "item:22", "quality": "1080p", "labels": [], "firstSeen": "2026-01-06T10:00:00Z", "meta": {"itemId": 22, "fileId": 32}}]},
+    {"season": 1, "number": 3, "name": "Episode 3", "airDate": "2019-04-20", "watched": false, "new": false, "sources": []},
+    {"season": 0, "number": 1, "name": "Special", "airDate": "2019-09-01", "watched": false, "new": false, "sources": []}
+  ],
+  "animeSeasons": [
+    {"season": 1, "name": "Season 1", "episodes": [[1, 1], [1, 2]]},
+    {"season": 2, "name": "Season 2", "episodes": [[1, 3]]}
+  ]
+}

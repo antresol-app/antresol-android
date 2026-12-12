@@ -44,8 +44,19 @@ data class GuideEpisode(
      * other than the library's). The page marks it "New", as the web does.
      */
     val isNew: Boolean = false,
+    /**
+     * In an anime's own season (the released view): the episode's place in it. Null in TMDB's grouping, where [number] is
+     * the number. [season] and [number] are TMDB's in both: they name the episode to the server, the ways and the keys.
+     */
+    val animeNumber: Int? = null,
 ) {
     val isPlayable: Boolean get() = state == EpisodeState.Downloaded && card != null
+
+    /** The number shown first: [number], or in the released view the place in the anime's season. */
+    val shownNumber: Int get() = animeNumber ?: number
+
+    /** The released view: TMDB's own [number], shown small beside [shownNumber] when the two differ; else null. */
+    val tmdbNumber: Int? get() = number.takeIf { animeNumber != null && animeNumber != it }
 
     /** Unique within a page: the numbering and the library item. */
     val key: String get() = "episode-$season-$number-${card?.id ?: 0}"
@@ -58,7 +69,11 @@ data class GuideSeason(
     /** The library season item (for "mark season watched"), null when the library has none of it. */
     val libraryId: Long?,
     val episodes: List<GuideEpisode>,
+    val kind: SeasonKind = SeasonKind.Tmdb,
 ) {
+    /** Unique among the seasons of one view; the page's selection is kept by it. */
+    val id: String get() = (if (kind == SeasonKind.Anime) "a" else "t") + number
+
     /** The library episodes of the season, as today's list had them. */
     val libraryEpisodes: List<EpisodeCard> get() = episodes.mapNotNull { it.card }
 }
@@ -66,8 +81,42 @@ data class GuideSeason(
 /**
  * The seasons a series page lists. [fromServer] is false when the episode guide was not available
  * (old server, age filter, any failure): the page then shows the library's episodes, as before.
+ * [seasons] are TMDB's. An anime whose seasons TMDB lacks has [released] as well: the same episodes
+ * in the anime's own seasons (see [AnimeSeasonView]); null for any other title, which has no «Вид».
  */
-data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean) {
+data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean, val released: List<GuideSeason>? = null) {
+    /** The page offers «Как в релизах» beside «Как в TMDB». */
+    val hasReleasedView: Boolean get() = released != null
+
+    /** The seasons in [view]: the anime's own in [GuideView.Released] when there are any, else TMDB's. */
+    fun seasonsIn(view: GuideView): List<GuideSeason> = if (view == GuideView.Released && released != null) released else seasons
+
+    /**
+     * The season the page shows in [view]: the one named by [selectedId] when it is there, else the one the page opens on.
+     * That is, in the released view, the first with something left to watch (the page's own next episode is a TMDB
+     * number and is ignored); in TMDB's, the one holding the library episode [nextEpisodeId], else the first that has
+     * library episodes, else the first.
+     */
+    fun seasonShown(view: GuideView, selectedId: String?, nextEpisodeId: Long?): GuideSeason? {
+        val list = seasonsIn(view)
+        list.firstOrNull { it.id == selectedId }?.let { return it }
+        if (view == GuideView.Released && released != null) {
+            return list.firstOrNull { season -> season.episodes.any { !it.watched && it.state != EpisodeState.Upcoming } } ?: list.firstOrNull()
+        }
+        return list.firstOrNull { season -> season.libraryEpisodes.any { it.id == nextEpisodeId } }
+            ?: list.firstOrNull { it.libraryEpisodes.isNotEmpty() }
+            ?: list.firstOrNull()
+    }
+
+    /**
+     * Switching to [view] from the season [from]: the id of the season of the new view that holds the episode [from]
+     * starts with (the place stays on the same episode), or null (the page then opens its own).
+     */
+    fun seasonKeeping(from: GuideSeason?, view: GuideView): String? {
+        val here = from?.episodes?.firstOrNull()?.key ?: return null
+        return seasonsIn(view).firstOrNull { season -> season.episodes.any { it.key == here } }?.id
+    }
+
     companion object {
         /**
          * Asks the server for the guide of a library series with a TMDB id; null (fall back
@@ -190,7 +239,7 @@ data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean)
                     episodes = episodes.sortedBy { it.number },
                 )
             }
-            return EpisodeGuide(seasons, fromServer = true)
+            return EpisodeGuide(seasons, fromServer = true, released = AnimeSeasonView.released(seasons, guide.animeSeasons))
         }
 
         private fun downloaded(card: EpisodeCard, season: Int) = GuideEpisode(

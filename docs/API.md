@@ -519,6 +519,10 @@ have an empty `airDate`), in season then episode order:
   `meta.itemId` is the episode item to play (as from SeasonInfo). Kids get library sources only.
 - `airDate` is `YYYY-MM-DD` or `""` (unknown). `watched`/`positionSec` merge the profile's watch
   states; `positionSec` is omitted when 0. `new`: unwatched news with a non-library source.
+- `animeSeasons` (server 0.8.55+, only an anime series whose seasons TMDB lacks; omitted otherwise):
+  `[{ "season": 3, "name": "Season 3", "episodes": [[1, 49], [1, 50], …] }]`, the anime's own seasons over the
+  same `episodes`: each lists the TMDB `[season, number]` of its episodes 1, 2, … in order. The `episodes` list
+  is the same either way.
 - 404 when the age filter hides the title; servers before 0.5.0 answer 404/405. Either way the apps
   show the library's episodes (SeasonInfo) as before.
 
@@ -529,7 +533,10 @@ not play («Серии нет в медиатеке» / Not in the library); one
 greyed («Выйдет 21 ноября» / «Ещё не вышла») and not selectable. Library episodes the guide misses
 are kept. The guide is not waited for longer than 6 s.
 
-Sample: `tracking-episodes.json`.
+With `animeSeasons` the page has «Вид» above the season pills, «Как в релизах» (the default, remembered per
+title on the device) or «Как в TMDB» (see `AnimeSeasonView` in `:core`): the same episodes, regrouped.
+
+Samples: `tracking-episodes.json`, `tracking-episodes-anime.json`.
 
 ---
 

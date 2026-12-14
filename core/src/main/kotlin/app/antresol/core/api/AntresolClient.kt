@@ -205,7 +205,7 @@ class AntresolClient(
     suspend fun <T> cached(block: suspend () -> T): T? {
         if (cache == null) return null
         return try {
-            withContext(CacheOnly) { block() }
+            withContext(CacheOnly()) { block() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

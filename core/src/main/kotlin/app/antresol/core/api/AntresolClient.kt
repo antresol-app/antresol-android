@@ -108,6 +108,7 @@ import app.antresol.core.playback.DataSaver
 import app.antresol.core.playback.SubtitlePart
 import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -144,8 +145,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * request that carries a video quality or a height cap, so a switch needs no new client.
  *
  * [cache]: the main screens' answers ([CachePolicy]) are kept there for the profile of the token that asked
- * ([cacheOwner]: null keeps nothing), and [cached] reads a screen from it; this device's writes make the answers they
- * change stale ([CachePolicy.staleAfter]).
+ * ([cacheOwner]: null keeps nothing), and [cached] reads a screen from it; this device's writes forget the answers they
+ * can change ([CachePolicy.change]) when they went through or may have (not without a network, not when refused with a 4xx).
  */
 class AntresolClient(
     baseUrl: String,
@@ -951,31 +952,48 @@ class AntresolClient(
             val body = if (owner != null && key != null) cache?.read(owner, key) else null
             return RawResponse(200, Headers.headersOf(), body ?: throw NotCachedException())
         }
+        val change = if (owner != null && path != null) CachePolicy.change(request.method, path) else null
+        // Taken before the request: an answer is not kept when a write that could change it went out meanwhile.
+        val stamp = if (owner != null && key != null) cache?.stamp(owner) else null
         val authorized = if (sentToken == null) request else request.newBuilder().header("Authorization", "Bearer $sentToken").build()
-        val response = http.newCall(authorized).awaitRaw()
+        val response = try {
+            http.newCall(authorized).awaitRaw()
+        } catch (e: CancellationException) {
+            // The write may have reached the server.
+            if (owner != null && change != null) withContext(NonCancellable) { forget(owner, change) }
+            throw e
+        }
+        // No network (an IOException above): nothing changed on the server; a retried write forgets when it goes through.
         if (response.status in 200..299) {
-            if (owner != null && path != null) remember(owner, path, key, request.method, response.body)
+            if (owner != null && change != null) withContext(NonCancellable) { forget(owner, change) }
+            // A profile signed out meanwhile keeps nothing ([JsonCache.removeOwner] also refuses the stamp).
+            if (owner != null && key != null && stamp != null && sentToken != null && cacheOwner(sentToken) == owner) keep(owner, key, response.body, stamp)
             return response
         }
+        // Refused (4xx): nothing changed; a 5xx may have written part of it.
+        if (owner != null && change != null && response.status !in 400..499) withContext(NonCancellable) { forget(owner, change) }
         val error = errorFrom(response)
         if (error.isUnauthorized && reportUnauthorized && sentToken != null) onUnauthorized(sentToken)
         throw error
     }
 
-    /** Keeps a screen's answer ([key]), or forgets what a write on [path] made stale; the cache never fails a call. */
-    private suspend fun remember(owner: String, path: String, key: String?, method: String, body: String) {
-        val cache = cache ?: return
+    /** Keeps a screen's answer; the cache never fails a call. */
+    private suspend fun keep(owner: String, key: String, body: String, stamp: JsonCache.Stamp) {
         try {
-            if (key != null) {
-                cache.write(owner, key, body)
-            } else {
-                val stale = CachePolicy.staleAfter(method, path)
-                if (stale == null) cache.removeOwner(owner) else cache.remove(owner, stale)
-            }
+            cache?.write(owner, key, body, stamp)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // A full disk or a removed folder: the answer is simply not kept.
+        }
+    }
+
+    /** Forgets what a write of this device ([change]) made stale; never fails. */
+    private suspend fun forget(owner: String, change: CachePolicy.Change) {
+        try {
+            cache?.invalidate(owner, change)
+        } catch (_: Exception) {
+            // The folder is in the app's cache: the system may have removed it already.
         }
     }
 

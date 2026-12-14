@@ -1,5 +1,8 @@
 package app.antresol.core.cache
 
+import app.antresol.core.cache.CachePolicy.Change
+import app.antresol.core.cache.CachePolicy.Kind
+import app.antresol.core.cache.CachePolicy.Shown
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,34 +37,67 @@ class CachePolicyTest {
     }
 
     @Test
-    fun writesMakeTheirAnswersStale() {
-        val progress = CachePolicy.staleAfter("PUT", "api/progress/5")!!
-        assertTrue(progress("api/home?addons=1&family=1 #ru"))
-        assertTrue(progress("api/items/9 #ru"))
-        assertTrue(progress("api/books/home #ru"))
-        assertFalse(progress("api/music/home #ru"))
-
-        val star = CachePolicy.staleAfter("POST", "api/music/star/3")!!
-        assertTrue(star("api/music/albums/3 #ru"))
-        assertFalse(star("api/home #ru"))
-
-        val play = CachePolicy.staleAfter("POST", "api/music/plays")!!
-        assertTrue(play("api/music/home #ru"))
-        assertFalse(play("api/music/albums/3 #ru"))
-
-        val watchlist = CachePolicy.staleAfter("DELETE", "api/watchlist/5")!!
-        assertTrue(watchlist("api/items/5 #ru"))
-        assertFalse(watchlist("api/music/home #ru"))
-
-        val keepalive = CachePolicy.staleAfter("PUT", "api/hls/abc")!!
-        assertFalse(keepalive("api/home #ru"))
-        val signIn = CachePolicy.staleAfter("POST", "api/auth/token")!!
-        assertFalse(signIn("api/home #ru"))
+    fun aWriteChangesOnlyWhatItCan() {
+        assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("PUT", "api/progress/5"))
+        assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("POST", "api/progress/5/adopt"))
+        assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("POST", "api/progress/5/own"))
+        assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("POST", "api/items/5/watched"))
+        assertEquals(Change(items = setOf(5)), CachePolicy.change("PUT", "api/items/5/track-prefs"))
+        assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("DELETE", "api/watchlist/5"))
+        assertEquals(Change(home = true), CachePolicy.change("PUT", "api/addons/x/x/app/progress"))
+        assertEquals(Change(home = true), CachePolicy.change("PUT", "api/play/input/abc/progress"))
+        assertEquals(Change(musicHome = true), CachePolicy.change("POST", "api/music/plays"))
+        assertEquals(Change(music = true), CachePolicy.change("POST", "api/music/star/3"))
+        listOf(
+            "PUT api/me/ui-language", "POST api/play/5", "POST api/play/input/abc", "PUT api/hls/abc", "DELETE api/hls/abc",
+            "POST api/auth/token", "POST api/auth/media-key", "PUT api/me/playback-prefs/auto-skip", "PATCH api/me/device",
+            "DELETE api/me/devices/4", "PUT api/channels/last", "POST api/channels/opened", "POST api/logout",
+            "GET api/home",
+        ).forEach { val (m, p) = it.split(' '); assertNull(it, CachePolicy.change(m, p)) }
+        listOf("PUT api/me/devices/current/history", "POST api/me/managed", "POST api/requests", "POST api/requests/3/approve")
+            .forEach { val (m, p) = it.split(' '); assertEquals(it, Change.ALL, CachePolicy.change(m, p)) }
     }
 
     @Test
-    fun theLanguageOrTheDevicesHistoryWipeTheProfile() {
-        assertNull(CachePolicy.staleAfter("PUT", "api/me/ui-language"))
-        assertNull(CachePolicy.staleAfter("PUT", "api/me/devices/current/history"))
+    fun aChangeHitsTheAnswersThatShowItsItems() {
+        val x = Change(home = true, items = setOf(5))
+        val shows5 = Shown(ids = setOf(5, 6))
+        val shows6 = Shown(ids = setOf(6))
+        assertTrue(CachePolicy.hits(Kind.Home, Shown(), x, setOf(5)))
+        assertTrue(CachePolicy.hits(Kind.Item(5), shows6, x, setOf(5)))
+        assertTrue(CachePolicy.hits(Kind.List, shows5, x, setOf(5)))
+        assertFalse(CachePolicy.hits(Kind.List, shows6, x, setOf(5)))
+        assertFalse(CachePolicy.hits(Kind.Item(6), shows6, x, setOf(5)))
+        assertFalse(CachePolicy.hits(Kind.Music, Shown(), x, setOf(5)))
+        // Unknown contents: any item's change forgets it.
+        assertTrue(CachePolicy.hits(Kind.Guide, null, x, setOf(5)))
+        // A track choice: not Home.
+        assertFalse(CachePolicy.hits(Kind.Home, Shown(), Change(items = setOf(5)), setOf(5)))
+        assertTrue(CachePolicy.hits(Kind.MusicHome, Shown(), Change(music = true), emptySet()))
+        assertFalse(CachePolicy.hits(Kind.Music, Shown(), Change(musicHome = true), emptySet()))
+        assertTrue(CachePolicy.hits(Kind.Music, Shown(), Change.ALL, emptySet()))
+    }
+
+    @Test
+    fun anAnswerKnowsTheItemsItShowsAndTheirSeries() {
+        val series = CachePolicy.shown(
+            """{"id":9,"kind":"series","seasons":[{"id":10,"episodes":[{"id":11,"seriesId":9},{"id":12}]}],"next":{"id":11,"seriesId":9}}""",
+            Kind.Item(9),
+        )
+        assertTrue(series.ids.containsAll(listOf(9L, 10L, 11L, 12L)))
+        assertEquals(mapOf(10L to 9L, 11L to 9L, 12L to 9L), series.parents)
+
+        val guide = CachePolicy.shown(
+            """{"title":{"kind":"series","tmdbId":1399,"itemId":9},"episodes":[{"season":1,"number":1,"sources":[{"kind":"library","meta":{"itemId":11,"fileId":70}}]}]}""",
+            Kind.Guide,
+        )
+        assertTrue(guide.ids.containsAll(listOf(9L, 11L)))
+        assertEquals(mapOf(11L to 9L), guide.parents)
+
+        val list = CachePolicy.shown("""{"items":[{"id":1,"kind":"movie"},{"id":2,"kind":"series"}],"total":2}""", Kind.List)
+        assertEquals(setOf(1L, 2L), list.ids)
+        // Home needs none; a body of another shape gives none.
+        assertEquals(Shown(), CachePolicy.shown("""{"hero":[{"id":1}]}""", Kind.Home))
+        assertEquals(Shown(), CachePolicy.shown("not json", Kind.List))
     }
 }

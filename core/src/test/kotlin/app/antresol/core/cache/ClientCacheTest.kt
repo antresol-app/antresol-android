@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.IOException
 
 /** The client with a [JsonCache]: what it keeps, for whom, and what this device's writes make stale. */
 class ClientCacheTest {
@@ -149,11 +150,15 @@ class ClientCacheTest {
     }
 
     @Test
-    fun aWatchedMarkMakesVideoPagesStaleAndKeepsMusic() = runTest {
+    fun aWatchedMarkForgetsHomeAndWhatShowsTheItemOnly() = runTest {
         enqueue(item(5, "Film"))
         client.item(5)
         enqueue(item(9, "Series"))
         client.item(9)
+        enqueue("""{"items":[{"id":5,"kind":"movie","title":"Film"}],"total":1}""")
+        client.items(kind = "movie")
+        enqueue("""{"items":[{"id":9,"kind":"series","title":"Series"}],"total":1}""")
+        client.items(kind = "series")
         enqueue(home("h"))
         client.home()
         enqueue("""{"shelves":[]}""")
@@ -161,10 +166,23 @@ class ClientCacheTest {
         enqueue("", code = 204)
         client.setWatched(5, true)
         assertNull(client.cached { client.item(5) })
-        // A series' page holds its episodes' marks: every video page is read again.
-        assertNull(client.cached { client.item(9) })
+        assertNull(client.cached { client.items(kind = "movie") })
         assertNull(client.cached { client.home() })
+        assertNotNull(client.cached { client.item(9) })
+        assertNotNull(client.cached { client.items(kind = "series") })
         assertNotNull(client.cached { client.musicHome() })
+    }
+
+    @Test
+    fun anEpisodesPlaceForgetsItsSeriesPage() = runTest {
+        enqueue("""{"id":9,"kind":"series","title":"S","seasons":[{"id":10,"number":1,"episodes":[{"id":11,"title":"E1"}]}]}""")
+        client.item(9)
+        enqueue(item(20, "Other"))
+        client.item(20)
+        enqueue("", code = 204)
+        client.saveProgress(11, ProgressUpdate(positionMs = 10_000))
+        assertNull(client.cached { client.item(9) })
+        assertNotNull(client.cached { client.item(20) })
     }
 
     @Test
@@ -177,27 +195,69 @@ class ClientCacheTest {
     }
 
     @Test
-    fun aFailedWriteChangesNothing() = runTest {
+    fun aRefusedWriteOrOneWithoutNetworkForgetsNothingAServerErrorDoes() = runTest {
         enqueue(item(5, "Film"))
         client.item(5)
-        enqueue("""{"error":"no"}""", code = 500)
+        enqueue(home("h"))
+        client.home()
+        enqueue("""{"error":"no"}""", code = 404)
         try {
             client.setWatched(5, true)
+            fail("expected an error")
         } catch (_: ApiException) {
         }
         assertNotNull(client.cached { client.item(5) })
+        assertNotNull(client.cached { client.home() })
+
+        // No network: the offline progress queue's retries must not empty Home.
+        val unreachable = AntresolClient(
+            baseUrl = "http://127.0.0.1:1/",
+            language = { language },
+            token = "tok-admin",
+            cache = cache,
+            cacheOwner = { owners[it] },
+        )
+        try {
+            unreachable.saveProgress(5, ProgressUpdate(positionMs = 10_000))
+            fail("expected an error")
+        } catch (_: IOException) {
+        }
+        assertNotNull(client.cached { client.home() })
+
+        // A 5xx may have written part of it.
+        enqueue("""{"error":"boom"}""", code = 500)
+        try {
+            client.setWatched(5, true)
+            fail("expected an error")
+        } catch (_: ApiException) {
+        }
+        assertNull(client.cached { client.item(5) })
+        assertNull(client.cached { client.home() })
     }
 
     @Test
-    fun theInterfaceLanguageWipesTheProfilesAnswersOnly() = runTest {
+    fun theInterfaceLanguageForgetsNothing() = runTest {
+        enqueue(home("admin's"))
+        client.home()
+        enqueue("""{"language":"ru"}""")
+        client.setUiLanguage("ru")
+        assertNotNull(client.cached { client.home() })
+    }
+
+    @Test
+    fun anotherWriteForgetsTheProfilesAnswersOnly() = runTest {
         enqueue(home("admin's"))
         client.home()
         client.token = "tok-kid"
         enqueue(home("kid's"))
         client.home()
         client.token = "tok-admin"
-        enqueue("""{"language":"ru"}""")
-        client.setUiLanguage("ru")
+        enqueue("""{"id":1,"name":"Notes"}""")
+        try {
+            client.createManagedAccount("Notes")
+        } catch (_: ApiException) {
+            // the shape does not matter: the write went through
+        }
         assertNull(client.cached { client.home() })
         client.token = "tok-kid"
         assertNotNull(client.cached { client.home() })

@@ -10,6 +10,8 @@ import app.antresol.core.model.DeviceInfo
 import app.antresol.core.playback.PendingWrites
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.SessionManager
+import app.antresol.core.cache.JsonCache
+import app.antresol.ui.cache.JSON_CACHE_DIR
 import app.antresol.core.ways.WaysCatalog
 import app.antresol.mobile.playback.PlaybackConnection
 import app.antresol.mobile.settings.AppSettings
@@ -84,6 +86,8 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
             scope = appScope,
             // «Экономия трафика» of this phone, read by the client at every video request.
             dataSaver = { settings.dataSaver },
+            // The main screens open with what they showed last time, also without the server.
+            cache = JsonCache(cacheDir.resolve(JSON_CACHE_DIR)),
         )
         playback = PlaybackConnection(this, appScope, settings) { session.client }
         // The last audiobook position must be written before sign-out revokes the token.

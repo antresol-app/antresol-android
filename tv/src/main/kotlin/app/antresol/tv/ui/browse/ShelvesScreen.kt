@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.attempt
 import app.antresol.core.model.Card
 import app.antresol.core.model.Genre
@@ -51,9 +52,13 @@ import kotlinx.coroutines.coroutineScope
 /** What a shelf page shows: server shelves and, for Music, the genres. */
 data class ShelfPage(val shelves: List<Shelf>, val genres: List<Genre> = emptyList())
 
-/** Loads a shelf page such as `/api/music/home` or `/api/books/home`; empty shelves are dropped. */
-class ShelvesViewModel(loader: suspend () -> List<Shelf>, genres: (suspend () -> List<Genre>)? = null) :
+/**
+ * Loads a shelf page such as `/api/music/home` or `/api/books/home`; empty shelves are dropped. With [cachedBy] the page
+ * kept from last time shows first ([LoadViewModel]).
+ */
+class ShelvesViewModel(loader: suspend () -> List<Shelf>, genres: (suspend () -> List<Genre>)? = null, cachedBy: AntresolClient? = null) :
     LoadViewModel<ShelfPage>(
+        cachedBy = cachedBy,
         fetch = {
             coroutineScope {
                 val genreList = genres?.let { async { attempt { it() }.orEmpty() } }

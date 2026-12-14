@@ -14,6 +14,8 @@ import app.antresol.core.pairing.PairingTicket
 import app.antresol.core.playback.PendingWrites
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.SessionManager
+import app.antresol.core.cache.JsonCache
+import app.antresol.ui.cache.JSON_CACHE_DIR
 import app.antresol.tv.autostart.AppVisibility
 import app.antresol.tv.autostart.AutostartRequest
 import app.antresol.tv.autostart.LastChannelStore
@@ -146,6 +148,8 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
             tv = true,
             // «Экономия трафика» of this TV, read by the client at every video request.
             dataSaver = { settings.current.dataSaver },
+            // The main screens open with what they showed last time, also without the server.
+            cache = JsonCache(cacheDir.resolve(JSON_CACHE_DIR)),
         )
         // Save the audiobook position while the token still works; sign-out revokes it next.
         session.beforeSignOut = { if (audioEngine.isInitialized()) audio.stopAndFlush() }

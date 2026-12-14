@@ -262,6 +262,11 @@
     <string name="settings_favorites_first">Favorite Channels First</string>
     <string name="settings_data_saver">Data Saver</string>
     <string name="settings_data_saver_hint">Video up to 480p (about 2 Mbps), for slow Wi-Fi when travelling</string>
+    <string name="settings_cache">Cache</string>
+    <string name="settings_cache_size">%1$s MB</string>
+    <string name="settings_cache_clear">Clear Cache</string>
+    <string name="settings_cache_clear_title">Clear the cache?</string>
+    <string name="settings_cache_clear_body">Artwork and pages will load from the server again. Your sign-in and settings stay.</string>
     <string name="settings_quality_data_saver">%1$s · Data Saver</string>
     <string name="settings_language">Language</string>
     <string name="search_browse">Browse</string>

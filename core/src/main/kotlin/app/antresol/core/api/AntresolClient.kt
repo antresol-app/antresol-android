@@ -102,10 +102,13 @@ import app.antresol.core.model.WayProgressBody
 import app.antresol.core.model.WaySearchResults
 import app.antresol.core.model.WayStateResponse
 import app.antresol.core.model.WayStep
+import app.antresol.core.cache.CachePolicy
+import app.antresol.core.cache.JsonCache
 import app.antresol.core.playback.DataSaver
 import app.antresol.core.playback.SubtitlePart
 import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -113,6 +116,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.serializer
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -138,6 +142,10 @@ import kotlin.coroutines.cancellation.CancellationException
  *
  * [dataSaver] says whether «Экономия трафика» (see [DataSaver]) is on for this device; it is read at every
  * request that carries a video quality or a height cap, so a switch needs no new client.
+ *
+ * [cache]: the main screens' answers ([CachePolicy]) are kept there for the profile of the token that asked
+ * ([cacheOwner]: null keeps nothing), and [cached] reads a screen from it; this device's writes make the answers they
+ * change stale ([CachePolicy.staleAfter]).
  */
 class AntresolClient(
     baseUrl: String,
@@ -146,6 +154,8 @@ class AntresolClient(
     @Volatile var token: String? = null,
     private val onUnauthorized: (failedToken: String) -> Unit = {},
     private val dataSaver: () -> Boolean = { false },
+    private val cache: JsonCache? = null,
+    private val cacheOwner: (token: String) -> String? = { null },
 ) {
     val urls = MediaUrls(baseUrl)
     val baseUrl: String get() = urls.baseUrl
@@ -184,7 +194,24 @@ class AntresolClient(
      * run after the profile was switched. Its 401s are reported here with the pinned token.
      */
     fun pinned(token: String? = this.token): AntresolClient =
-        AntresolClient(baseUrl, baseHttpClient, language, token, onUnauthorized, dataSaver)
+        AntresolClient(baseUrl, baseHttpClient, language, token, onUnauthorized, dataSaver, cache, cacheOwner)
+
+    /**
+     * What [block] gives when every call in it is answered from the cache, without the network: the screen as it was
+     * last read by this profile. Null when something it asks was never kept (or not for this profile and language), when
+     * a call in it is not kept at all, and without a cache.
+     */
+    suspend fun <T> cached(block: suspend () -> T): T? {
+        if (cache == null) return null
+        return try {
+            withContext(CacheOnly) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Not kept ([NotCachedException]), or kept in a shape this version no longer reads.
+            null
+        }
+    }
 
     // region Auth and profiles
 
@@ -913,12 +940,52 @@ class AntresolClient(
         // Send the token read now, so a 401 is reported for the token that actually failed.
         // Never hand the token to another host (a server-supplied absolute URL, e.g. a subtitle).
         val sentToken = token?.takeIf { request.url.isSameOrigin(urls.baseUrl.toHttpUrl()) }
+        val owner = if (cache != null && sentToken != null) cacheOwner(sentToken) else null
+        val path = if (owner != null) relativePath(request.url) else null
+        val key = if (path != null && request.method == "GET" && CachePolicy.cacheable(path)) {
+            CachePolicy.key(path, request.url.encodedQuery, language())
+        } else {
+            null
+        }
+        if (currentCoroutineContext()[CacheOnly] != null) {
+            val body = if (owner != null && key != null) cache?.read(owner, key) else null
+            return RawResponse(200, Headers.headersOf(), body ?: throw NotCachedException())
+        }
         val authorized = if (sentToken == null) request else request.newBuilder().header("Authorization", "Bearer $sentToken").build()
         val response = http.newCall(authorized).awaitRaw()
-        if (response.status in 200..299) return response
+        if (response.status in 200..299) {
+            if (owner != null && path != null) remember(owner, path, key, request.method, response.body)
+            return response
+        }
         val error = errorFrom(response)
         if (error.isUnauthorized && reportUnauthorized && sentToken != null) onUnauthorized(sentToken)
         throw error
+    }
+
+    /** Keeps a screen's answer ([key]), or forgets what a write on [path] made stale; the cache never fails a call. */
+    private suspend fun remember(owner: String, path: String, key: String?, method: String, body: String) {
+        val cache = cache ?: return
+        try {
+            if (key != null) {
+                cache.write(owner, key, body)
+            } else {
+                val stale = CachePolicy.staleAfter(method, path)
+                if (stale == null) cache.removeOwner(owner) else cache.remove(owner, stale)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // A full disk or a removed folder: the answer is simply not kept.
+        }
+    }
+
+    /** [url]'s path under this server's address (`api/items/12`), or null for another origin or path. */
+    private fun relativePath(url: HttpUrl): String? {
+        val base = urls.baseUrl.toHttpUrl()
+        if (!url.isSameOrigin(base)) return null
+        val prefix = base.encodedPath.trimEnd('/') + "/"
+        val path = url.encodedPath
+        return if (path.startsWith(prefix)) path.removePrefix(prefix) else null
     }
 
     private fun errorFrom(response: RawResponse): ApiException {

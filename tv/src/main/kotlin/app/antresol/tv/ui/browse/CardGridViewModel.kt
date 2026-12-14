@@ -102,8 +102,14 @@ class CardGridViewModel(
         job?.cancel()
         state = LoadState.Loading
         job = viewModelScope.launch {
-            state = load { source.page(client, sort, 0, songCount).let { Grid(it.items, it.total, it.items.size, it.items.isEmpty()) } }
-            loadedAt = clock()
+            // The first page this profile was shown last time, at once; the server's replaces it (focus stays).
+            val kept = client.cached { source.page(client, sort, 0, songCount) }
+            if (kept != null) state = LoadState.Ready(Grid(kept.items, kept.total, kept.items.size, kept.items.isEmpty()))
+            val fresh = load { source.page(client, sort, 0, songCount).let { Grid(it.items, it.total, it.items.size, it.items.isEmpty()) } }
+            if (kept == null || fresh is LoadState.Ready) {
+                state = fresh
+                loadedAt = clock()
+            }
         }
     }
 

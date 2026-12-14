@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -18,10 +19,15 @@ import kotlinx.coroutines.launch
  *
  * With [pendingWrites] (pages that show progress), a refresh first waits for the final writes of
  * closed players and readers, and every finished write refreshes the page even when it is fresh.
+ *
+ * With [cachedBy] (the main screens), [reload] first shows what that client kept of [fetch] for this profile
+ * ([AntresolClient.cached]) and then replaces it in place with the server's answer, as [refresh] does (lists keep their
+ * scroll and focus). When the server cannot answer, the kept page stays and [offline] says why.
  */
 open class LoadViewModel<T>(
     private val staleAfterMs: Long = 30_000L,
     private val pendingWrites: PendingWrites? = null,
+    private val cachedBy: AntresolClient? = null,
     private val fetch: suspend () -> T,
 ) : ViewModel() {
     var state: LoadState<T> by mutableStateOf(LoadState.Loading)
@@ -30,6 +36,15 @@ open class LoadViewModel<T>(
     /** A pull-to-refresh is running. */
     var refreshing: Boolean by mutableStateOf(false)
         private set
+
+    /** The page shown is the one kept from before ([cachedBy]): the server could not be read, for this reason. */
+    var offline: Throwable? by mutableStateOf(null)
+        private set
+
+    /** The screen said [offline] once. */
+    fun offlineShown() {
+        offline = null
+    }
 
     private var loadedAt = 0L
     private var job: Job? = null
@@ -58,8 +73,15 @@ open class LoadViewModel<T>(
     fun reload() {
         job?.cancel()
         refreshing = false
+        offline = null
         state = LoadState.Loading
-        job = viewModelScope.launch { apply(load { fetch() }) }
+        job = viewModelScope.launch {
+            val kept = cachedBy?.cached { fetch() }
+            // Shown at once; still stale (loadedAt is not set), so the server's answer replaces it.
+            if (kept != null) state = LoadState.Ready(kept)
+            val fresh = load { fetch() }
+            if (kept != null && fresh is LoadState.Failed) offline = fresh.error else apply(fresh)
+        }
     }
 
     fun refresh(force: Boolean = false) {
@@ -129,6 +151,9 @@ open class LoadViewModel<T>(
 
     private fun apply(result: LoadState<T>) {
         state = result
-        if (result is LoadState.Ready) loadedAt = System.currentTimeMillis()
+        if (result is LoadState.Ready) {
+            loadedAt = System.currentTimeMillis()
+            offline = null
+        }
     }
 }

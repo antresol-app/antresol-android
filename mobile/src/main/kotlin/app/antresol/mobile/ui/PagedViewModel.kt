@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.antresol.core.api.AntresolClient
 import app.antresol.core.model.Page
 import app.antresol.ui.LoadState
 import app.antresol.ui.load
@@ -60,6 +61,12 @@ abstract class PagedViewModel<T> : ViewModel() {
     /** One page starting at [offset]. */
     protected abstract suspend fun fetch(offset: Int): Page<T>
 
+    /**
+     * Set: [reload] first shows the first page this client kept for the profile ([AntresolClient.cached]), then the
+     * server's in its place; when the server cannot answer, the kept page stays.
+     */
+    protected open val cachedBy: AntresolClient? get() = null
+
     /** Identity of an item, to drop duplicates when the list shifted between pages. */
     protected abstract fun keyOf(item: T): Any
 
@@ -70,7 +77,10 @@ abstract class PagedViewModel<T> : ViewModel() {
         refreshing = false
         state = LoadState.Loading
         job = viewModelScope.launch {
-            state = load { fetch(0).let { Paged(it.items, it.total) } }
+            val kept = cachedBy?.cached { fetch(0) }
+            if (kept != null) state = LoadState.Ready(Paged(kept.items, kept.total))
+            val fresh = load { fetch(0).let { Paged(it.items, it.total) } }
+            if (kept == null || fresh is LoadState.Ready) state = fresh
         }
     }
 

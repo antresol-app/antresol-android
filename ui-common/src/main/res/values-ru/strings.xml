@@ -262,6 +262,11 @@
     <string name="settings_favorites_first">Избранные каналы первыми</string>
     <string name="settings_data_saver">Экономия трафика</string>
     <string name="settings_data_saver_hint">Видео до 480p (около 2 Мбит/с) — для медленного Wi-Fi в поездках</string>
+    <string name="settings_cache">Кэш</string>
+    <string name="settings_cache_size">%1$s МБ</string>
+    <string name="settings_cache_clear">Очистить кэш</string>
+    <string name="settings_cache_clear_title">Очистить кэш?</string>
+    <string name="settings_cache_clear_body">Обложки и страницы загрузятся с сервера заново. Вход и настройки останутся.</string>
     <string name="settings_quality_data_saver">%1$s · экономия</string>
     <string name="settings_language">Язык</string>
     <string name="search_browse">Обзор</string>

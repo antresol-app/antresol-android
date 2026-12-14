@@ -85,6 +85,8 @@ import app.antresol.tv.AntresolTvApp
 import app.antresol.tv.R as TvR
 import app.antresol.tv.playback.AudioContent
 import app.antresol.ui.LoadState
+import app.antresol.ui.cache.CacheModel
+import coil.imageLoader
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.browse.CardGridScreen
 import app.antresol.tv.ui.browse.CardGridViewModel
@@ -624,7 +626,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 page<MusicRoute>(contentFocus) {
                     ShelvesScreen(
                         title = stringResource(R.string.nav_music),
-                        viewModel = viewModel(tabData, key = "tab/music") { ShelvesViewModel({ client.musicHome().shelves }, { client.genres().genres }) },
+                        viewModel = viewModel(tabData, key = "tab/music") { ShelvesViewModel({ client.musicHome().shelves }, { client.genres().genres }, cachedBy = client) },
                         onOpen = open,
                         onScrolledToTop = onScrolledToTop,
                         canTakeFocus = LocalPageCanTakeFocus.current,
@@ -682,6 +684,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             null
                         },
                         diagnostics = app.diagnostics::report,
+                        cache = viewModel(key = "cache") { CacheModel.of(app.session.cache) { app.imageLoader } },
                     )
                 }
                 page<MyRequestsRoute>(contentFocus) {

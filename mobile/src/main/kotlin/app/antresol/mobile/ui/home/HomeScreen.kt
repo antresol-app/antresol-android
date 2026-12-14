@@ -72,6 +72,13 @@ fun HomeScreen(
             onNotice(error.userMessage(resources))
         }
     }
+    // Home as it was last time, the server not answering now: said once («Нет связи с сервером»).
+    viewModel.offline?.let { error ->
+        LaunchedEffect(error) {
+            viewModel.offlineShown()
+            onNotice(error.userMessage(resources))
+        }
+    }
     // A title off the library plays through its addon; when nothing can start it from here (or the start fails), its page opens.
     val continueCard: (Card) -> Unit = { card -> if (card.opensTitlePage) viewModel.playOnline(card) { onOpen(card) } else onContinue(card) }
     Box(Modifier.fillMaxSize()) {

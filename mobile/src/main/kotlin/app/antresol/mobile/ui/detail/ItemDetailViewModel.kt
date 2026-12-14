@@ -108,6 +108,7 @@ class ItemDetailViewModel(
     val episodeViews: EpisodeViewMemory = MemoryEpisodeViewMemory(),
 ) : LoadViewModel<VideoDetail>(
     pendingWrites = pendingWrites,
+    cachedBy = client,
     fetch = { if (title != null) fetchTitle(client, title) else fetchDetail(client, id) },
 ) {
 

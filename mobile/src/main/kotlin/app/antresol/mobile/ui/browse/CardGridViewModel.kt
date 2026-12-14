@@ -53,5 +53,7 @@ class CardGridViewModel(private val client: AntresolClient, val source: GridSour
 
     override suspend fun fetch(offset: Int): Page<Card> = source.page(client, sort, offset)
 
+    override val cachedBy: AntresolClient get() = client
+
     override fun keyOf(item: Card): Any = "${item.kind}:${item.id}"
 }

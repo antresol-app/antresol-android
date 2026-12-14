@@ -34,6 +34,7 @@ class HomeViewModel(
 ) : LoadViewModel<HomeContent>(
     staleAfterMs = 0,
     pendingWrites = pendingWrites,
+    cachedBy = client,
     fetch = { HomeContent.from(client.home(online = true).withoutBooks()) },
 ) {
     /** Runs the addons' ways of the online cards; its outcomes (a stream to play, a refusal) are collected by the screen. */

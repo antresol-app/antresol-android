@@ -229,10 +229,20 @@ class DetailViewModel(
         if (kind in Kind.VIDEO && tmdbId == 0L) viewModelScope.launch { trailers = Trailers.fetch(client, id, kind) }
     }
 
+    /**
+     * The page this profile was shown last time ([AntresolClient.cached]) at once, then the server's in its place (focus
+     * stays where it is); when the server cannot answer, the kept page stays.
+     */
     fun reload() {
         job?.cancel()
         state = LoadState.Loading
-        job = viewModelScope.launch { show(load { fetch() }) }
+        job = viewModelScope.launch {
+            // Only the page: the family's places and the request state are asked once, with the server's page.
+            val kept = client.cached { fetch() }
+            if (kept != null) state = LoadState.Ready(kept)
+            val fresh = load { fetch() }
+            if (kept == null || fresh is LoadState.Ready) show(fresh)
+        }
     }
 
     /** Shows what was loaded; the title's request state and the family's places are the server's as of now. */

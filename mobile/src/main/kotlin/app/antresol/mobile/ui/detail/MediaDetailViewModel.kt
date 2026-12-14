@@ -54,7 +54,7 @@ data class MediaDetail(
 
 /** Loads the detail of a music or book card through the matching endpoint. */
 class MediaDetailViewModel(private val client: AntresolClient, kind: String, private val id: Long, pendingWrites: PendingWrites) :
-    LoadViewModel<MediaDetail>(pendingWrites = pendingWrites, fetch = { fetchDetail(client, kind, id) }) {
+    LoadViewModel<MediaDetail>(pendingWrites = pendingWrites, cachedBy = client, fetch = { fetchDetail(client, kind, id) }) {
 
     /** «Семья»: where the other profiles are in the audiobook, comic or PDF this page shows. */
     val family = FamilyModel(client.familyApi(), viewModelScope)

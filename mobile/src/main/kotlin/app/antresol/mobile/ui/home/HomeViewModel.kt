@@ -29,7 +29,7 @@ class HomeViewModel(
     /** The tallest picture the phone decodes, for a way that picks a quality by it (null: no limit). */
     maxHeight: suspend () -> Int? = { null },
     private val wayDefaults: WayDefaults = MemoryWayDefaults(),
-) : LoadViewModel<HomeContent>(pendingWrites = pendingWrites, fetch = { HomeContent.from(client.home(online = true)) }) {
+) : LoadViewModel<HomeContent>(pendingWrites = pendingWrites, cachedBy = client, fetch = { HomeContent.from(client.home(online = true)) }) {
     /** Runs the addons' ways of the online cards; its outcomes (a stream to play, a refusal) are collected by the screen. */
     val ways: WaysController? = waysSource?.let { WaysController(client.waysApi(), it, viewModelScope, maxHeight, defaults = wayDefaults) }
 

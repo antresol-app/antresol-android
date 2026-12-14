@@ -4,6 +4,7 @@ import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
 import app.antresol.core.api.HostKind
 import app.antresol.core.api.MediaUrls
+import app.antresol.core.cache.JsonCache
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.Health
 import app.antresol.core.model.Me
@@ -24,6 +25,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /** Where the app is in the connect → pick profile → signed in flow. */
@@ -85,6 +87,10 @@ private const val HTTPS_PROBE_SECONDS = 8L
  *
  * [dataSaver]: whether «Экономия трафика» is on for this device, read by the client at every request that carries a
  * video quality ([AntresolClient.dataSaverOn]).
+ *
+ * [cache]: the main screens' answers, kept per profile on a server ([cacheOwner]): the client keeps an answer for the
+ * profile whose token asked it. A profile signed out or forgotten on this device (its token revoked or expired) loses
+ * its answers; a profile switched away from keeps them for the switch back (nobody else reads them).
  */
 class SessionManager(
     private val store: SessionStore,
@@ -94,7 +100,27 @@ class SessionManager(
     private val httpClient: OkHttpClient = AntresolClient.defaultHttpClient(),
     private val tv: Boolean = false,
     private val dataSaver: () -> Boolean = { false },
+    val cache: JsonCache? = null,
 ) {
+    /** The profile of each token this manager put on the client: the owner its answers are kept for. */
+    private val owners = ConcurrentHashMap<String, String>()
+
+    private fun own(session: StoredSession) {
+        owners[session.token] = cacheOwner(session)
+    }
+
+    /** Forgets what [session]'s profile kept (signed out, forgotten); never fails. */
+    private suspend fun forgetCached(session: StoredSession) {
+        owners.remove(session.token)
+        try {
+            cache?.removeOwner(cacheOwner(session))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The folder is in the app's cache: the system may have removed it already.
+        }
+    }
+
     private val _state = MutableStateFlow<AuthState>(AuthState.Starting)
     val state: StateFlow<AuthState> = _state.asStateFlow()
 
@@ -131,6 +157,7 @@ class SessionManager(
             _state.value = AuthState.ChooseProfile(serverUrl, serverId)
             return
         }
+        own(active)
         client.token = active.token
         _state.value = AuthState.SignedIn(active, null)
         reportPlatformInBackground(active)
@@ -358,6 +385,7 @@ class SessionManager(
             } catch (e: ApiException) {
                 if (!e.isUnauthorized) throw e
                 store.update { it.forgotten(saved.serverId, saved.userId) }
+                forgetCached(saved)
                 null
             }
             if (user != null) {
@@ -445,6 +473,7 @@ class SessionManager(
     suspend fun cancelSwitch(): Boolean = mutex.withLock {
         val from = (_state.value as? AuthState.ChooseProfile)?.switchingFrom ?: return@withLock false
         screenMode = null
+        own(from.session)
         client?.token = from.session.token
         _state.value = from
         true
@@ -494,6 +523,7 @@ class SessionManager(
             // Offline or already revoked: forgetting it here is what matters.
         }
         store.update { it.forgotten(session.serverId, session.userId) }
+        forgetCached(session)
     }
 
     /** Revokes the token on the server (best effort) and returns to the profile picker. */
@@ -508,6 +538,7 @@ class SessionManager(
         mutex.withLock {
             // What the TV remembers (the kid guard, the mode) stays: only the token goes.
             store.update { it.forgotten(signedIn.session.serverId, signedIn.session.userId) }
+            forgetCached(signedIn.session)
             client?.token = null
             screenMode = null
             _state.value = AuthState.ChooseProfile(signedIn.session.serverUrl, signedIn.session.serverId)
@@ -585,6 +616,7 @@ class SessionManager(
     private suspend fun activate(session: StoredSession, user: Me) = mutex.withLock {
         screenMode = null
         store.update { state -> state.signedIn(session).let { if (tv) it.withLastKid(session.serverId, user.isKid) else it } }
+        own(session)
         client?.token = session.token
         _state.value = AuthState.SignedIn(session, user)
         reportPlatformInBackground(session)
@@ -599,6 +631,8 @@ class SessionManager(
             language = language,
             onUnauthorized = ::onUnauthorized,
             dataSaver = dataSaver,
+            cache = cache,
+            cacheOwner = { token -> owners[token] },
         )
         client = created
         return created
@@ -640,6 +674,7 @@ class SessionManager(
         val current = _state.value
         val session = sessionOf(current)?.takeIf { it.token == token } ?: return@withLock
         store.update { it.forgotten(session.serverId, session.userId) }
+        forgetCached(session)
         if (client?.token == token) client?.token = null
         if (current !is AuthState.ChooseProfile) screenMode = null
         _state.value = when (current) {
@@ -649,3 +684,6 @@ class SessionManager(
         }
     }
 }
+
+/** Whose answers a session's are in [JsonCache]: its profile on its server. */
+internal fun cacheOwner(session: StoredSession): String = "${session.serverId}/${session.userId}"

@@ -95,6 +95,8 @@ import app.antresol.mobile.reader.PdfReaderScreen
 import app.antresol.mobile.reader.PdfReaderViewModel
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.ui.LoadViewModel
+import app.antresol.ui.cache.CacheModel
+import coil.imageLoader
 import app.antresol.mobile.ui.LocalBottomBarPadding
 import app.antresol.mobile.ui.LocalMediaUrls
 import app.antresol.mobile.ui.browse.BooksScreen
@@ -376,7 +378,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     padded<MusicRoute> {
                         MusicScreen(
                             viewModel = viewModel {
-                                LoadViewModel {
+                                LoadViewModel(cachedBy = client) {
                                     // Two independent requests: asked for together.
                                     coroutineScope {
                                         val shelves = async { client.musicHome().shelves }
@@ -394,7 +396,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     }
                     padded<BooksRoute> {
                         BooksScreen(
-                            viewModel = viewModel { LoadViewModel { client.booksHome().shelves } },
+                            viewModel = viewModel { LoadViewModel(cachedBy = client) { client.booksHome().shelves } },
                             onOpen = open,
                             onGrid = openGrid,
                         )
@@ -506,6 +508,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             language = uiLanguage,
                             // A new order: the shell's channel list (Home's shelf, the «ТВ» tab) is read again.
                             channelPrefs = viewModel { ChannelPrefsModel(client.channelPrefsApi(), onChanged = channels::reload) },
+                            cache = viewModel { CacheModel.of(app.session.cache) { app.imageLoader } },
                         )
                     }
                     padded<MyRequestsRoute> {

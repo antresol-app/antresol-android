@@ -70,6 +70,8 @@ import app.antresol.ui.channels.ChannelPrefsModel
 import app.antresol.ui.language.UiLanguages
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.ui.LoadState
+import app.antresol.ui.cache.CacheModel
+import app.antresol.ui.cache.cacheSizeText
 import app.antresol.ui.LoadViewModel
 import app.antresol.mobile.ui.LocalBottomBarPadding
 import app.antresol.mobile.ui.components.BackBar
@@ -153,11 +155,15 @@ fun SettingsScreen(
     onPairTv: () -> Unit,
     language: UiLanguageModel,
     channelPrefs: ChannelPrefsModel? = null,
+    /** «Кэш» and «Очистить кэш»; null: no such rows. */
+    cache: CacheModel? = null,
 ) {
     LaunchedEffect(language) { language.refresh() }
     LaunchedEffect(channelPrefs) { channelPrefs?.refresh() }
+    LaunchedEffect(cache) { cache?.refresh() }
     var qualitySheet by remember { mutableStateOf(false) }
     var revoking by remember { mutableStateOf<DeviceSession?>(null) }
+    var clearingCache by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     NoticeSnackbar(viewModel.notice, snackbar, viewModel::consumeNotice)
     val bottom = LocalBottomBarPadding.current
@@ -269,6 +275,14 @@ fun SettingsScreen(
 
             header(R.string.settings_about)
             group {
+                if (cache != null) {
+                    // The kept pages and pictures together; «—» until measured.
+                    val size = cache.bytes?.let { cacheSizeText(it, LocalContext.current.resources) } ?: "—"
+                    ValueRow(stringResource(UiR.string.settings_cache), size, tag = "settings-cache")
+                    Divider()
+                    ActionRow(null, stringResource(UiR.string.settings_cache_clear), { clearingCache = true }, "settings-cache-clear", AntresolColors.Accent)
+                    Divider()
+                }
                 ValueRow(stringResource(R.string.settings_app_version), BuildConfig.VERSION_NAME)
             }
         }
@@ -289,6 +303,20 @@ fun SettingsScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { revoking = null }) { Text(stringResource(UiR.string.action_cancel)) } },
+        )
+    }
+    if (clearingCache && cache != null) {
+        AlertDialog(
+            onDismissRequest = { clearingCache = false },
+            containerColor = AntresolColors.BackgroundElevated,
+            title = { Text(stringResource(UiR.string.settings_cache_clear_title)) },
+            text = { Text(stringResource(UiR.string.settings_cache_clear_body)) },
+            confirmButton = {
+                TextButton(onClick = { cache.clear(); clearingCache = false }, modifier = Modifier.testTag("settings-cache-confirm")) {
+                    Text(stringResource(UiR.string.settings_cache_clear), color = AntresolColors.Red)
+                }
+            },
+            dismissButton = { TextButton(onClick = { clearingCache = false }) { Text(stringResource(UiR.string.action_cancel)) } },
         )
     }
 }
@@ -328,7 +356,7 @@ private fun LazyListScope.group(content: @Composable () -> Unit) {
 private fun Divider() = HorizontalDivider(color = AntresolColors.Hairline, modifier = Modifier.padding(start = 16.dp))
 
 @Composable
-private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit, tag: String, color: Color = AntresolColors.Label) {
+private fun ActionRow(icon: ImageVector?, label: String, onClick: () -> Unit, tag: String, color: Color = AntresolColors.Label) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -338,7 +366,8 @@ private fun ActionRow(icon: ImageVector, label: String, onClick: () -> Unit, tag
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        // Without an icon the label lines up with the value rows' labels around it.
+        if (icon != null) Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
         Text(label, style = Antresol.typography.body.copy(color = color))
     }
 }

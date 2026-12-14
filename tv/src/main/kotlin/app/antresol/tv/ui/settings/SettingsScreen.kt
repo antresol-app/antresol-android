@@ -68,6 +68,8 @@ import app.antresol.tv.ui.components.listRowColors
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.playback.qualityLabel
 import app.antresol.ui.R
+import app.antresol.ui.cache.CacheModel
+import app.antresol.ui.cache.cacheSizeText
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.format.TrackLabels
@@ -76,7 +78,7 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
 
 private enum class SettingsMenu {
-    Quality, Subtitles, Language, AutostartTarget, OverlayGuide, OverlayManual, ConfirmSignOut, History, HistoryNew, HistoryOff, Diagnostics;
+    Quality, Subtitles, Language, AutostartTarget, OverlayGuide, OverlayManual, ConfirmSignOut, History, HistoryNew, HistoryOff, Diagnostics, ClearCache;
 
     /** The control that gets focus back when this panel closes: a history panel opened from the picker returns to its row. */
     val opener: SettingsMenu get() = if (this == HistoryNew || this == HistoryOff) History else this
@@ -114,7 +116,10 @@ fun SettingsScreen(
     pendingRequests: PendingRequests? = null,
     /** The diagnostics report (at most the given length) for an administrator; null: no such row. */
     diagnostics: (suspend (maxChars: Int) -> String)? = null,
+    /** «Кэш» (its size; OK asks to clear it); null: no such row. */
+    cache: CacheModel? = null,
 ) {
+    LaunchedEffect(cache) { cache?.refresh() }
     LaunchedEffect(channelPrefs) { channelPrefs?.refresh() }
     LaunchedEffect(pendingRequests) { pendingRequests?.refresh() }
     val preferences by settings.preferences.collectAsStateWithLifecycle()
@@ -314,6 +319,17 @@ fun SettingsScreen(
                         modifier = Modifier.focusRequester(openers.getValue(SettingsMenu.Language)),
                     )
                 }
+                // The kept pages and pictures together; OK asks whether to clear them.
+                if (cache != null) {
+                    item {
+                        SettingRow(
+                            label = stringResource(R.string.settings_cache),
+                            value = cache.bytes?.let { cacheSizeText(it, context.resources) } ?: "—",
+                            onClick = { menu = SettingsMenu.ClearCache },
+                            modifier = Modifier.focusRequester(openers.getValue(SettingsMenu.ClearCache)).testTag("settings-cache"),
+                        )
+                    }
+                }
                 // What the TV kept about its freezes and restarts, for the administrator to read.
                 if (diagnostics != null && state.user?.isAdmin == true) {
                     item {
@@ -442,6 +458,18 @@ fun SettingsScreen(
                 )
             }
             SettingsMenu.Diagnostics -> if (diagnostics != null) DiagnosticsPanel(report = diagnostics, onDismiss = { menu = null })
+            SettingsMenu.ClearCache -> if (cache != null) {
+                OptionsPanel(
+                    title = stringResource(R.string.settings_cache_clear_title),
+                    note = stringResource(R.string.settings_cache_clear_body),
+                    options = listOf(
+                        MenuOption(stringResource(R.string.action_cancel), selected = false) {},
+                        MenuOption(stringResource(R.string.settings_cache_clear), selected = false) { cache.clear() },
+                    ),
+                    onDismiss = { menu = null },
+                    focusIndex = 0,
+                )
+            }
             SettingsMenu.ConfirmSignOut -> ConfirmPanel(
                 title = stringResource(TvR.string.settings_sign_out_confirm, state.session.userName),
                 confirmLabel = stringResource(R.string.profile_sign_out),

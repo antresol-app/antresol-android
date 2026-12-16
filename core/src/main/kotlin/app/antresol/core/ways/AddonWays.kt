@@ -68,13 +68,14 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>) {
 
     /**
      * Runs every addon's search for [query]; emits the sections found so far, after each addon answers. Cards are
-     * kept only [withCards]: a page that cannot show them gets no section for them either.
+     * kept only [withCards]: a page that cannot show them gets no section for them either. [kind] narrows what each
+     * addon looks for (null: whatever it finds).
      */
-    fun search(api: WaysApi, query: String, withCards: Boolean = false): Flow<List<AddonSection>> = channelFlow {
+    fun search(api: WaysApi, query: String, withCards: Boolean = false, kind: String? = null): Flow<List<AddonSection>> = channelFlow {
         for (search in searches) {
             launch {
                 val found = try {
-                    api.search(search.addonId, query)
+                    api.search(search.addonId, query, kind)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

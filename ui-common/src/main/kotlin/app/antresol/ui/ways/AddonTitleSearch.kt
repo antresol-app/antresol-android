@@ -35,8 +35,8 @@ class AddonTitleSearch(
 
     private var job: Job? = null
 
-    /** The text of the last search asked for. */
-    private var asked: String? = null
+    /** The text and the kind of the last search asked for. */
+    private var asked: Pair<String, String?>? = null
 
     /** Counts the searches asked for: the one that ends is the newest, or it leaves [searching] to the newer. */
     private var round = 0
@@ -53,20 +53,22 @@ class AddonTitleSearch(
 
     /**
      * Searches [query] after [debounceMs] (typing again within it restarts). The old titles stay until the new search
-     * starts; the old cards go at once when the text is another one, since a card is an offer for exactly its text.
+     * starts; the old cards go at once when the text or the [kind] is another one, since a card is an offer for exactly
+     * its text and kind. [kind] narrows what the addons look for (`music`, `book,audiobook`; null: whatever they find).
      */
-    fun start(query: String, debounceMs: Long) {
+    fun start(query: String, kind: String? = null, debounceMs: Long) {
         job?.cancel()
         val source = source ?: return
         val mine = ++round
-        if (query != asked) sections = sections.map { it.copy(cards = emptyList()) }.filter { it.titles.isNotEmpty() }
-        asked = query
+        val ask = query to kind
+        if (ask != asked) sections = sections.map { it.copy(cards = emptyList()) }.filter { it.titles.isNotEmpty() }
+        asked = ask
         searching = true
         job = scope.launch {
             try {
                 delay(debounceMs)
                 sections = emptyList()
-                source.get().search(api, query, withCards).collect { sections = it }
+                source.get().search(api, query, withCards, kind).collect { sections = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -15,6 +15,7 @@ import app.antresol.core.model.toCard
 import app.antresol.core.requests.AskCards
 import app.antresol.core.requests.requestsApi
 import app.antresol.core.ways.AddonSection
+import app.antresol.core.ways.SearchKind
 import app.antresol.core.ways.WaysSource
 import app.antresol.core.ways.waysApi
 import app.antresol.tv.playback.AudioEngine
@@ -53,8 +54,11 @@ class SearchViewModel(
         private set
 
     fun selectScope(value: SearchScope) {
+        val before = scope
         scope = value
         asks?.want(value.askKinds)
+        // The addons look for another kind: ask them again for the text already typed.
+        if (SearchKind.differ(value.addonKind, before.addonKind) && query.isNotBlank()) addons.start(query.trim(), value.addonKind, 0)
     }
 
     /** The songs of the shown results, in row order (the songs row's card ids are track ids). */
@@ -115,7 +119,7 @@ class SearchViewModel(
                 client.search(text.trim()).also { songs = it.songs }.toRows()
             }
         }
-        addons.start(text.trim(), DEBOUNCE_MS)
+        addons.start(text.trim(), scope.addonKind, DEBOUNCE_MS)
         asks?.start(text.trim(), scope.askKinds, DEBOUNCE_MS)
     }
 
@@ -151,6 +155,15 @@ enum class SearchScope {
         Shows -> rows.map { row -> row.copy(cards = row.cards.filter { it.kind == Kind.SERIES }) }
         Music -> emptyList()
     }.filter { it.cards.isNotEmpty() }
+
+    /**
+     * What the addons' searches look for under this scope: `video` for movies and shows. Music asks for nothing of its
+     * own: the TV shows no addon cards, and an addon's music finds are cards only.
+     */
+    val addonKind: String? get() = when (this) {
+        Movies, Shows -> SearchKind.VIDEO
+        All, Music -> null
+    }
 
     /** The kinds of the kid's catalogue search this scope shows: movies and series, or music. */
     val askKinds: List<String> get() = AskCards.searchKinds(video = this != Music, music = this == Music)

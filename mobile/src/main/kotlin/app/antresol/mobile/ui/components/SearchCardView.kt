@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +34,22 @@ import app.antresol.ui.theme.AntresolShapes
 /** How wide a search card grows: on a tablet it stays a card, not a banner. */
 private val CardMaxWidth = 480.dp
 
+/** How wide a cover stands beside the card's words (a book's, an album's). */
+private val CoverWidth = 96.dp
+
 /**
- * A card of an addon's search: the 16:9 picture, the title, its second line, then one control row by [look]: the card's
+ * The aspect ratio of a card's cover by its `art`, when the cover stands beside the words: a book's 2:3, an album's
+ * 1:1. Null: the 16:9 picture across the card.
+ */
+internal fun coverAspect(art: String?): Float? = when (art) {
+    "portrait" -> AntresolMotion.POSTER_ASPECT
+    "square" -> 1f
+    else -> null
+}
+
+/**
+ * A card of an addon's search: the 16:9 picture (a book's or an album's cover beside the words instead), the title, its
+ * second line, then one control row by [look]: the card's
  * button (with why it did not work above it), a ring with the server's words and «Cancel», or «Open». Everything the
  * addon says is shown as it comes. The card keeps the page's gutters itself.
  */
@@ -61,17 +76,26 @@ fun SearchCardView(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ArtworkImage(
-            url = imageUrl,
-            // The title stands under the picture: not on it too while it loads.
-            title = "",
-            shape = AntresolShapes.smallCard,
-            modifier = Modifier.fillMaxWidth().aspectRatio(AntresolMotion.BACKDROP_ASPECT),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(card.title, style = Antresol.typography.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            card.detail?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val cover = coverAspect(card.art)
+        if (cover == null) {
+            ArtworkImage(
+                url = imageUrl,
+                // The title stands under the picture: not on it too while it loads.
+                title = "",
+                shape = AntresolShapes.smallCard,
+                modifier = Modifier.fillMaxWidth().aspectRatio(AntresolMotion.BACKDROP_ASPECT),
+            )
+            CardWords(card)
+        } else {
+            // A cover is drawn whole in its own frame, the words beside it: a book's cover cut to 16:9 shows no book.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ArtworkImage(
+                    url = imageUrl,
+                    title = "",
+                    shape = AntresolShapes.smallCard,
+                    modifier = Modifier.width(CoverWidth).aspectRatio(cover).testTag("search-card-cover"),
+                )
+                CardWords(card, Modifier.weight(1f), lines = 3)
             }
         }
         when (look) {
@@ -103,6 +127,17 @@ fun SearchCardView(
                     GlassPillButton(stringResource(UiR.string.way_cancel), onClick = onCancel, modifier = Modifier.testTag("search-card-cancel"))
                 }
             }
+        }
+    }
+}
+
+/** The card's title and its second line. */
+@Composable
+private fun CardWords(card: SearchCard, modifier: Modifier = Modifier, lines: Int = 2) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(card.title, style = Antresol.typography.title, maxLines = lines, overflow = TextOverflow.Ellipsis)
+        card.detail?.takeIf { it.isNotBlank() }?.let {
+            Text(it, style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

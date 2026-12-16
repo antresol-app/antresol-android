@@ -38,8 +38,8 @@ class AddonTitleSearchTest {
 
         fun gate(addon: String) = gates.getOrPut(addon) { CompletableDeferred() }
 
-        override suspend fun search(addonId: String, query: String): WaySearchResults {
-            asked += "$addonId $query"
+        override suspend fun search(addonId: String, query: String, kind: String?): WaySearchResults {
+            asked += if (kind == null) "$addonId $query" else "$addonId $query kind=$kind"
             gate(addonId).await()
             return WaySearchResults(found[addonId].orEmpty(), cards[addonId].orEmpty())
         }
@@ -239,5 +239,41 @@ class AddonTitleSearchTest {
         runCurrent()
         assertFalse(search.searching)
         assertTrue(search.sections.isEmpty())
+    }
+
+    @Test
+    fun theKindGoesToEveryAddon() = runTest(StandardTestDispatcher()) {
+        val api = answeringWithCards()
+        val search = search(api, source, withCards = true)
+        search.start("crime", "book,audiobook", debounceMs = 0)
+        runCurrent()
+        assertEquals(listOf("alpha crime kind=book,audiobook", "beta crime kind=book,audiobook"), api.asked.sorted())
+    }
+
+    @Test
+    fun anotherKindForTheSameTextDropsTheCardsAtOnceAndAsksAgain() = runTest(StandardTestDispatcher()) {
+        val api = answeringWithCards()
+        val search = search(api, source, withCards = true)
+        search.start("crime", null, debounceMs = 0)
+        runCurrent()
+        assertEquals(listOf(listOf("a"), listOf("b")), search.sections.map { section -> section.cards.map { it.ref } })
+
+        search.start("crime", "music", debounceMs = 300)
+        // Before the new answer: the cards were an offer for the other kind, the titles stay.
+        assertEquals(listOf("alpha"), search.sections.map { it.addonId })
+        assertTrue(search.sections.single().cards.isEmpty())
+        advanceTimeBy(301)
+        runCurrent()
+        assertTrue(api.asked.contains("alpha crime kind=music"))
+        assertTrue(api.asked.contains("beta crime kind=music"))
+    }
+
+    @Test
+    fun theSameTextAndKindKeepTheCardsUntilTheNewAnswer() = runTest(StandardTestDispatcher()) {
+        val search = search(answeringWithCards(), source, withCards = true)
+        search.start("crime", "music", debounceMs = 0)
+        runCurrent()
+        search.start("crime", "music", debounceMs = 300)
+        assertEquals(listOf(listOf("a"), listOf("b")), search.sections.map { section -> section.cards.map { it.ref } })
     }
 }

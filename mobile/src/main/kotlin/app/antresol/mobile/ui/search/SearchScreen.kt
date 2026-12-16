@@ -314,7 +314,7 @@ private fun LazyListScope.addonCards(
             look = look,
             onAction = { onAction(found) },
             onCancel = { onCancel(found) },
-            onOpen = { if (look is CardLook.Open) onOpen(Card(id = look.itemId, kind = Kind.MOVIE, title = found.card.title)) },
+            onOpen = { if (look is CardLook.Open) onOpen(Card(id = look.itemId, kind = look.kind, title = found.card.title)) },
             modifier = Modifier.padding(top = if (headed && index == 0) 4.dp else 12.dp),
         )
     }

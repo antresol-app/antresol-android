@@ -709,9 +709,15 @@ class AntresolClient(
     /** `GET x/app` of an addon: what it offers the apps. 404 when it has no part for them. */
     suspend fun appInfo(addonId: String): AppInfo = send("GET", addonUrl(addonId, "app"), null)
 
-    /** `GET x/app/search?q=`: the titles and cards an addon finds; it may take long. */
-    suspend fun waySearch(addonId: String, query: String): WaySearchResults =
-        sendSlow("GET", addonUrl(addonId, "app", "search") { addQueryParameter("q", query) }, null)
+    /**
+     * `GET x/app/search?q=&kind=`: the titles and cards an addon finds; it may take long. [kind] narrows what is looked
+     * for (`video`, `music`, `book,audiobook`); an addon that does not know it answers as without it.
+     */
+    suspend fun waySearch(addonId: String, query: String, kind: String? = null): WaySearchResults =
+        sendSlow("GET", addonUrl(addonId, "app", "search") {
+            addQueryParameter("q", query)
+            if (kind != null) addQueryParameter("kind", kind)
+        }, null)
 
     /** `POST x/app/step`: one step of a choice; it may take seconds (the addon looks for sources). */
     suspend fun wayStep(addonId: String, request: StepRequest): WayStep =

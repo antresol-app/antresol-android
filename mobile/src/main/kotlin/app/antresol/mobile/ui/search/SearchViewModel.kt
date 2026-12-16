@@ -17,6 +17,7 @@ import app.antresol.core.requests.AskCards
 import app.antresol.core.requests.requestsApi
 import app.antresol.core.ways.AddonSection
 import app.antresol.core.ways.SearchCardsController
+import app.antresol.core.ways.SearchKind
 import app.antresol.core.ways.WaysSource
 import app.antresol.core.ways.cardsApi
 import app.antresol.core.ways.waysApi
@@ -35,6 +36,17 @@ enum class SearchFilter {
 
     /** The kinds of the kid's catalogue search this filter shows: movies and series, music, or the books' three. */
     val askKinds: List<String> get() = AskCards.searchKinds(video = this != Music && this != Books, music = this == Music, books = this == Books)
+
+    /**
+     * What the addons' searches look for under this filter: `video` for movies and shows, `music`, the books and the
+     * audiobooks; null under All, so a keystroke there does not also search the music and book catalogues.
+     */
+    val addonKind: String? get() = when (this) {
+        All -> null
+        Movies, Shows -> SearchKind.VIDEO
+        Music -> SearchKind.MUSIC
+        Books -> SearchKind.BOOKS
+    }
 
     /** The titles of the kid's search this filter shows (Movies and Shows narrow the movies and series). */
     fun shows(candidates: List<KidCandidate>): List<KidCandidate> = when (this) {
@@ -122,8 +134,11 @@ class SearchViewModel(
         private set
 
     fun selectFilter(value: SearchFilter) {
+        val before = filter
         filter = value
         asks?.want(value.askKinds)
+        // The addons look for another kind: ask them again for the text already typed.
+        if (SearchKind.differ(value.addonKind, before.addonKind) && query.isNotBlank()) addons.start(query.trim(), value.addonKind, 0)
     }
 
     private val requests = client.requestsApi()
@@ -186,7 +201,7 @@ class SearchViewModel(
             if (results == null) results = LoadState.Loading
             results = load { client.search(text.trim()) }
         }
-        addons.start(text.trim(), DEBOUNCE_MS)
+        addons.start(text.trim(), filter.addonKind, DEBOUNCE_MS)
         asks?.start(text.trim(), filter.askKinds, DEBOUNCE_MS)
     }
 

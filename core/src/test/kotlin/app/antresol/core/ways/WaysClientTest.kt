@@ -294,4 +294,18 @@ class WaysClientTest {
         assertEquals("/api/title/movie/603", server.takeRequest().path)
         assertNull(server.takeRequest(10, TimeUnit.MILLISECONDS))
     }
+
+    @Test
+    fun theSearchKindIsSentOnlyWhenGiven() = runTest {
+        enqueue("""{"titles":[]}""")
+        client.waySearch("alpha", "crime and punishment", "book,audiobook")
+        val narrowed = server.takeRequest().requestUrl!!
+        assertEquals("crime and punishment", narrowed.queryParameter("q"))
+        assertEquals("book,audiobook", narrowed.queryParameter("kind"))
+
+        enqueue("""{"titles":[]}""")
+        client.waySearch("alpha", "crime")
+        val plain = server.takeRequest()
+        assertEquals("/api/addons/alpha/x/app/search?q=crime", plain.path)
+    }
 }

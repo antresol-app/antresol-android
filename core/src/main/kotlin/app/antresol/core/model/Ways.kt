@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 // The `x/app` protocol of the server's addons: what an addon offers to the apps as «ways» (to watch
 // a title, to keep a copy on the server), the steps that lead to a choice, and how a chosen way runs.
@@ -116,6 +117,10 @@ data class SearchCard(
     val poster: String? = null,
     /** The library item the thing already is; 0 or less: none. */
     val libraryItemId: Long? = null,
+    /** The library page of [libraryItemId]: `book`, `audiobook` or `album`; none: a movie or series page. */
+    val libraryKind: String? = null,
+    /** The shape of [poster]: `portrait` (a book's cover) or `square` (an album's); none: the wide frame. */
+    val art: String? = null,
     /** What the action was doing when the card was found. */
     val state: WayState? = null,
 ) {
@@ -143,10 +148,14 @@ object SearchCardsSerializer : KSerializer<List<SearchCard>> {
 
     private fun Json.card(element: JsonElement): SearchCard? {
         val fields = element as? JsonObject ?: return null
-        val card = readOrNull(SearchCard.serializer(), JsonObject(fields - "state")) ?: return null
+        // The optional words of a newer addon cost only themselves when they are not words.
+        val loose = OPTIONAL_WORDS.filter { (fields[it] as? JsonPrimitive)?.isString != true }
+        val card = readOrNull(SearchCard.serializer(), JsonObject(fields - "state" - loose.toSet())) ?: return null
         val state = fields["state"]?.let { readOrNull(WayState.serializer(), it) }
         return card.copy(state = state).takeIf { it.isValid }
     }
+
+    private val OPTIONAL_WORDS = listOf("libraryKind", "art")
 
     private fun <T> Json.readOrNull(serializer: KSerializer<T>, element: JsonElement): T? = try {
         decodeFromJsonElement(serializer, element)

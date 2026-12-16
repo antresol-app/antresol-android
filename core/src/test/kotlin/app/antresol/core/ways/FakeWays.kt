@@ -47,8 +47,8 @@ class FakeWaysApi : WaysApi {
         return infos[addonId] ?: throw app.antresol.core.api.ApiException(404, "not found")
     }
 
-    override suspend fun search(addonId: String, query: String): WaySearchResults {
-        calls += "search $addonId $query"
+    override suspend fun search(addonId: String, query: String, kind: String?): WaySearchResults {
+        calls += if (kind == null) "search $addonId $query" else "search $addonId $query kind=$kind"
         return searchResults[addonId] ?: throw app.antresol.core.api.ApiException(404, "not found")
     }
 

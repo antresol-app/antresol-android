@@ -121,4 +121,21 @@ class AddonWaysTest {
         assertEquals(listOf("One"), last.single().titles.map { it.title })
         assertTrue(api.calls.contains("search beta one"))
     }
+
+    @Test
+    fun theSearchKindReachesEveryAddon() = runTest {
+        val api = FakeWaysApi().apply {
+            addonIds = listOf("alpha", "beta")
+            infos["alpha"] = info(way("a"), search = "From alpha")
+            infos["beta"] = info(way("b", addon = "beta"), search = "From beta")
+            searchResults["alpha"] = WaySearchResults(emptyList())
+            searchResults["beta"] = WaySearchResults(emptyList())
+        }
+        val ways = AddonWays.discover(api).ways
+        ways.search(api, "crime", withCards = true, kind = "music").toList()
+        assertTrue(api.calls.contains("search alpha crime kind=music"))
+        assertTrue(api.calls.contains("search beta crime kind=music"))
+        ways.search(api, "crime").toList()
+        assertTrue(api.calls.contains("search alpha crime"))
+    }
 }

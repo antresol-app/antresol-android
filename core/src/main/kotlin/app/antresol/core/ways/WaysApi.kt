@@ -17,7 +17,8 @@ interface WaysApi {
     suspend fun addons(): List<String>
 
     suspend fun info(addonId: String): AppInfo
-    suspend fun search(addonId: String, query: String): WaySearchResults
+    /** [kind]: what the search looks for (see [AntresolClient.waySearch]); null: whatever the addon finds. */
+    suspend fun search(addonId: String, query: String, kind: String? = null): WaySearchResults
     suspend fun step(addonId: String, request: StepRequest): WayStep
     suspend fun run(addonId: String, request: RunRequest): RunResult
     suspend fun state(addonId: String, kind: String, tmdbId: Long, season: Int? = null): WayStateResponse
@@ -29,7 +30,7 @@ fun AntresolClient.waysApi(): WaysApi = object : WaysApi {
 
     override suspend fun addons() = client.addonsWeb().map { it.id }.filter { it.isNotBlank() }
     override suspend fun info(addonId: String) = client.appInfo(addonId)
-    override suspend fun search(addonId: String, query: String) = client.waySearch(addonId, query)
+    override suspend fun search(addonId: String, query: String, kind: String?) = client.waySearch(addonId, query, kind)
     override suspend fun step(addonId: String, request: StepRequest) = client.wayStep(addonId, request)
     override suspend fun run(addonId: String, request: RunRequest) = client.wayRun(addonId, request)
     override suspend fun state(addonId: String, kind: String, tmdbId: Long, season: Int?) =

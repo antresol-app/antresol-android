@@ -182,7 +182,9 @@ fun WayStepSheet(picker: WayPicker, onChoose: (StepRow) -> Unit, onBack: () -> U
                     style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary),
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp).testTag("way-step-empty"),
                 )
-                else -> Column(Modifier.verticalScroll(rememberScrollState()).heightIn(max = 480.dp)) {
+                // The height cap goes before the scroll: after it, it cut the list itself to 480 dp and nothing scrolled,
+                // so a step with many rows (an addon's releases, up to 40) showed only its first five or six.
+                else -> Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                     step.rows.forEachIndexed { index, row ->
                         StepRowView(row, enabled = !busy, onClick = { onChoose(row) }, modifier = Modifier.testTag("way-step-row-$index"))
                     }

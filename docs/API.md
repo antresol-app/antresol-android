@@ -579,6 +579,7 @@ Request body (all fields optional, but **send `caps`**):
 | caps.containers | string[] | Values used: `mp4`, `mov`, `webm`. **`mkv` is also accepted** and allows direct play of `.mkv` files (good for ExoPlayer). `matroska` is not recognized. |
 | caps.maxHeight | int | Optional cap. Larger sources are transcoded. |
 | caps.maxBitrate | int | Optional cap in bits/s. `0` means no cap. |
+| caps.dvProfiles | int[] | Dolby Vision profiles the player shows right (`[4, 8, 9]` with Media3's base-layer fallback, plus `5` only with a Dolby Vision decoder that declares it). Absent: not said. A profile 5 file the client cannot show is refused (415, `error` says why) rather than played green and purple. |
 | caps.hevcNeedsHvc1 | bool | Set `true` for Apple players. HEVC tagged `hev1` is then repackaged (remuxed to fMP4 with `hvc1`) instead of played directly. |
 | startSec | float | Resume position in seconds. For HLS the server **snaps it to the previous keyframe** and returns the real value in `startSec`. |
 | quality | string | `auto` (default), `original`, `1080`, `720`, `480`. Unknown values are treated as `auto`. `original` means no quality cap (it does not force direct play). |

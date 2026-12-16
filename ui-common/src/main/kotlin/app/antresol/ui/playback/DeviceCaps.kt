@@ -34,7 +34,25 @@ object DeviceCaps {
      * and the user's quality setting decides the rest.
      */
     fun current(context: Context, limitToDisplay: Boolean = true): PlaybackCaps =
-        CodecSupport.caps(decoders(), passthrough(context), maxHeight(context, limitToDisplay))
+        CodecSupport.caps(decoders(), passthrough(context), maxHeight(context, limitToDisplay), dvDecoderProfiles())
+
+    @Volatile
+    private var dvProfiles: Set<Int>? = null
+
+    /**
+     * The Dolby Vision profiles a hardware `video/dolby-vision` decoder declares (dvhe.05 is what
+     * profile 5 needs). Most TVs and boxes have none.
+     */
+    @Synchronized
+    private fun dvDecoderProfiles(): Set<Int> = dvProfiles ?: runCatching {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.isHardware() }
+            .flatMapTo(HashSet()) { info ->
+                info.supportedTypes.filter { it.equals(DV_MIME, ignoreCase = true) }.flatMap { type ->
+                    info.getCapabilitiesForType(type).profileLevels.mapNotNull { CodecSupport.dvProfileOf(it.profile) }
+                }
+            }
+    }.getOrDefault(emptySet()).also { dvProfiles = it }
 
     /**
      * The tallest H.264/HEVC hardware decode and, with [limitToDisplay], at most the display's tallest
@@ -106,6 +124,7 @@ object DeviceCaps {
         }
     }
 
+    private const val DV_MIME = "video/dolby-vision"
     private const val MIN_PLAUSIBLE_HEIGHT = 720
     private const val NO_LIMIT = -1
     private val SIZE_LIMITED_MIMES = setOf("video/avc", "video/hevc")

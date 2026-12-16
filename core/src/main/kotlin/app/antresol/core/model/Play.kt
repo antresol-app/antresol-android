@@ -11,6 +11,12 @@ data class PlaybackCaps(
     val maxHeight: Int? = null,
     val maxBitrate: Long? = null,
     val hevcNeedsHvc1: Boolean? = null,
+    /**
+     * Dolby Vision profiles the player shows right (5, 8…); null: not said (the server then goes by
+     * the platform). Profile 5 has no base layer another decoder shows: without a Dolby Vision
+     * decoder it comes out green and purple, so the server refuses it instead.
+     */
+    val dvProfiles: List<Int>? = null,
 ) {
     companion object {
         /** A safe ExoPlayer baseline; apps refine it from MediaCodecList. `mkv` enables direct MKV play; QuickTime `mov` plays through the MP4 extractor. */

@@ -74,6 +74,8 @@ import app.antresol.core.playback.WebVtt
 import app.antresol.core.playback.playbackApi
 import app.antresol.core.playback.videoApi
 import app.antresol.core.ways.PlaybackDisplay
+import app.antresol.core.ways.WayCall
+import app.antresol.core.ways.WayNext
 import app.antresol.core.ways.WayOutcome
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WaysController
@@ -104,6 +106,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.Duration
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
@@ -433,6 +436,13 @@ open class VideoPlayerViewModel(
     private var seekJob: Job? = null
     private var subtitleJob: Job? = null
     private var upNextJob: Job? = null
+    private var nextWayJob: Job? = null
+
+    /**
+     * The run of the episode after the one a way's stream plays ([nextEpisode] is its card): an addon's stream has no
+     * library item to ask for its next one, so it is found in the title's episode guide ([findWayNext]).
+     */
+    private var nextWayCall: WayCall? = null
     private var healthyJob: Job? = null
 
     /** HLS stops in flight; a new `/api/play` waits for them, so the profile never briefly holds three sessions. */
@@ -712,6 +722,8 @@ open class VideoPlayerViewModel(
     }
 
     private fun findNextEpisode(detail: ItemDetail) {
+        nextWayJob?.cancel()
+        nextWayCall = null
         nextEpisode = null
         val seriesId = detail.seriesId ?: return
         if (detail.kind != Kind.EPISODE) return
@@ -781,6 +793,7 @@ open class VideoPlayerViewModel(
         phase = PlayerPhase.Loading
         currentWay = way
         item = way.display.toItem(context)
+        findWayNext(way)
         startJob = viewModelScope.launch {
             try {
                 when (way) {
@@ -792,6 +805,70 @@ open class VideoPlayerViewModel(
             } catch (e: Exception) {
                 phase = PlayerPhase.Failed(e)
             }
+        }
+    }
+
+    /**
+     * The episode after the one [way] plays, when it plays an episode of a series: the next aired one of the title's
+     * episode guide. Its card is [nextEpisode] (the player's «Next Episode» and «Up Next»); [playNext] runs the way
+     * for it. Nothing for a film, and nothing when the guide cannot be read.
+     */
+    private fun findWayNext(way: WayPlayback) {
+        nextWayJob?.cancel()
+        nextWayCall = null
+        nextEpisode = null
+        val call = way.call?.takeIf { it.target.kind == Kind.SERIES } ?: return
+        nextWayJob = viewModelScope.launch {
+            val entry = try {
+                // A way that asks for the season and the episode in its own steps runs without them: the input says.
+                val input = if (WayNext.episodeOf(call) == null && way is WayPlayback.Input) client.inputInfo(way.id).title else null
+                val (season, episode) = WayNext.episodeOf(call, input) ?: return@launch
+                WayNext.after(client.episodeGuide(Kind.SERIES, call.target.tmdbId).episodes, season, episode, LocalDate.now())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(PLAYER_LOG, "No next episode for the way's stream: ${e.message}")
+                null
+            } ?: return@launch
+            nextWayCall = WayNext.callFor(call, entry)
+            val code = context.getString(R.string.way_episode_code, entry.season, entry.number)
+            nextEpisode = EpisodeCard(
+                id = 0,
+                title = entry.name.ifBlank { code },
+                subtitle = if (entry.name.isBlank()) call.target.title else code,
+                poster = call.target.poster,
+                backdrop = call.target.backdrop,
+                seasonNo = entry.season,
+                episodeNo = entry.number,
+            )
+        }
+    }
+
+    /**
+     * Plays the episode of [call] (the one after a way's stream that ended): a quick run, the release the addon picks
+     * (this profile's or the household's choice when it holds the episode, else its best). An answer with nothing
+     * to play (the addon cannot pick by itself) ends the player as a stream without a next one does.
+     */
+    private fun playNextWay(call: WayCall) {
+        startJob?.cancel()
+        phase = PlayerPhase.Loading
+        streamAudioChoice = null
+        streamTextChoice = null
+        wayQuality = null
+        startJob = viewModelScope.launch {
+            val next = try {
+                WayNext.run(client.waysApi(), call, wayMaxHeight())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                phase = PlayerPhase.Failed(e)
+                return@launch
+            }
+            if (next == null) {
+                phase = PlayerPhase.Finished
+                return@launch
+            }
+            startWay(next)
         }
     }
 
@@ -823,6 +900,7 @@ open class VideoPlayerViewModel(
         if (closed || released) return
         val at = currentFileMs()
         currentWay = next
+        findWayNext(next)
         streamAudioChoice = null
         streamTextChoice = null
         wayQuality = null
@@ -1244,11 +1322,13 @@ open class VideoPlayerViewModel(
         // Loading (a second press) is ignored: it would skip another episode.
         if (phase != PlayerPhase.Playing && phase !is PlayerPhase.UpNext) return
         val next = nextEpisode ?: return
+        val wayCall = nextWayCall
         nextEpisode = null
+        nextWayCall = null
         upNextJob?.cancel()
         upNextJob = null
         finishCurrent()
-        start(next.id, ResumeMode.Resume)
+        if (wayCall != null) playNextWay(wayCall) else start(next.id, ResumeMode.Resume)
     }
 
     private fun onEnded() {

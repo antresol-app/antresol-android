@@ -10,6 +10,7 @@ import coil.disk.DiskCache
 import coil.intercept.Interceptor
 import coil.memory.MemoryCache
 import coil.request.ImageResult
+import coil.request.SuccessResult
 import coil.size.Dimension
 import coil.size.Scale
 import okhttp3.OkHttpClient
@@ -57,7 +58,11 @@ object AntresolImageLoader {
         return ImageLoader.Builder(appContext)
             .apply { if (lowRam) bitmapFactoryMaxParallelism(2) }
             .okHttpClient(okHttpClient)
-            .components { add(SizedImageInterceptor(baseUrl)) }
+            // the TMDB fallback first: the server's copy it may ask for is then sized like any picture of the server
+            .components {
+                add(TmdbViaServerInterceptor(baseUrl))
+                add(SizedImageInterceptor(baseUrl))
+            }
             .memoryCache { MemoryCache.Builder(appContext).maxSizePercent(0.20).build() }
             .diskCache {
                 DiskCache.Builder()
@@ -99,3 +104,48 @@ private class SizedImageInterceptor(private val baseUrl: () -> String?) : Interc
         return chain.proceed(if (sized == url) request else request.newBuilder().data(sized).build())
     }
 }
+
+/**
+ * A TMDB picture (a search result's poster, the backdrop and cast of a title off the library: the server gives TMDB's
+ * own address for those) is asked for at TMDB first, and when that fails, from the server, which keeps a copy of it
+ * ([MediaUrls.tmdbViaServer]). A network that does not reach TMDB otherwise leaves those pictures placeholders while
+ * the library's, which come from the server, show. Once the server's copy came where TMDB failed, TMDB pictures go
+ * to the server straight away for [TmdbReach.FOR_MS], so the next ones do not wait for TMDB to fail again.
+ */
+internal class TmdbViaServerInterceptor(
+    private val baseUrl: () -> String?,
+    private val reach: TmdbReach = TmdbReach.shared,
+) : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val request = chain.request
+        val url = request.data as? String ?: return chain.proceed(request)
+        val base = baseUrl() ?: return chain.proceed(request)
+        val server = MediaUrls.tmdbViaServer(base, url) ?: return chain.proceed(request)
+        val viaServer = request.newBuilder().data(server).build()
+        if (reach.unreachable()) return chain.proceed(viaServer)
+        val direct = chain.proceed(request)
+        if (direct is SuccessResult) return direct
+        val copy = chain.proceed(viaServer)
+        if (copy is SuccessResult) reach.markUnreachable()
+        return copy
+    }
+}
+
+/** Whether TMDB's pictures failed lately where the server's copies came ([TmdbViaServerInterceptor]). */
+internal class TmdbReach(private val now: () -> Long = System::currentTimeMillis) {
+    @Volatile private var until = 0L
+
+    fun unreachable(): Boolean = now() < until
+
+    fun markUnreachable() {
+        until = now() + FOR_MS
+    }
+
+    companion object {
+        /** How long TMDB counts as unreachable after its picture failed and the server's came. */
+        const val FOR_MS = 10 * 60 * 1000L
+
+        val shared = TmdbReach()
+    }
+}
+

@@ -192,4 +192,24 @@ class MediaUrlsTest {
             other.shutdown()
         }
     }
+
+    @Test
+    fun tmdbPicturesHaveTheServersCopy() {
+        val base = "https://media.example.com"
+        // the poster of a search result and the backdrop of a title off the library: the server's art copy
+        assertEquals("$base/api/images/art/sjvCNO13MKN5C76d2InFQXRaorZ.jpg",
+            MediaUrls.tmdbViaServer(base, "https://image.tmdb.org/t/p/w342/sjvCNO13MKN5C76d2InFQXRaorZ.jpg"))
+        assertEquals("$base/api/images/art/577eXC8wFQT0eUrJcgznSiFPRmk.jpg",
+            MediaUrls.tmdbViaServer("$base/", "https://image.tmdb.org/t/p/w1280/577eXC8wFQT0eUrJcgznSiFPRmk.jpg"))
+        assertEquals("$base/api/images/art/logo_1.svg", MediaUrls.tmdbViaServer(base, "https://image.tmdb.org/t/p/original/logo_1.svg"))
+        // a cast photo at the size the server keeps cast photos in
+        assertEquals("$base/api/images/cast/wxMdHj4UA6LgIU5MiA7CKySZeVU.jpg",
+            MediaUrls.tmdbViaServer(base, "https://image.tmdb.org/t/p/w185/wxMdHj4UA6LgIU5MiA7CKySZeVU.jpg"))
+        // anything else is no TMDB picture the server keeps
+        assertNull(MediaUrls.tmdbViaServer(base, "$base/api/images/local/19/poster"))
+        assertNull(MediaUrls.tmdbViaServer(base, "http://image.tmdb.org/t/p/w342/a.jpg"))
+        assertNull(MediaUrls.tmdbViaServer(base, "https://image.tmdb.org/t/p/w342/a.jpg?x=1"))
+        assertNull(MediaUrls.tmdbViaServer(base, "https://image.tmdb.org/t/p/w342/../a.jpg"))
+        assertNull(MediaUrls.tmdbViaServer(base, "https://covers.openlibrary.org/b/id/1-L.jpg"))
+    }
 }

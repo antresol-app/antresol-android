@@ -153,6 +153,27 @@ class MediaUrls(baseUrl: String) {
         }
 
         /**
+         * The server's copy of a TMDB picture [url] (`https://image.tmdb.org/t/p/<size>/<file>`), or null for any other
+         * URL. The server answers titles off the library (search, a title's page, its cast) with TMDB's own addresses,
+         * which a phone loads straight from TMDB; on a network that does not reach TMDB they stay placeholders while
+         * the library's pictures, which come from the server, show. The server keeps the same file for the apps:
+         * `/api/images/cast/<file>` at the cast photos' size (w185) and `/api/images/art/<file>` at the posters' size
+         * (w500) for every other size, a backdrop included (softer than TMDB's w1280, but there).
+         */
+        fun tmdbViaServer(baseUrl: String, url: String): String? {
+            val m = TMDB_IMAGE.matchEntire(url) ?: return null
+            val (size, file) = m.destructured
+            val route = if (size == TMDB_CAST_SIZE && !file.endsWith(".svg")) "cast" else "art"
+            return "${baseUrl.trimEnd('/')}/api/images/$route/$file"
+        }
+
+        /** `https://image.tmdb.org/t/p/<size>/<file>` with a file name the server accepts (its `tmdb.ArtFile`). */
+        private val TMDB_IMAGE = Regex("""https://image\.tmdb\.org/t/p/([a-z0-9]+)/([A-Za-z0-9_-]{1,64}\.(?:jpg|jpeg|png|webp|svg))""")
+
+        /** The size of TMDB's cast photos, the one the server's `/api/images/cast/` keeps. */
+        private const val TMDB_CAST_SIZE = "w185"
+
+        /**
          * The image width a [widthPx] by [heightPx] box needs. A picture that only has to fit inside
          * needs the box's width. One that fills the box and is cut to it ([crop]) may be wider than the
          * box (a 16:9 backdrop behind a tall phone hero), so it needs the width of the widest artwork

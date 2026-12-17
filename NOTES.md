@@ -2219,3 +2219,23 @@ seasons over TMDB's one long season (docs/API.md §4.6).
   module), `VideoDetailGuideTest` (phone), `VideoInfoTest` (TV), `SeasonsSectionViewTest` (TV: «Вид» reached and chosen with
   D-pad key events), `PhoneAnimeSeasonsUiTest` and `TvAnimeSeasonsUiTest` (whole pages against `FakeServer.animeSeasons`).
 - Not verified on a device or against a live server.
+
+## Language audit, English profiles (17.12)
+
+Owner: «I saw Russian words in the English interface». Source audit of both apps (no device run): no Cyrillic literal
+reaches a screen from Kotlin (the only Cyrillic outside comments is matched data: `Badge` words, the adult-category regex,
+`LiveTracks.ORIGINAL`, and the TV setup page's own Russian text, which follows the phone browser's `Accept-Language`), every
+catalog string is in `values` and `values-ru` (`StringCatalogTest`), dates and numbers go through `Locale.getDefault()` /
+the activity's resources, which are the profile's language. What did leak, fixed:
+
+- TV `AutostartService` and `playback.PlaybackService` resolved text through their own context, which follows the TV's
+  language (the autostart notification, the media notification's channel and action labels): both now wrap their base
+  context with `TvSettings.wrap` like the activity and the application (`ServiceLanguageTest`).
+- TV home tiles (Watch Next, the channel) keep the titles of the language they were synced in; the start after a language
+  change was held back by `MIN_START_INTERVAL_MS`. `HomeChannels.onAppStart` forces the run when the server language
+  differs from the last run's (`HomeLanguageTest`).
+- The embedded trailer player (YouTube IFrame) now gets `hl` = the app's language (`TrailerEmbed.html(language)`).
+- A subtitle track whose file title is only its language («Русский») is named in the interface language, as audio tracks
+  already were (`TrackLabels.isJustLanguage`, `TrackLabelsTest`).
+- Not changed: neither app draws a card's `logo` anywhere (hero, rows, detail show `card.title`, which the server
+  translates), so an addon card is shown exactly as a library card; a logo would be a new feature.

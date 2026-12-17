@@ -1,0 +1,1 @@
+[{"id":3,"name":"Дядя","avatar":"grad-3","isKid":false,"ok":true},{"id":5,"name":"Мара","avatar":"grad-4","photo":"/api/profiles/5/photo?v=2","isKid":false,"ok":true},{"id":4,"name":"Вася","avatar":"grad-2","isKid":true,"ok":false,"reason":"не подходит по возрасту"}]

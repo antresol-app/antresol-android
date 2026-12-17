@@ -53,23 +53,20 @@ class EventStreamParserTest {
         assertEquals(
             TogetherInvitedEventData(
                 sessionId = 9,
-                from = TogetherProfile(2, "Алекс", "grad-1", "/api/profiles/2/photo?v=3"),
-                item = TogetherItem(42, "Фильм", "p/42.jpg"),
-                userIds = listOf(3, 4),
+                from = TogetherProfile(2, "Мама", "grad-1", "/api/profiles/2/photo?v=3"),
+                item = TogetherItem(42, "Шрек", "/api/images/0123456789abcdef0123456789abcdef01234567.jpg"),
+                userIds = listOf(3),
             ),
             events[0].decoded<TogetherInvitedEventData>(),
         )
-        assertEquals(TogetherSessionEventData(9, listOf(2, 3, 4)), events[1].decoded<TogetherSessionEventData>())
-        assertEquals(TogetherSessionEventData(9, listOf(2, 3, 4)), events[2].decoded<TogetherSessionEventData>())
+        assertEquals(TogetherSessionEventData(9, listOf(2, 3)), events[1].decoded<TogetherSessionEventData>())
+        assertEquals(TogetherSessionEventData(9, listOf(2, 3)), events[2].decoded<TogetherSessionEventData>())
     }
 
     @Test
-    fun aTogetherInvitationWithBareIdsAndMissingFieldsStillReads() {
-        val bare = ServerEvent("together.invited", """{"sessionId":9,"from":2,"item":42,"userIds":[3]}""").decoded<TogetherInvitedEventData>()
-        assertEquals(TogetherInvitedEventData(9, TogetherProfile(id = 2), TogetherItem(id = 42), listOf(3)), bare)
-        val names = ServerEvent("together.invited", """{"sessionId":9,"from":"Алекс","item":"Фильм"}""").decoded<TogetherInvitedEventData>()
-        assertEquals(TogetherInvitedEventData(9, TogetherProfile(name = "Алекс"), TogetherItem(title = "Фильм"), emptyList()), names)
+    fun aTogetherEventWithoutItsSessionIsNotRead() {
         assertNull(ServerEvent("together.ended", """{"userIds":[1]}""").decoded<TogetherSessionEventData>())
+        assertNull(ServerEvent("together.invited", "").decoded<TogetherInvitedEventData>())
     }
 
     @Test

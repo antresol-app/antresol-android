@@ -2,13 +2,13 @@ retry: 5000
 : connected
 
 event: together.invited
-data: {"sessionId":9,"from":{"id":2,"name":"Алекс","avatar":"grad-1","photo":"/api/profiles/2/photo?v=3"},"item":{"id":42,"title":"Фильм","poster":"p/42.jpg"},"userIds":[3,4]}
+data: {"sessionId":9,"from":{"id":2,"name":"Мама","avatar":"grad-1","photo":"/api/profiles/2/photo?v=3"},"item":{"id":42,"title":"Шрек","poster":"/api/images/0123456789abcdef0123456789abcdef01234567.jpg"},"userIds":[3]}
 
 : ping
 
 event: together.changed
-data: {"sessionId":9,"userIds":[2,3,4]}
+data: {"sessionId":9,"userIds":[2,3]}
 
 event: together.ended
-data: {"sessionId":9,"userIds":[2,3,4]}
+data: {"sessionId":9,"userIds":[2,3]}
 

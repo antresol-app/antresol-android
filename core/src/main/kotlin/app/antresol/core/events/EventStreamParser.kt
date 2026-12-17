@@ -1,8 +1,6 @@
 package app.antresol.core.events
 
 import app.antresol.core.api.AntresolClient
-import app.antresol.core.together.ItemOrIdSerializer
-import app.antresol.core.together.ProfileOrIdSerializer
 import app.antresol.core.together.TogetherItem
 import app.antresol.core.together.TogetherProfile
 import kotlinx.serialization.Serializable
@@ -51,14 +49,14 @@ data class SendtoEventData(val deviceKey: String, val id: Long)
 
 /**
  * The data of `together.invited` (`events.Together` of the server): the session, who asks, the title and the profiles
- * that are asked ([userIds]; the server sends the event to those only). `from` and `item` are objects; a bare id or
- * name is read too. The session itself is `GET /api/me/together/{id}`.
+ * that are asked ([userIds]; the server sends the event to those only). The session itself is
+ * `GET /api/me/together/{id}`.
  */
 @Serializable
 data class TogetherInvitedEventData(
     val sessionId: Long,
-    @Serializable(with = ProfileOrIdSerializer::class) val from: TogetherProfile = TogetherProfile(),
-    @Serializable(with = ItemOrIdSerializer::class) val item: TogetherItem = TogetherItem(),
+    val from: TogetherProfile = TogetherProfile(),
+    val item: TogetherItem = TogetherItem(),
     val userIds: List<Long> = emptyList(),
 )
 

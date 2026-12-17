@@ -1,15 +1,10 @@
 package app.antresol.core.together
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonTransformingSerializer
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 // «Смотреть вместе» (`together`): a few profiles of one server watch one title in step, with voice and reactions.
-// The models of `/api/me/together/*` and of the room's data channel. Field names are the server's.
+// The models of `/api/me/together/*` and of the room's data channel. Field names are the server's
+// (internal/api/together.go): a profile is always an object, `photo` is left out when there is none.
 
 /** A member's [TogetherMember.status]. */
 object TogetherStatus {
@@ -65,14 +60,17 @@ data class TogetherMember(
 )
 
 /**
- * `GET /api/me/together/{id}` (and the elements of `GET /api/me/together`, and `session` of a join): [serverMs] is the
- * server's clock when it answered, [state] the position to come in at.
+ * `GET /api/me/together/{id}` (and the elements of `GET /api/me/together`, `POST /api/me/together`'s answer and `session`
+ * of a join): [serverMs] is the server's clock when it answered, [state] the position to come in at, [from] who asked
+ * this profile while its invitation stands (absent once it has joined, and for the host). A [item] with an empty
+ * title is one this profile may not see.
  */
 @Serializable
 data class TogetherSessionView(
     val id: Long,
     val item: TogetherItem = TogetherItem(),
-    @Serializable(with = ProfileOrIdSerializer::class) val host: TogetherProfile = TogetherProfile(),
+    val host: TogetherProfile = TogetherProfile(),
+    val from: TogetherProfile? = null,
     val members: List<TogetherMember> = emptyList(),
     val state: TogetherState = TogetherState(),
     val serverMs: Long = 0,
@@ -126,21 +124,3 @@ data class TogetherClock(val serverMs: Long)
 
 /** One round trip to the server's clock: this device's clock before ([sentMs]) and after ([recvMs]), the server's between. */
 data class ClockSample(val sentMs: Long, val serverMs: Long, val recvMs: Long)
-
-/**
- * A profile in an event or a view may come as the object or as a bare id (a number) or a bare name (a string): all
- * read as a [TogetherProfile].
- */
-internal object ProfileOrIdSerializer : JsonTransformingSerializer<TogetherProfile>(TogetherProfile.serializer()) {
-    override fun transformDeserialize(element: JsonElement): JsonElement = bare(element, "name")
-}
-
-/** A title in an event may come as the object or as a bare id (a number) or a bare title (a string). */
-internal object ItemOrIdSerializer : JsonTransformingSerializer<TogetherItem>(TogetherItem.serializer()) {
-    override fun transformDeserialize(element: JsonElement): JsonElement = bare(element, "title")
-}
-
-private fun bare(element: JsonElement, textField: String): JsonElement {
-    if (element !is JsonPrimitive || element is JsonNull) return element
-    return buildJsonObject { put(if (element.isString) textField else "id", element) }
-}

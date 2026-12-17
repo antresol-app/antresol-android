@@ -18,8 +18,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * The server calls of «Смотреть вместе» (`/api/me/together/...`); [AntresolClient.togetherApi] is the real one. Refusals
- * are an [ApiException] with the server's text: 403 (the title or a profile may not be asked), 404 (the session is gone),
- * 409 (the session is full).
+ * are an [ApiException] with the server's text (`{"error": …}`): 400 (no one chosen, a title that cannot be watched
+ * together), 403 (the title or a profile may not be asked, or this profile is not yet in the session), 404 (the session
+ * is gone, ended or not this profile's), 409 (the session is full; a joined profile cannot decline), 410 (the
+ * invitation is out of date: after 30 minutes), 503 (the server has no voice service).
  */
 interface TogetherApi {
     /** Whether the feature is there ([TogetherConfig.available]); a server without it (404, 405) says no. */
@@ -31,7 +33,7 @@ interface TogetherApi {
     /** Starts a session for [itemId] and asks [invite]; this profile has joined it already. */
     suspend fun create(itemId: Long, invite: List<Long>): TogetherSessionView
 
-    /** The sessions this profile is asked to or in: what the banner shows after the event stream opens. */
+    /** The sessions this profile is asked to (for 30 minutes) or in: what the banner shows after the event stream opens. */
     suspend fun mine(): List<TogetherSessionView>
 
     suspend fun session(id: Long): TogetherSessionView
@@ -45,7 +47,11 @@ interface TogetherApi {
 
     suspend fun invite(id: Long, users: List<Long>)
 
-    /** Offers [state]; the server keeps it when its [TogetherState.seq] is greater than its own, else answers with its own. */
+    /**
+     * Offers [state] (a joined member only); the server keeps it when its [TogetherState.seq] is greater than its own,
+     * else answers 409 with its own ([TogetherStateResult.Stale]). A new [TogetherState.itemId] moves everyone on to
+     * that title.
+     */
     suspend fun putState(id: Long, state: TogetherState): TogetherStateResult
 
     /** The server's clock in milliseconds. */
@@ -114,10 +120,7 @@ private class HttpTogetherApi(private val client: AntresolClient) : TogetherApi 
             }.getOrNull()
             if (current != null) return TogetherStateResult.Stale(current)
         }
-        ok(response)
-        // An answer without a body says the state is kept as it was sent.
-        val kept = if (response.body.isBlank()) state else decode(response, TogetherState.serializer())
-        return TogetherStateResult.Accepted(kept)
+        return TogetherStateResult.Accepted(decode(ok(response), TogetherState.serializer()))
     }
 
     override suspend fun clock(): Long = get("clock", TogetherClock.serializer()).serverMs

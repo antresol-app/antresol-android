@@ -49,39 +49,62 @@ class TogetherApiTest {
 
     private fun json(request: RecordedRequest): JsonObject = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
 
+    private fun json(state: TogetherState): String = AntresolClient.json.encodeToString(TogetherState.serializer(), state)
+
     private fun assertAsksAs(request: RecordedRequest, method: String, path: String) {
         assertEquals(method, request.method)
         assertEquals(path, request.path)
         assertEquals("Bearer tok", request.getHeader("Authorization"))
     }
 
-    private val stateJson = """{"itemId":42,"position":61.5,"rate":1,"playing":true,"atMs":1700000000123,"by":2,"seq":5}"""
-    private val state = TogetherState(42, 61.5, 1.0, true, 1_700_000_000_123, 2, 5)
+    /**
+     * What the server writes, kept in `api-samples/together-*.json` (the same files are in the iOS app's tests): the
+     * session of Мама (profile 2) who asked Дядя (profile 3) to watch Шрек (title 42).
+     */
+    private fun sample(name: String): String =
+        requireNotNull(javaClass.classLoader.getResource("api-samples/$name.json")) { "$name missing" }.readText()
 
-    private val viewJson = """
-        {"id":9,"item":{"id":42,"title":"Фильм","poster":"p/42.jpg"},
-         "host":{"id":2,"name":"Алекс","avatar":"grad-1","photo":"/api/profiles/2/photo?v=3"},
-         "members":[{"id":2,"name":"Алекс","avatar":"grad-1","status":"joined"},
-                    {"id":3,"name":"Мария","avatar":"grad-4","photo":"","status":"invited"}],
-         "state":$stateJson,"serverMs":1700000000999}
-    """.trimIndent()
+    private val mama = TogetherProfile(2, "Мама", "grad-1", "/api/profiles/2/photo?v=3")
+    private val shrek = TogetherItem(42, "Шрек", "/api/images/0123456789abcdef0123456789abcdef01234567.jpg")
 
-    private fun assertView(view: TogetherSessionView) {
+    /** The state a session starts with: the title, paused at 0, by the host, seq 0. */
+    private val startState = TogetherState(42, 0.0, 1.0, false, 1_797_541_200_000, 2, 0)
+
+    /** The state Мама put at seq 2. */
+    private val heldState = TogetherState(42, 120.5, 1.0, true, 1_797_541_260_000, 2, 2)
+
+    /** Our own state to offer: seq 3, a little further on. */
+    private val state = TogetherState(42, 130.0, 1.0, true, 1_797_541_270_000, 3, 3)
+
+    /** The members of the session before and after Дядя's join. */
+    private fun members(papa: String) = listOf(
+        TogetherMember(2, "Мама", "grad-1", "/api/profiles/2/photo?v=3", TogetherStatus.JOINED),
+        TogetherMember(3, "Дядя", "grad-3", "", papa),
+    )
+
+    private fun assertView(view: TogetherSessionView, from: TogetherProfile?, papa: String, state: TogetherState, serverMs: Long) {
         assertEquals(9L, view.id)
-        assertEquals(TogetherItem(42, "Фильм", "p/42.jpg"), view.item)
-        assertEquals(TogetherProfile(2, "Алекс", "grad-1", "/api/profiles/2/photo?v=3"), view.host)
-        assertEquals(listOf(2L, 3L), view.members.map { it.id })
-        assertEquals(listOf(TogetherStatus.JOINED, TogetherStatus.INVITED), view.members.map { it.status })
-        assertEquals("Мария", view.members[1].name)
+        assertEquals(shrek, view.item)
+        assertEquals(mama, view.host)
+        assertEquals(from, view.from)
+        assertEquals(members(papa), view.members)
         assertEquals(state, view.state)
-        assertEquals(1_700_000_000_999, view.serverMs)
+        assertEquals(serverMs, view.serverMs)
     }
+
+    /** The host's view of the session just made (`POST /api/me/together`, `GET /api/me/together/{id}`). */
+    private fun assertHostView(view: TogetherSessionView) =
+        assertView(view, null, TogetherStatus.INVITED, startState, 1_797_541_200_321)
+
+    /** Дядя's view of it while the invitation stands: the same, and who asked. */
+    private fun assertInvitedView(view: TogetherSessionView) =
+        assertView(view, mama, TogetherStatus.INVITED, startState, 1_797_541_200_654)
 
     // config
 
     @Test
     fun configSaysWhetherTheVoiceServiceIsThere() = runTest {
-        enqueue("""{"available":true}""")
+        enqueue(sample("together-config"))
         val config = api.config()
         assertTrue(config.available)
         assertNull(config.admin)
@@ -90,11 +113,21 @@ class TogetherApiTest {
 
     @Test
     fun configGivesAnAdminTheComposeBlockAndTheReason() = runTest {
-        enqueue("""{"available":false,"admin":{"block":"services:\n  together-voice: {}","reason":"no answer"}}""")
+        enqueue(sample("together-config-admin-down"))
         val config = api.config()
         assertFalse(config.available)
-        assertEquals("services:\n  together-voice: {}", config.admin?.block)
-        assertEquals("no answer", config.admin?.reason)
+        assertTrue(config.admin!!.block.startsWith("# The voice service, beside the Antresol service in the compose file:\n  together-voice:\n"))
+        assertTrue(config.admin!!.block.contains("image: livekit/livekit-server:v1.14.1"))
+        assertEquals("Голосовой сервис не отвечает", config.admin?.reason)
+    }
+
+    @Test
+    fun anAdminOfAServerWhoseVoiceServiceAnswersGetsNoReason() = runTest {
+        enqueue(sample("together-config-admin"))
+        val config = api.config()
+        assertTrue(config.available)
+        assertEquals("", config.admin?.reason)
+        assertTrue(config.admin!!.block.contains("VAULT_TOGETHER_RTC_URL: http://host.docker.internal:7880"))
     }
 
     @Test
@@ -109,19 +142,17 @@ class TogetherApiTest {
 
     @Test
     fun peopleAreListedForATitleWithTheReasonsOfTheGreyOnes() = runTest {
-        enqueue(
-            """[{"id":3,"name":"Мария","avatar":"grad-4","photo":"","isKid":false,"ok":true},
-                {"id":4,"name":"Саша","avatar":"grad-2","photo":"/api/profiles/4/photo","isKid":true,"ok":false,"reason":"не подходит по возрасту"}]""",
-        )
+        enqueue(sample("together-people"))
         val people = api.people(42)
-        assertEquals(listOf(3L, 4L), people.map { it.id })
-        assertTrue(people[0].ok)
+        assertEquals(
+            listOf(
+                TogetherPerson(3, "Дядя", "grad-3", "", isKid = false, ok = true),
+                TogetherPerson(5, "Мара", "grad-4", "/api/profiles/5/photo?v=2", isKid = false, ok = true),
+                TogetherPerson(4, "Вася", "grad-2", "", isKid = true, ok = false, reason = "не подходит по возрасту"),
+            ),
+            people,
+        )
         assertNull(people[0].reason)
-        assertFalse(people[0].isKid)
-        assertFalse(people[1].ok)
-        assertTrue(people[1].isKid)
-        assertEquals("не подходит по возрасту", people[1].reason)
-        assertEquals("/api/profiles/4/photo", people[1].photo)
         assertAsksAs(server.takeRequest(), "GET", "/api/me/together/people?item=42")
     }
 
@@ -129,54 +160,83 @@ class TogetherApiTest {
 
     @Test
     fun createSendsTheTitleAndTheInvitedAndReadsTheSession() = runTest {
-        enqueue(viewJson, 201)
-        assertView(api.create(42, listOf(3, 4)))
+        enqueue(sample("together-session"), 201)
+        assertHostView(api.create(42, listOf(3)))
         val request = server.takeRequest()
         assertAsksAs(request, "POST", "/api/me/together")
         assertTrue(request.getHeader("Content-Type")!!.startsWith("application/json"))
         val body = json(request)
         assertEquals(setOf("itemId", "invite"), body.keys)
         assertEquals(42L, body.getValue("itemId").jsonPrimitive.long)
-        assertEquals("[3,4]", body.getValue("invite").toString())
+        assertEquals("[3]", body.getValue("invite").toString())
     }
 
     @Test
     fun aRefusedCreateCarriesTheServersText() = runTest {
-        enqueue("""{"error":"Саше нельзя: не подходит по возрасту"}""", 403)
+        enqueue("""{"error":"Позвать «Вася» нельзя: не подходит по возрасту"}""", 403)
         try {
             api.create(42, listOf(4))
             fail("a 403 must throw")
         } catch (e: ApiException) {
             assertEquals(403, e.status)
-            assertEquals("Саше нельзя: не подходит по возрасту", e.message)
+            assertEquals("Позвать «Вася» нельзя: не подходит по возрасту", e.message)
+        }
+    }
+
+    @Test
+    fun aCreateOfTooManyIsRefusedWith409() = runTest {
+        enqueue("""{"error":"В сеансе не больше четырёх участников"}""", 409)
+        try {
+            api.create(42, listOf(3, 4, 5, 6))
+            fail("a 409 must throw")
+        } catch (e: ApiException) {
+            assertEquals(409, e.status)
+            assertEquals("В сеансе не больше четырёх участников", e.message)
+        }
+    }
+
+    @Test
+    fun aServerWithoutAVoiceServiceRefusesWith503() = runTest {
+        enqueue("""{"error":"Голосовой сервис не настроен"}""", 503)
+        try {
+            api.create(42, listOf(3))
+            fail("a 503 must throw")
+        } catch (e: ApiException) {
+            assertEquals(503, e.status)
+            assertEquals("Голосовой сервис не настроен", e.message)
         }
     }
 
     // sessions
 
     @Test
-    fun theHostMayComeAsABareIdAndItemFieldsMayBeMissing() = runTest {
-        enqueue("""{"id":9,"host":2,"item":{"id":42},"members":[],"state":$stateJson,"serverMs":5}""")
-        val view = api.session(9)
-        assertEquals(TogetherProfile(id = 2), view.host)
-        assertEquals(TogetherItem(id = 42), view.item)
+    fun aSessionIsReadWithItsMembersAndHeldState() = runTest {
+        enqueue(sample("together-session"))
+        assertHostView(api.session(9))
         assertAsksAs(server.takeRequest(), "GET", "/api/me/together/9")
     }
 
     @Test
-    fun sessionWithoutAStateCarriesTheDefault() = runTest {
-        enqueue("""{"id":9,"serverMs":5,"state":null,"host":null}""")
-        val view = api.session(9)
-        assertEquals(TogetherState(), view.state)
-        assertEquals(TogetherProfile(), view.host)
+    fun anInvitedProfileSeesWhoAskedIt() = runTest {
+        enqueue(sample("together-session-invited"))
+        assertInvitedView(api.session(9))
+    }
+
+    @Test
+    fun aTitleTheProfileMayNotSeeComesWithoutText() = runTest {
+        enqueue("""{"id":9,"item":{"id":42,"title":"","poster":""},"host":{"id":2,"name":"Мама","avatar":"grad-1"},"members":[],"state":${json(startState)},"serverMs":5}""")
+        assertEquals(TogetherItem(42, "", ""), api.session(9).item)
     }
 
     @Test
     fun mineListsTheSessionsForTheBanner() = runTest {
-        enqueue("[$viewJson,$viewJson]")
+        enqueue(sample("together-sessions"))
         val sessions = api.mine()
-        assertEquals(2, sessions.size)
-        assertView(sessions[0])
+        assertEquals(listOf(9L, 12L), sessions.map { it.id })
+        assertInvitedView(sessions[0])
+        assertEquals(mama, sessions[0].from)
+        assertNull(sessions[1].from)
+        assertEquals(listOf(TogetherStatus.JOINED, TogetherStatus.JOINED), sessions[1].members.map { it.status })
         assertAsksAs(server.takeRequest(), "GET", "/api/me/together")
     }
 
@@ -190,10 +250,11 @@ class TogetherApiTest {
 
     @Test
     fun joinGivesTheSessionAndTheVoiceRoom() = runTest {
-        enqueue("""{"session":$viewJson,"rtc":{"url":"https://example.test/api/together/rtc","token":"jwt.part.sig"}}""")
+        enqueue(sample("together-join"))
         val join = api.join(9)
-        assertView(join.session)
-        assertEquals(TogetherRtc("https://example.test/api/together/rtc", "jwt.part.sig"), join.rtc)
+        assertView(join.session, null, TogetherStatus.JOINED, heldState, 1_797_541_261_000)
+        assertEquals("https://antresol.example/api/together/rtc", join.rtc.url)
+        assertEquals("token-example", join.rtc.token)
         val request = server.takeRequest()
         assertAsksAs(request, "POST", "/api/me/together/9/join")
         assertEquals(0L, request.bodySize)
@@ -201,13 +262,37 @@ class TogetherApiTest {
 
     @Test
     fun aFullSessionRefusesTheJoinWith409() = runTest {
-        enqueue("""{"error":"Все места заняты"}""", 409)
+        enqueue("""{"error":"Сеанс заполнен"}""", 409)
         try {
             api.join(9)
             fail("a 409 must throw")
         } catch (e: ApiException) {
             assertEquals(409, e.status)
-            assertEquals("Все места заняты", e.message)
+            assertEquals("Сеанс заполнен", e.message)
+        }
+    }
+
+    @Test
+    fun anOldInvitationRefusesTheJoinWith410() = runTest {
+        enqueue("""{"error":"Приглашение устарело"}""", 410)
+        try {
+            api.join(9)
+            fail("a 410 must throw")
+        } catch (e: ApiException) {
+            assertEquals(410, e.status)
+            assertEquals("Приглашение устарело", e.message)
+        }
+    }
+
+    @Test
+    fun aTitleTheProfileMayNotWatchRefusesTheJoinWith403() = runTest {
+        enqueue("""{"error":"Этот тайтл вам недоступен: не подходит по возрасту"}""", 403)
+        try {
+            api.join(9)
+            fail("a 403 must throw")
+        } catch (e: ApiException) {
+            assertEquals(403, e.status)
+            assertEquals("Этот тайтл вам недоступен: не подходит по возрасту", e.message)
         }
     }
 
@@ -215,10 +300,22 @@ class TogetherApiTest {
     fun leaveAndDeclineAnswerWithoutABody() = runTest {
         enqueue(code = 204)
         api.leave(9)
-        enqueue("{}")
+        enqueue(code = 204)
         api.decline(9)
         assertAsksAs(server.takeRequest(), "POST", "/api/me/together/9/leave")
         assertAsksAs(server.takeRequest(), "POST", "/api/me/together/9/decline")
+    }
+
+    @Test
+    fun aJoinedProfileCannotDeclineWith409() = runTest {
+        enqueue("""{"error":"Вы уже в сеансе"}""", 409)
+        try {
+            api.decline(9)
+            fail("a 409 must throw")
+        } catch (e: ApiException) {
+            assertEquals(409, e.status)
+            assertEquals("Вы уже в сеансе", e.message)
+        }
     }
 
     @Test
@@ -236,31 +333,25 @@ class TogetherApiTest {
 
     @Test
     fun aStateTheServerKeptComesBackAsAccepted() = runTest {
-        enqueue(stateJson)
-        val result = api.putState(9, state)
-        assertEquals(TogetherStateResult.Accepted(state), result)
+        // the server answers 200 with the state it holds: the profile that put it is `by`, the seq is the one sent
+        enqueue(sample("together-state"))
+        val result = api.putState(9, heldState.copy(by = 0))
+        assertEquals(TogetherStateResult.Accepted(heldState), result)
         val request = server.takeRequest()
         assertAsksAs(request, "PUT", "/api/me/together/9/state")
         val body = json(request)
         assertEquals(setOf("itemId", "position", "rate", "playing", "atMs", "by", "seq"), body.keys)
-        assertEquals(5L, body.getValue("seq").jsonPrimitive.long)
-        assertEquals(1_700_000_000_123, body.getValue("atMs").jsonPrimitive.long)
-    }
-
-    @Test
-    fun anAnswerWithoutABodyKeepsTheStateAsSent() = runTest {
-        enqueue(code = 204)
-        assertEquals(TogetherStateResult.Accepted(state), api.putState(9, state))
+        assertEquals(2L, body.getValue("seq").jsonPrimitive.long)
+        assertEquals(42L, body.getValue("itemId").jsonPrimitive.long)
+        assertEquals(1_797_541_260_000, body.getValue("atMs").jsonPrimitive.long)
     }
 
     @Test
     fun aStaleStateComesBackWithTheServersOwn() = runTest {
-        enqueue("""{"itemId":42,"position":70.0,"rate":1,"playing":false,"atMs":1700000001000,"by":3,"seq":6}""", 409)
-        val result = api.putState(9, state)
+        enqueue(sample("together-state-stale"), 409)
+        val result = api.putState(9, state.copy(seq = 1))
         assertTrue(result is TogetherStateResult.Stale)
-        assertEquals(6L, result.state.seq)
-        assertEquals(3L, result.state.by)
-        assertFalse(result.state.playing)
+        assertEquals(heldState, result.state)
     }
 
     @Test
@@ -275,12 +366,24 @@ class TogetherApiTest {
         }
     }
 
+    @Test
+    fun anInvitedProfileMayNotPutAState() = runTest {
+        enqueue("""{"error":"Вы не в сеансе"}""", 403)
+        try {
+            api.putState(9, state)
+            fail("a 403 must throw")
+        } catch (e: ApiException) {
+            assertEquals(403, e.status)
+            assertEquals("Вы не в сеансе", e.message)
+        }
+    }
+
     // clock
 
     @Test
     fun clockIsTheServersMilliseconds() = runTest {
-        enqueue("""{"serverMs":1700000000555}""")
-        assertEquals(1_700_000_000_555, api.clock())
+        enqueue(sample("together-clock"))
+        assertEquals(1_797_541_200_123, api.clock())
         assertAsksAs(server.takeRequest(), "GET", "/api/me/together/clock")
     }
 

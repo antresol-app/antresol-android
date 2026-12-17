@@ -55,6 +55,12 @@ import app.antresol.core.model.WaySearchResults
 import app.antresol.core.model.WayStateResponse
 import app.antresol.core.model.WayStep
 import app.antresol.core.model.toCard
+import app.antresol.core.together.TogetherClock
+import app.antresol.core.together.TogetherConfig
+import app.antresol.core.together.TogetherJoin
+import app.antresol.core.together.TogetherPerson
+import app.antresol.core.together.TogetherSessionView
+import app.antresol.core.together.TogetherState
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.serializer
@@ -144,6 +150,17 @@ class SampleDecodingTest {
         "search-music" to serializer<SearchResults>(),
         "search" to serializer<SearchResults>(),
         "setup-get" to serializer<SetupStatus>(),
+        "together-clock" to serializer<TogetherClock>(),
+        "together-config" to serializer<TogetherConfig>(),
+        "together-config-admin" to serializer<TogetherConfig>(),
+        "together-config-admin-down" to serializer<TogetherConfig>(),
+        "together-join" to serializer<TogetherJoin>(),
+        "together-people" to ListSerializer(serializer<TogetherPerson>()),
+        "together-session" to serializer<TogetherSessionView>(),
+        "together-session-invited" to serializer<TogetherSessionView>(),
+        "together-sessions" to ListSerializer(serializer<TogetherSessionView>()),
+        "together-state" to serializer<TogetherState>(),
+        "together-state-stale" to serializer<TogetherState>(),
         "tracking-episodes" to serializer<EpisodeGuideResponse>(),
         "tracking-episodes-anime" to serializer<EpisodeGuideResponse>(),
         "users-create" to serializer<UserAccount>(),

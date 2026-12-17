@@ -1,6 +1,7 @@
 package app.antresol.tv.playback
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Process
 import androidx.media3.common.MediaItem
@@ -12,6 +13,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommands
 import app.antresol.tv.AntresolTvApp
 import app.antresol.tv.MainActivity
+import app.antresol.tv.settings.TvSettings
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -23,6 +25,12 @@ import com.google.common.util.concurrent.ListenableFuture
 @UnstableApi
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+
+    override fun attachBaseContext(base: Context) {
+        // The playback notification's channel name and action labels come from the library's strings through this
+        // context: they follow the profile's interface language, not the TV's.
+        super.attachBaseContext(TvSettings.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

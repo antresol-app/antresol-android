@@ -17,6 +17,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.antresol.tv.AntresolTvApp
 import app.antresol.tv.R
+import app.antresol.tv.settings.TvSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +40,11 @@ class AutostartService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var run: Job? = null
     private var screenReceiver: BroadcastReceiver? = null
+
+    override fun attachBaseContext(base: Context) {
+        // The notification's texts follow the profile's interface language, not the TV's.
+        super.attachBaseContext(TvSettings.wrap(base))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

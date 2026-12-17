@@ -22,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
+import app.antresol.core.api.ServerLanguage
+import java.util.Locale
 
 /**
  * Trailers of servers that do not play them themselves (no `play`: public servers, trailers off):
@@ -51,6 +53,9 @@ object TrailerEmbed {
 
     fun isValidKey(key: String): Boolean = KEY.matches(key)
 
+    /** A two-letter language code: it goes into the page's script. */
+    private val LANGUAGE = Regex("^[a-z]{2}$")
+
     /**
      * Whether the device has a working WebView (some TVs ship without one): without it the
      * trailer opens outside, in the YouTube app or the browser ([Trailers.open]).
@@ -67,9 +72,12 @@ object TrailerEmbed {
      * starts playing at once and reports playing, ended and errors to [BRIDGE]; [TOGGLE_JS]
      * pauses or resumes it. Every report carries [load], the number of this load of the page, and
      * the page says that it runs before anything else: what an earlier load still reports is told apart.
+     * The player's own texts (its controls, its error messages) are in [language] (`hl`: "en" or "ru", the app's
+     * interface language), not in the device's.
      */
-    fun html(key: String, origin: String, load: Int = 0): String {
+    fun html(key: String, origin: String, load: Int = 0, language: String = ServerLanguage.EN): String {
         require(isValidKey(key)) { "Invalid trailer key" }
+        require(language.matches(LANGUAGE)) { "Invalid language" }
         return """
             <!doctype html>
             <html><head>
@@ -86,7 +94,7 @@ object TrailerEmbed {
                 host: '$EMBED_HOST',
                 videoId: '$key',
                 width: '100%', height: '100%',
-                playerVars: { autoplay: 1, playsinline: 1, rel: 0, origin: '$origin' },
+                playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: '$language', origin: '$origin' },
                 events: {
                   onReady: function (e) { e.target.playVideo(); },
                   onStateChange: function (e) { $BRIDGE.onState($load, e.data); },
@@ -186,7 +194,8 @@ class TrailerEmbedState(val key: String) {
 
     internal fun load(view: WebView) {
         val origin = TrailerEmbed.origin(view.context.packageName)
-        view.loadDataWithBaseURL("$origin/", TrailerEmbed.html(key, origin, ++loads), "text/html", "utf-8", null)
+        val language = ServerLanguage.from(Locale.getDefault().toLanguageTag())
+        view.loadDataWithBaseURL("$origin/", TrailerEmbed.html(key, origin, ++loads, language), "text/html", "utf-8", null)
     }
 
     /**

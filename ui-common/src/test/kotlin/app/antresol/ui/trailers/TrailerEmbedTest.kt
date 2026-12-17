@@ -14,4 +14,13 @@ class TrailerEmbedTest {
         assertTrue(page.contains("origin: 'https://app.antresol.mobile'"))
         assertTrue(page.contains("<script src=\"https://www.youtube.com/iframe_api\"></script>"))
     }
+
+    /** The player's own texts follow the app's interface language, not the device's. */
+    @Test
+    fun thePlayerSpeaksTheAppsLanguage() {
+        val origin = TrailerEmbed.origin("app.antresol.mobile")
+        assertTrue(TrailerEmbed.html("movieTeaser2", origin, language = "ru").contains("hl: 'ru'"))
+        assertTrue(TrailerEmbed.html("movieTeaser2", origin).contains("hl: 'en'"))
+        assertTrue(runCatching { TrailerEmbed.html("movieTeaser2", origin, language = "en'});alert(1)//") }.isFailure)
+    }
 }

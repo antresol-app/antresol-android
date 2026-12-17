@@ -63,6 +63,16 @@ object TrackLabels {
         return name.replaceFirstChar { it.titlecase(locale) }
     }
 
+    /**
+     * Whether a file's [title] only names the language of the track ([lang] is its name in the interface language):
+     * «English», «Русский», «eng». Shown as it is, such a title would be in the file's language, not the interface's.
+     */
+    private fun isJustLanguage(title: String, code: String, lang: String): Boolean {
+        val locale = Locale(code)
+        val names = setOf(lang, locale.getDisplayLanguage(locale), locale.getDisplayLanguage(Locale.ENGLISH), code)
+        return names.any { it.equals(title, ignoreCase = true) }
+    }
+
     fun channels(count: Int): String? = when (count) {
         0 -> null
         1 -> "Mono"
@@ -80,11 +90,8 @@ object TrackLabels {
         val title = track.title.trim()
         if (title.isNotEmpty()) {
             val lang = language(track.lang, locale) ?: return title
-            // A title that is just the language («English», «Русский», «eng») says nothing more.
-            val code = Locale(track.lang)
-            val names = setOf(lang, code.getDisplayLanguage(code), code.getDisplayLanguage(Locale.ENGLISH), track.lang)
             return when {
-                names.any { it.equals(title, ignoreCase = true) } -> lang
+                isJustLanguage(title, track.lang, lang) -> lang
                 title.contains(lang, ignoreCase = true) -> title
                 else -> "$lang — $title"
             }
@@ -94,7 +101,12 @@ object TrackLabels {
     }
 
     fun subtitle(resources: Resources, track: SubTrack, locale: Locale = Locale.getDefault()): String {
-        val base = track.title.ifBlank { language(track.lang, locale) ?: resources.getString(R.string.track_number, track.index) }
+        val lang = language(track.lang, locale)
+        val base = when {
+            track.title.isBlank() -> lang ?: resources.getString(R.string.track_number, track.index)
+            lang != null && isJustLanguage(track.title.trim(), track.lang, lang) -> lang
+            else -> track.title
+        }
         return if (track.forced) resources.getString(R.string.subtitle_forced, base) else base
     }
 }

@@ -57,6 +57,11 @@ data class TogetherMember(
     val photo: String = "",
     /** One of [TogetherStatus]. */
     val status: String = "",
+    /**
+     * The member's identity in the voice room, when the server says it (an older server does not: then it is `u<id>`, or the
+     * profile's own uid that this field would carry). Empty when unknown.
+     */
+    val uid: String = "",
 )
 
 /**

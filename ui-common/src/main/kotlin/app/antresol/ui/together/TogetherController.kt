@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.antresol.core.events.ServerEvent
 import app.antresol.core.events.TogetherSessionEventData
+import app.antresol.core.together.TogetherAdmin
 import app.antresol.core.together.TogetherApi
 import app.antresol.core.together.TogetherJoin
 import app.antresol.core.together.TogetherProfile
@@ -42,6 +43,21 @@ class TogetherController(
     var available: Boolean by mutableStateOf(false)
         private set
 
+    /** What an administrator needs to set the voice service up, while the server has none (null for anybody else, and when it is there). */
+    var setup: TogetherAdmin? by mutableStateOf(null)
+        private set
+
+    /** The setup sheet is open. */
+    var setupOpen: Boolean by mutableStateOf(false)
+        private set
+
+    /** The player's window is a picture-in-picture one: the others' voices are heard there only while the film plays. */
+    var inPictureInPicture: Boolean
+        get() = watcher.inPictureInPicture
+        set(value) {
+            watcher.inPictureInPicture = value
+        }
+
     /** The sheet that asks others, while it is open. */
     var invite: TogetherInviteModel? by mutableStateOf(null)
 
@@ -57,18 +73,32 @@ class TogetherController(
     /** The button: the feature is there, nothing is on, and the player has a library title to ask them to. */
     val canStart: Boolean get() = available && session == null && invite == null && (viewModel.item?.id ?: 0L) > 0L
 
+    /** The button of an administrator on a server without the voice service: it opens the setup instead of the sheet that asks others. */
+    val canSetup: Boolean get() = !available && setup != null && session == null
+
     /** Once, when the player opens: whether the server has the feature. An older server, or a failed call: no button, no error. */
     suspend fun load() {
         if (loaded) return
         loaded = true
-        available = try {
-            api.config().available
+        try {
+            val config = api.config()
+            available = config.available
+            setup = if (config.available) null else config.admin
         } catch (e: CancellationException) {
             loaded = false
             throw e
         } catch (_: Exception) {
-            false
+            available = false
+            setup = null
         }
+    }
+
+    fun openSetup() {
+        if (canSetup) setupOpen = true
+    }
+
+    fun closeSetup() {
+        setupOpen = false
     }
 
     /** The button: opens the sheet for the title that plays, from the place it is at. */

@@ -12,6 +12,8 @@ import app.antresol.core.together.TogetherSessionView
 import app.antresol.core.together.TogetherState
 import app.antresol.core.together.TogetherStateResult
 import app.antresol.core.together.TogetherStatus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,8 @@ class TogetherInvitesTest {
         var declined = ArrayList<Long>()
         var people: List<TogetherPerson> = emptyList()
         var created: List<Long>? = null
+        var byId: Map<Long, TogetherSessionView> = emptyMap()
+        var joins = 0
         override suspend fun config() = TogetherConfig(available = true)
         override suspend fun people(itemId: Long) = people
         override suspend fun create(itemId: Long, invite: List<Long>): TogetherSessionView {
@@ -51,8 +55,11 @@ class TogetherInvitesTest {
             asked++
             return sessions
         }
-        override suspend fun session(id: Long): TogetherSessionView = error("not here")
-        override suspend fun join(id: Long): TogetherJoin = error("not here")
+        override suspend fun session(id: Long): TogetherSessionView = byId[id] ?: error("not here")
+        override suspend fun join(id: Long): TogetherJoin {
+            joins++
+            error("not here")
+        }
         override suspend fun leave(id: Long) = Unit
         override suspend fun decline(id: Long) {
             declined += id
@@ -75,6 +82,43 @@ class TogetherInvitesTest {
         assertEquals(42L, shown.itemId)
         assertEquals("Шрек", shown.title)
         assertEquals("Мама", shown.from.name)
+    }
+
+    // A link (`antresol://together/<id>`, which any app can send) shows the invitation's banner and joins nothing.
+    @Test
+    fun aLinkOnlyShowsTheBanner() = runTest {
+        val api = FakeApi()
+        api.byId = mapOf(9L to session(9, TogetherStatus.INVITED))
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(api, "token", meId = 3)
+        invites.offerLink(9)
+        val shown = invites.current.value
+        assertEquals(9L, shown?.sessionId)
+        assertEquals("Шрек", shown?.title)
+        assertEquals("Мама", shown?.from?.name)
+        assertEquals("nothing is joined", 0, api.joins)
+    }
+
+    // A link that came before the profile's calls (a cold start) waits for them; one to a session that cannot be read shows nothing.
+    @Test
+    fun aLinkWaitsForTheProfileAndAnUnreadableOneShowsNothing() = runTest {
+        val api = FakeApi()
+        api.byId = mapOf(9L to session(9, TogetherStatus.INVITED))
+        val invites = TogetherInvites(backgroundScope)
+        val waiting = backgroundScope.launch { invites.offerLink(9) }
+        runCurrent()
+        assertNull(invites.current.value)
+        invites.setApi(api, "token", meId = 3)
+        runCurrent()
+        assertEquals(9L, invites.current.value?.sessionId)
+        waiting.cancel()
+
+        invites.later()
+        invites.offerLink(77)
+        assertNull(invites.current.value)
+        // «Позже» does not shut a link out: it is asked for in so many words
+        invites.offerLink(9)
+        assertEquals(9L, invites.current.value?.sessionId)
     }
 
     // «Позже» only hides the banner: nothing is declined on the server, and the same invitation does not come back with the next check.

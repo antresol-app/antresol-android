@@ -280,7 +280,7 @@ private fun PlayingLayer(
             )
         }
         together?.session?.let { session ->
-            TogetherOverlay(session.view, controlsVisible = visible, onStartWithout = session::startWithout)
+            TogetherOverlay(session.view, controlsVisible = visible, onStartWithout = session::startWithout, reacting = reacting)
             MicHint(session.view, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
         SkipPills(
@@ -364,7 +364,7 @@ private fun Controls(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(top = 68.dp),
+                    .padding(top = CAPSULE_TOP),
             )
         }
         // Centre: skip back, play/pause, skip forward.

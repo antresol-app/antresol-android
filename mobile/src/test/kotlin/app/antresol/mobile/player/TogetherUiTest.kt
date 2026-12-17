@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -41,7 +45,9 @@ import app.antresol.ui.together.TogetherInviteModel
 import app.antresol.ui.together.TogetherView
 import app.antresol.ui.together.TogetherWaiting
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +105,12 @@ class TogetherUiTest {
         assertEquals(1, mics)
         compose.onNodeWithContentDescription(string(R.string.together_react)).performClick()
         compose.onAllNodesWithTag("together-emoji").assertCountEquals(REACTIONS.size)
+        // the faces stay where they are while the reactions are open (a pill of its own under the capsule, as on the web)
+        compose.onAllNodesWithTag("together-person").assertCountEquals(2)
+        compose.onAllNodesWithTag("together-speaking").assertCountEquals(1)
+        val capsule = compose.onNodeWithTag("together-capsule").getBoundsInRoot()
+        val picker = compose.onNodeWithTag("together-picker").getBoundsInRoot()
+        assertTrue("the picker is under the capsule's row", picker.top >= capsule.top + 40.dp)
         shot("together-reactions")
         compose.onNodeWithContentDescription(string(R.string.together_react_send, REACTIONS[2])).performClick()
         assertEquals(listOf(REACTIONS[2]), reacted)
@@ -221,9 +233,123 @@ class TogetherUiTest {
         view = view.copy(waiting = TogetherWaiting(listOf(2L), listOf("Папа"), canStartWithout = true))
         controls = true
         compose.waitForIdle()
-        compose.onNodeWithText(string(R.string.together_start_without_one)).performClick()
+        compose.onNodeWithText(string(R.string.together_start_without)).performClick()
         assertEquals(1, started)
         compose.onAllNodesWithTag("together-speaker").assertCountEquals(0)
+    }
+
+    // M2: with the controls shown the notes are under the capsule (and its reactions), never over it; without them they are at the top.
+    @Test
+    fun theNotesStayUnderTheCapsuleWhileTheControlsAreShown() {
+        var controls by mutableStateOf(true)
+        var reacting by mutableStateOf(false)
+        val view = TogetherView(
+            members = listOf(mama, dad),
+            caption = TogetherCaption(1, TogetherCaption.Kind.Pause, "Папа"),
+            notice = TogetherNotice(1, "Папа не может смотреть следующую серию"),
+            link = app.antresol.ui.together.TogetherLink.Reconnecting,
+        )
+        show {
+            TogetherCapsule(
+                people = listOf(mama, dad),
+                speaking = emptyList(),
+                micOn = true,
+                micDenied = false,
+                offline = true,
+                onMic = {},
+                onReact = {},
+                onLeave = {},
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = CAPSULE_TOP),
+                onPicking = { reacting = it },
+            )
+            TogetherOverlay(view, controlsVisible = controls, onStartWithout = {}, reacting = reacting)
+        }
+        fun below(): Boolean {
+            val capsule = compose.onNodeWithTag("together-capsule").getBoundsInRoot()
+            val caption = compose.onNodeWithTag("together-caption").getBoundsInRoot()
+            val notice = compose.onNodeWithTag("together-notice").getBoundsInRoot()
+            return caption.top >= capsule.bottom && notice.top >= capsule.bottom
+        }
+        assertTrue("the capsule with «Нет связи» under it", below())
+        shot("together-notes-under-capsule")
+
+        // the reactions open as a row under the capsule: the notes go on under it
+        compose.onNodeWithContentDescription(string(R.string.together_react)).performClick()
+        compose.waitForIdle()
+        assertTrue("under the capsule and its reactions", below())
+        shot("together-notes-under-reactions")
+
+        // the controls are hidden: the notes go back to the top
+        controls = false
+        compose.waitForIdle()
+        val caption = compose.onNodeWithTag("together-caption").getBoundsInRoot()
+        assertTrue("at the top: ${caption.top}", caption.top < 100.dp)
+    }
+
+    // The reactions stand in a column at the left edge (as on the web): the newest at the bottom, at most four, nothing replaces the faces.
+    @Test
+    fun reactionsStandInAColumnAtTheLeftEdge() {
+        val view = TogetherView(
+            members = listOf(mama, dad, kid),
+            speaking = listOf(2L),
+            reactions = (1..6).map { app.antresol.ui.together.FloatingReaction(it, REACTIONS[it % REACTIONS.size], "Папа") },
+        )
+        // the clock stands still half way through the reactions' two seconds, so the screenshot sees them
+        compose.mainClock.autoAdvance = false
+        show {
+            TogetherCapsule(
+                people = listOf(mama, dad, kid),
+                speaking = listOf(2L),
+                micOn = true,
+                micDenied = false,
+                onMic = {},
+                onReact = {},
+                onLeave = {},
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = CAPSULE_TOP),
+            )
+            // the player's own bar of controls, for the column to stand clear of
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(100.dp)
+                    .background(Color.Black.copy(alpha = 0.5f)),
+            )
+            TogetherOverlay(view, controlsVisible = true, onStartWithout = {})
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodesWithTag("together-reaction").assertCountEquals(4)
+        val column = compose.onNodeWithTag("together-reactions").getBoundsInRoot()
+        assertTrue("at the left edge: ${column.left}", column.left < 24.dp)
+        compose.onAllNodesWithTag("together-person").assertCountEquals(2)
+        compose.onAllNodesWithTag("together-speaking").assertCountEquals(1)
+        shot("together-reactions-left")
+    }
+
+    // «Лучше в наушниках» is shown with the notes, once (the model clears it).
+    @Test
+    fun theHeadphonesHintIsShown() {
+        var view by mutableStateOf(TogetherView(members = listOf(mama), headphonesHint = true))
+        show { TogetherOverlay(view, controlsVisible = false, onStartWithout = {}) }
+        compose.onNodeWithText(string(R.string.together_headphones_hint)).assertIsDisplayed()
+        view = view.copy(headphonesHint = false)
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("together-headphones").assertCountEquals(0)
+    }
+
+    // An administrator on a server without the voice service sees what is missing and the block to add (it can be copied).
+    @Test
+    fun theSetupSheetSaysWhatIsMissing() {
+        show {
+            SetupSheet(
+                app.antresol.core.together.TogetherAdmin(block = "together-voice:\n  image: example", reason = "Голосовой сервис не отвечает"),
+                onDismiss = {},
+            )
+        }
+        compose.onNodeWithText(string(R.string.together_setup_title)).assertIsDisplayed()
+        compose.onNodeWithText("Голосовой сервис не отвечает. " + string(R.string.together_setup_message)).assertIsDisplayed()
+        compose.onNodeWithText("together-voice:\n  image: example").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.together_setup_copy)).assertIsDisplayed()
     }
 
     private fun shot(name: String) {

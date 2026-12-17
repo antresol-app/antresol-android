@@ -2259,24 +2259,43 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   native code per ABI). `player/{TogetherCapsule,InviteRow,InviteBanner,TogetherOverlay,TogetherHost}.kt` are the screens;
   `TogetherFollower` keeps `TogetherInvites` up to date while any activity is visible (an event stream of its own, only on a
   server whose `/api/me/together/config` says `available`, the TV's way of following offers).
-- Audio, so that the voice never touches the film: the voice room plays as `USAGE_VOICE_COMMUNICATION` with the audio mode
-  left at `MODE_NORMAL`, the library's `NoAudioHandler` (it takes no audio focus, sets no mode, changes no route) and no
-  communication-mode workaround; the film's ExoPlayer stays `USAGE_MEDIA` with its own focus (`buildVideoPlayer`). The ducking
-  multiplies the player's volume (`setGain`); the speed nudges of `correction` use `setPlaybackSpeed`.
-- The levels the ducking needs are the RMS of the decoded 16-bit samples of each remote track and of the microphone, read from
-  `AudioTrackSink`s every 50 ms (the server's active-speaker news lags by ~300 ms).
-- The manifest: `RECORD_AUDIO` and `android.hardware.microphone` (not required); the library's `CAMERA`,
+- Audio (`AudioRoute`, `LiveKitRoomClient`): the library's `NoAudioHandler` (no audio focus, no mode, no route of its own) and no
+  communication-mode workaround; `AudioRoute` sets the system side for as long as the room is up and gives it back on leaving.
+  Without a headset (wired, USB, Bluetooth, hearing aid) the session runs in `MODE_IN_COMMUNICATION` with the communication device
+  set to the built-in speaker (`setCommunicationDevice` from Android 12, `setSpeakerphoneOn` below), the voices are
+  `USAGE_VOICE_COMMUNICATION` (so not the earpiece) and the platform's echo canceller and noise suppressor are asked for on every
+  version, so the canceller's reference is the whole output, the film included. With a headset the mode is left alone and the voices
+  are media audio (no echo path; a Bluetooth headset keeps its media profile). The headset can come and go: the route follows,
+  the voices' attributes are the join's. The film's ExoPlayer stays `USAGE_MEDIA` with its own focus (`buildVideoPlayer`); the
+  earpiece is no device of the media strategy, and nothing here takes focus; `VideoPlayerActivity.volumeControlStream` is
+  `STREAM_MUSIC`, so the volume keys are the film's whatever the mode. The ducking multiplies the player's volume (`setGain`); the
+  speed nudges of `correction` use `setPlaybackSpeed`. «Лучше в наушниках» is shown once at the join when there is no headset.
+- The levels the ducking needs: each remote track's RMS (decoded 16-bit samples, `AudioTrackSink`, every 50 ms; the server's
+  active-speaker news lags by ~300 ms), and this device's own from the sender's statistics (`media-source` `audioLevel` every
+  100 ms: after the echo cancelling and noise suppression, never the raw microphone that carries the film). Another member's voice
+  ducks the film only after 200 ms at the threshold (`Ducker(remoteSustainMs = DUCK_REMOTE_SUSTAIN_MS)`; the web and iPhone
+  Duckers have no such wait yet).
+- The manifest: `RECORD_AUDIO` and `android.hardware.microphone` (not required), `MODIFY_AUDIO_SETTINGS` (the audio mode and
+  the speaker route; neither the library's nor WebRTC's manifest declares it); the library's `CAMERA`,
   `FOREGROUND_SERVICE_MEDIA_PROJECTION` and `ScreenCaptureService` are removed (`tools:node="remove"`). The microphone is asked
   for when a session is started or joined, asynchronously: the room and its data channel come up first and the microphone after
   (a refusal goes on without it, the capsule shows the crossed microphone and the hint with a way to the app's settings).
 - Invitations: the banner (`InviteBanner`) is over every page and over the player; «Смотреть» opens the player with the
   session's id and the place the others are at (`VideoPlayerActivity.startTogether`, `firstStartAtMs`), which joins it (a join is
-  repeatable); «Позже» only hides the banner (nothing is declined; it comes again after a restart of the app). A link `antresol://together/<id>` (VIEW, not BROWSABLE) does the same from `MainActivity`.
+  repeatable); «Позже» only hides the banner (nothing is declined; it comes again after a restart of the app). A link
+  `antresol://together/<id>` (VIEW, not BROWSABLE; any app can send it) only shows the banner for that session
+  (`TogetherInvites.offerLink`): joining, and so the microphone, takes a tap on «Смотреть».
 - Where the capsule sits: just under the player's top bar, in the middle (the bar holds the title and the tools, a title can be
-  as wide as the picture); it hides with the controls. The reactions open in place of the faces, not as a popover (a phone's
-  picture is too low). The speaker's name shows over the picture only while the controls are hidden.
+  as wide as the picture); it hides with the controls. The reactions open as a pill of their own under the capsule (the faces
+  and the speaking ring stay), and what is sent stands in a column at the left edge above the bar of controls, the newest at the
+  bottom, the older ones fainter, four at most, fading over two seconds (the web's own). While the controls are shown the notes
+  (a caption, a refusal, «Лучше в наушниках») sit under the capsule and its row; hidden, at the top. The speaker's name shows
+  over the picture only while the controls are hidden. Colours are the palette's (`Hairline`, `Label`).
 - Leaving: the capsule's red button, closing the player and a profile switch leave the session (`POST /leave`); the server
-  closing it shows «Совместный просмотр завершён». The room is joined again for as long as the session lives (2, 5, 10, 20, then
+  closing it shows «Совместный просмотр завершён». The session lives with the player, not with the activity: the controller is in
+  the view-model store (`PlayerTogether`), so a change of configuration (language, rotation) finds the same room and microphone,
+  and the store's clearing (closed, removed from the recents, destroyed by the system) leaves the session and closes the room.
+  Nothing survives the process: a restored player starts alone. The room is joined again for as long as the session lives (2, 5, 10, 20, then
   every 30 s; it stops on 403/404/410), asking the server for a fresh pass; meanwhile the capsule says «Нет связи» and the
   server's snapshot is read every 5 s, the film following it.
 - Rules the model keeps (a port of the web's `engine.ts`; the server's `docs/together.md` has the data-channel table): the first
@@ -2288,9 +2307,21 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   says why once); the speed is asked of the player on every beat; a title that has ended stays at its end; speakers and waiters
   are matched by the room's identity (never by name); a play or pause from a headset, the notification or picture-in-picture is
   the viewer's and is put.
-- Known gaps: the voice keeps playing while the app is in the background or in picture-in-picture (no foreground service of type
-  microphone, so Android may mute the microphone there); Bluetooth microphones are not routed (no audio mode change); the voice
-  is on the call volume stream (`STREAM_VOICE_CALL`) as `USAGE_VOICE_COMMUNICATION` is, so the volume keys may move the film's
-  volume and not the voice's; echo cancelling is the platform's (the film and the voice come out of the same speaker).
-- Tests: `TogetherModelTest`, `TogetherInvitesTest` (ui-common), `TogetherUiTest` (phone: the capsule, the sheet, the banner, the
-  overlay; screenshots in `mobile/build/screenshots/together-*.png`).
+- Away: with the app in the background (another app, the lock screen) the microphone is muted (Android silences it without a
+  foreground service of type microphone, and the face would look live), stays muted on the way back and shows crossed out, and the
+  others' voices are held (the room goes on: data, the film's place, the picture); in a picture-in-picture window the voices are
+  heard while the film plays, and held while it does not (`TogetherPlayer.away`).
+- An administrator on a server without the voice service sees the button too; it opens the setup (the reason and the compose
+  block, which can be copied), as the web does.
+- Known gaps: Bluetooth microphones are not routed (the headset's mic is not used; the phone's is); the voices' attributes are
+  decided at the join (a headset that comes later changes the route, not the voices' usage); the server does not say each member's
+  room identity, so a speaker is matched by what it has sent or by a name that only one profile has (`TogetherMember.uid` is
+  read when the server adds it); the release APK carries the voice library's WebRTC (about 25-30 MB on the universal APK; the
+  per-ABI and the Play bundle are smaller).
+- Tests: `TogetherModelTest`, `TogetherInvitesTest` (ui-common), `DuckerTest` (core), `AudioRouteTest`, `SenderLevelTest` and
+  `TogetherUiTest` (phone: the capsule, the sheet, the banner, the overlay; screenshots in
+  `mobile/build/screenshots/together-*.png`).
+- Still to be seen on phones (not verified): the film on the speaker, not the earpiece, and not ducked by the system, with the
+  session in communication mode; the voices on the speaker, the volume keys moving the film; that the platform's canceller
+  takes the film out of the microphone on a Pixel and a Samsung (the capsule's own glow and the film's ducking stay quiet while
+  only the film plays); that the sender's `audioLevel` is the post-processing one; the mode and route back after leaving.

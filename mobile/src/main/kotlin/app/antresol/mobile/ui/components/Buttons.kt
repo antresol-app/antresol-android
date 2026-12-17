@@ -55,7 +55,7 @@ fun AccentPillButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Accent, Color.White, null)
+) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Accent, AntresolColors.Label, null)
 
 @Composable
 private fun PillButton(

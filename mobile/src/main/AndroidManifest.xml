@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- «Смотреть вместе»: the voice of the person watching; asked when a session starts, and the film goes on without it. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- «Смотреть вместе»: while a session runs without a headset the phone is put in communication mode on its speaker
+         (AudioRoute), which the system lets an app do only with this (a normal permission, nothing is asked). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- The voice library declares a screen-capture service and its foreground-service permission; the app shares no screen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 

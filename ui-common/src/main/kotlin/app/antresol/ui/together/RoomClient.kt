@@ -29,7 +29,10 @@ interface RoomListener {
     /** A message of the data channel; [from] is its sender. */
     fun onMessage(message: TogetherMessage, from: RoomPeer)
 
-    /** The level (RMS, 0..1) of this device's microphone and of each other voice by room identity; about every 50 ms. */
+    /**
+     * The level (RMS, 0..1) of this device's microphone, as it goes out (after the platform's and the library's echo
+     * cancelling and noise suppression, never the raw microphone), and of each other voice by room identity; about every 50 ms.
+     */
     fun onLevels(self: Double, others: Map<String, Double>)
 
     /** Who else is in the room now. */
@@ -43,11 +46,20 @@ interface RoomConnection {
     /** The microphone is on. */
     val micOn: Boolean
 
+    /**
+     * A headset (wired or Bluetooth) carries the voices when the room was joined: the film cannot get into the microphone
+     * from the phone's own speaker. False: it can (the screen says «Лучше в наушниках» once).
+     */
+    val withHeadset: Boolean
+
     /** Sends [message] to the room; false when the room is not there to take it (nothing was sent). */
     fun send(message: TogetherMessage): Boolean
 
     /** Turns the microphone on or off; false when it could not be turned on (not allowed, none). */
     suspend fun setMic(on: Boolean): Boolean
+
+    /** Lets the others' voices be heard ([on]) or holds them (the app is away; a voice that comes meanwhile is held too). */
+    fun setVoices(on: Boolean)
 
     fun disconnect()
 }

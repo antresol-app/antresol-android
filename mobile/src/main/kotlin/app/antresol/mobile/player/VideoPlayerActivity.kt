@@ -6,11 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.graphics.Color
 import android.os.Build
 import android.Manifest
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
@@ -33,8 +33,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaSession
 import app.antresol.core.session.AuthState
 import app.antresol.core.sendto.sendToApi
-import app.antresol.core.together.TogetherProfile
-import app.antresol.core.together.togetherApi
 import app.antresol.core.ways.WayTicket
 import app.antresol.mobile.AntresolMobileApp
 import app.antresol.mobile.R
@@ -42,10 +40,8 @@ import app.antresol.ui.playback.ResumeMode
 import app.antresol.ui.playback.VideoPlayerOptions
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.sendto.SendToTvModel
-import app.antresol.ui.together.TogetherController
 import app.antresol.ui.together.TogetherEnd
 import app.antresol.ui.userMessage
-import app.antresol.mobile.together.LiveKitRoomClient
 import app.antresol.ui.theme.AntresolTheme
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
@@ -67,10 +63,10 @@ class VideoPlayerActivity : MobileActivity() {
     private var mediaSession: MediaSession? = null
     private var inPictureInPicture by mutableStateOf(false)
 
-    /** «Смотреть вместе» of this player; null until the player is made. */
-    private var together: TogetherController? = null
-    private var togetherEvents: ((app.antresol.core.events.ServerEvent) -> Unit)? = null
+    /** «Смотреть вместе» of this player: kept with the view model, so a re-created activity finds the same session; null until made. */
+    private var together: PlayerTogether? = null
     private var micAnswer: CancellableContinuation<Boolean>? = null
+    private val micAsker: suspend () -> Boolean = { requestMic() }
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micAnswer?.resume(granted)
         micAnswer = null
@@ -92,6 +88,9 @@ class VideoPlayerActivity : MobileActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // The volume keys are the film's at all times: a session may put the phone in communication mode, where the system
+        // would otherwise move the call volume (the voices' and the earpiece's) instead.
+        volumeControlStream = AudioManager.STREAM_MUSIC
         val client = app.session.client
         // A video of an addon's way comes by a token (see WayTicket); a library item by its id.
         val way = intent.getStringExtra(EXTRA_WAY)?.let { WayTicket.get(it) }
@@ -192,7 +191,7 @@ class VideoPlayerActivity : MobileActivity() {
                     onPictureInPicture = ::enterPictureInPicture,
                     onExit = ::finish,
                     sendToTv = sendToTv,
-                    together = together,
+                    together = together?.controller,
                 )
             }
         }
@@ -200,32 +199,28 @@ class VideoPlayerActivity : MobileActivity() {
 
     /**
      * «Смотреть вместе»: the controller of this player, which joins [sessionId] at once when the player was opened by an
-     * invitation or a link. The microphone is asked for when a session starts (and again when the viewer taps the crossed one).
+     * invitation. The controller lives in the view-model store ([PlayerTogether]): a re-created activity takes it over. The
+     * microphone is asked for when a session starts (and again when the viewer taps the crossed one).
      */
-    private fun makeTogether(client: app.antresol.core.api.AntresolClient, sessionId: Long, restored: Boolean): TogetherController {
-        val signedIn = (app.session.state.value as? AuthState.SignedIn)?.session
-        val controller = TogetherController(
-            api = client.togetherApi(),
-            viewModel = viewModel,
-            me = TogetherProfile(id = signedIn?.userId ?: 0L, name = signedIn?.userName.orEmpty(), avatar = signedIn?.avatar.orEmpty()),
-            room = LiveKitRoomClient(applicationContext),
-            scope = viewModel.viewModelScope,
-            appScope = app.appScope,
-            now = SystemClock::elapsedRealtime,
-            micAllowed = ::micAllowed,
-            requestMic = ::requestMic,
-        )
-        controller.onEnded = { end ->
+    private fun makeTogether(client: app.antresol.core.api.AntresolClient, sessionId: Long, restored: Boolean): PlayerTogether {
+        val holder = ViewModelProvider(
+            this,
+            viewModelFactory { initializer { PlayerTogether.create(app, client, viewModel) } },
+        )[PlayerTogether::class.java]
+        holder.mic.ask = micAsker
+        holder.controller.inPictureInPicture = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        holder.controller.onEnded = { end ->
             viewModel.noticeText = getString(if (end == TogetherEnd.Ended) R.string.together_ended else R.string.together_left)
         }
-        togetherEvents = controller::onEvent
-        app.togetherInvites.sessionEvents = togetherEvents
-        lifecycleScope.launch { controller.load() }
-        // A restored player (the process was killed) starts alone: the session it was in was left by then.
-        if (sessionId > 0 && !restored) {
-            lifecycleScope.launch {
+        lifecycleScope.launch { holder.controller.load() }
+        // A restored player (the process was killed) starts alone: the session it was in was left by then. A re-created
+        // activity (a rotation, a language change) has joined already.
+        if (sessionId > 0 && !restored && !holder.joinAsked) {
+            holder.joinAsked = true
+            // the view model's scope: a re-creation in the middle of the join does not drop it
+            viewModel.viewModelScope.launch {
                 try {
-                    controller.join(sessionId)
+                    holder.controller.join(sessionId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -233,11 +228,8 @@ class VideoPlayerActivity : MobileActivity() {
                 }
             }
         }
-        return controller
+        return holder
     }
-
-    private fun micAllowed(): Boolean =
-        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** The system's question for the microphone; false when it is refused (for good too: the question is not shown again). */
     private suspend fun requestMic(): Boolean = suspendCancellableCoroutine { continuation ->
@@ -250,7 +242,7 @@ class VideoPlayerActivity : MobileActivity() {
     override fun onStart() {
         super.onStart()
         // The place may have moved on while the app was away.
-        together?.resync()
+        together?.controller?.resync()
     }
 
     override fun onUserLeaveHint() {
@@ -264,6 +256,7 @@ class VideoPlayerActivity : MobileActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPictureInPicture = isInPictureInPictureMode
+        together?.controller?.inPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onPause() {
@@ -282,6 +275,12 @@ class VideoPlayerActivity : MobileActivity() {
     override fun onDestroy() {
         // Normally released in onPause; the ViewModel (and its player) may be cleared before this runs.
         releaseMediaSession()
+        // What only an activity can do is not left with the session, which outlives this activity on a re-creation
+        together?.let { holder ->
+            if (holder.mic.ask === micAsker) holder.mic.ask = null
+            holder.controller.onEnded = {}
+        }
+        micAnswer?.cancel()
         if (current?.get() === this) current = null
         super.onDestroy()
     }
@@ -289,9 +288,8 @@ class VideoPlayerActivity : MobileActivity() {
     /** Releases the media session (never outliving the player) and starts the player's final write. */
     private fun closePlayer() {
         // Gone from the player without «Выйти»: leaves the session too (it would stand with a member who is not there).
-        together?.leave(notify = false)
-        // Only this player's own listener: a newer player may have put its own there already.
-        if (togetherEvents != null && app.togetherInvites.sessionEvents === togetherEvents) app.togetherInvites.sessionEvents = null
+        // Any other way out (removed from the recents, destroyed by the system) is the view model store's clearing.
+        together?.close()
         releaseMediaSession()
         if (::viewModel.isInitialized) viewModel.close()
     }

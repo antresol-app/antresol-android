@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** An invitation to watch together, as the banner shows it: «<from> зовёт смотреть «<title>»». */
@@ -24,7 +26,8 @@ data class TogetherInvitation(val sessionId: Long, val itemId: Long, val title: 
  *
  * - «Позже» (and an invitation accepted or out of date) is not shown again; «Позже» only hides it: the invitation stands on
  *   the server (so the others still see this profile as asked), it is not declined.
- * - It joins nothing: «Смотреть» gives the invitation to the player, which joins the session (a join is repeatable).
+ * - It joins nothing: «Смотреть» gives the invitation to the player, which joins the session (a join is repeatable). A link to
+ *   a session ([offerLink]) is no more than an invitation: it shows the banner, and joining takes a tap.
  * - The events of the session the player is in (`together.changed`, `together.ended`) go on to [sessionEvents].
  *
  * A `401` needs nothing here: the client reports it to the session, which ends it if `/api/me` agrees.
@@ -39,6 +42,7 @@ class TogetherInvites(private val scope: CoroutineScope) {
     var sessionEvents: ((ServerEvent) -> Unit)? = null
 
     private var api: TogetherApi? = null
+    private val apiFlow = MutableStateFlow<TogetherApi?>(null)
     private var apiKey: Any? = null
     private var meId = 0L
     private val answered = HashSet<Long>()
@@ -57,6 +61,27 @@ class TogetherInvites(private val scope: CoroutineScope) {
         this.api = api
         this.apiKey = key
         this.meId = meId
+        apiFlow.value = api
+    }
+
+    /**
+     * A link to session [sessionId] (`antresol://together/<id>`, which any app can send): the banner asks to watch it, with
+     * whoever asked and the title, and nothing is joined until the viewer taps «Смотреть». Waits for the profile's calls
+     * (the caller bounds the wait); a session that cannot be read (not this profile's, over) shows nothing.
+     */
+    suspend fun offerLink(sessionId: Long) {
+        val api = apiFlow.filterNotNull().first()
+        val asked = generation
+        val view = try {
+            api.session(sessionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (asked != generation || view.item.id <= 0) return
+        answered -= sessionId
+        currentFlow.value = view.toInvitation()
     }
 
     /**

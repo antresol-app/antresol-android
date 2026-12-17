@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,7 +46,8 @@ private val BUTTON = 36.dp
  * The capsule over the picture, top centre (the owner's variant A): the avatars of those in the session (the one who is
  * speaking has a ring), a separator, the microphone, the reactions and the red way out. It is drawn inside the player's
  * controls, so it hides with them. A microphone that is off or not allowed is crossed out; pressing it turns it on, or
- * says why it cannot be. The reactions open in place of the avatars (a phone's picture is too low for a popover).
+ * says why it cannot be. The reactions open as a pill of their own under the capsule (the faces stay where they are, as on
+ * the web); what is sent flies at the left edge ([TogetherOverlay]).
  */
 @Composable
 internal fun TogetherCapsule(
@@ -80,43 +80,21 @@ internal fun TogetherCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (picking) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (emoji in REACTIONS) {
-                        val label = stringResource(R.string.together_react_send, emoji)
-                        Box(
-                            Modifier
-                                .size(BUTTON)
-                                .clip(CircleShape)
-                                .clickable(onClickLabel = label) {
-                                    onReact(emoji)
-                                    picking = false
-                                    onPicking(false)
-                                }
-                                .semantics { contentDescription = label }
-                                .testTag("together-emoji"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(emoji, style = Antresol.typography.sectionTitle)
-                        }
-                    }
-                }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (m in people) {
-                        val isSpeaking = m.id in speaking
-                        Box(
-                            Modifier
-                                .testTag(if (isSpeaking) "together-speaking" else "together-person")
-                                .then(if (isSpeaking) Modifier.speakingRing() else Modifier)
-                                .semantics { contentDescription = if (isSpeaking) context.getString(R.string.together_speaking, m.name) else m.name },
-                        ) {
-                            ProfileAvatar(m.name, m.avatar, size = AVATAR, photoUrl = urls?.image(m.photo.ifEmpty { null }))
-                        }
+            // the faces stay while the reactions are open: they open as a pill of their own under the capsule
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                for (m in people) {
+                    val isSpeaking = m.id in speaking
+                    Box(
+                        Modifier
+                            .testTag(if (isSpeaking) "together-speaking" else "together-person")
+                            .then(if (isSpeaking) Modifier.speakingRing() else Modifier)
+                            .semantics { contentDescription = if (isSpeaking) context.getString(R.string.together_speaking, m.name) else m.name },
+                    ) {
+                        ProfileAvatar(m.name, m.avatar, size = AVATAR, photoUrl = urls?.image(m.photo.ifEmpty { null }))
                     }
                 }
             }
-            Box(Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.width(1.dp).height(22.dp).background(AntresolColors.Hairline))
             RoundIconButton(
                 icon = if (micOn) AntresolIcons.Mic else AntresolIcons.MicSlash,
                 contentDescription = stringResource(
@@ -153,6 +131,37 @@ internal fun TogetherCapsule(
                 modifier = Modifier.testTag("together-leave"),
             )
         }
+        if (picking) {
+            Row(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .background(AntresolColors.Glass.copy(alpha = 0.7f), AntresolShapes.pill)
+                    .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.pill)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                    .testTag("together-picker"),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (emoji in REACTIONS) {
+                    val label = stringResource(R.string.together_react_send, emoji)
+                    Box(
+                        Modifier
+                            .size(BUTTON)
+                            .clip(CircleShape)
+                            .clickable(onClickLabel = label) {
+                                onReact(emoji)
+                                picking = false
+                                onPicking(false)
+                            }
+                            .semantics { contentDescription = label }
+                            .testTag("together-emoji"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(emoji, style = Antresol.typography.sectionTitle)
+                    }
+                }
+            }
+        }
         if (offline) {
             Text(
                 stringResource(R.string.together_offline),
@@ -164,8 +173,8 @@ internal fun TogetherCapsule(
     }
 }
 
-/** A white ring and a soft glow round the avatar of the one who speaks. */
+/** A light ring and a soft glow round the avatar of the one who speaks (the palette's label colour). */
 private fun Modifier.speakingRing(): Modifier = this
-    .shadow(10.dp, CircleShape, ambientColor = Color.White, spotColor = Color.White)
-    .border(2.dp, Color.White, CircleShape)
+    .shadow(10.dp, CircleShape, ambientColor = AntresolColors.Label, spotColor = AntresolColors.Label)
+    .border(2.dp, AntresolColors.Label, CircleShape)
     .padding(2.dp)

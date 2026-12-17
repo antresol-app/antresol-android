@@ -7,6 +7,7 @@ import app.antresol.core.api.ApiException
 import app.antresol.core.together.ClockSample
 import app.antresol.core.together.Correction
 import app.antresol.core.together.DUCK_LEVEL_THRESHOLD
+import app.antresol.core.together.DUCK_REMOTE_SUSTAIN_MS
 import app.antresol.core.together.Ducker
 import app.antresol.core.together.REACTIONS
 import app.antresol.core.together.SYNC_BUFFER_WAIT_SEC
@@ -70,6 +71,8 @@ data class TogetherView(
     val caption: TogetherCaption? = null,
     val reactions: List<FloatingReaction> = emptyList(),
     val notice: TogetherNotice? = null,
+    /** «Лучше в наушниках»: the voices come out of the phone's own speaker, the film leaks into the microphone; shown once, at the join. */
+    val headphonesHint: Boolean = false,
     /** The server closed the session. */
     val ended: Boolean = false,
 ) {
@@ -164,8 +167,14 @@ class TogetherModel(
     /** The ones asked have not all come yet (the film waits for them, once). */
     private var wasGathering = false
 
-    /** This player's first frame was shown. */
+    /** This title's first frame was shown here (the next episode starts again from not shown). */
     private var arrived = false
+
+    /** When ([now]) [arrived] came true. */
+    private var arrivedAt = NEVER
+
+    /** The title whose load [arrived] is about (0: not known yet). */
+    private var watchedItem = 0L
 
     /** The session was not started when this device came in: the film is waited for to start (and says if it is ready). */
     private val opening: Boolean = !played
@@ -182,13 +191,16 @@ class TogetherModel(
     private var owedReady = false
     private var rateActive = false
     private var lastSeekAt = NEVER
+
+    /** When ([now]) this model last seeked to follow the room (not the viewer's seeks). */
+    private var ownSeekAt = NEVER
     private var lastPlayTryAt = NEVER
     private var lastSyncAt = NEVER
 
     /** The title this model sent the player to, until the player has it. */
     private var movingTo = 0L
 
-    private val ducker = Ducker { gain -> player.setGain(gain) }
+    private val ducker = Ducker(DUCK_REMOTE_SUSTAIN_MS) { gain -> player.setGain(gain) }
 
     /** Room identity → profile id (learned from the messages that carry `by`) and → the name in the pass. */
     private val ids = HashMap<String, Long>()
@@ -200,6 +212,8 @@ class TogetherModel(
     private var nextKey = 1
     private var captionUntil = 0L
     private var noticeUntil = 0L
+    private var hintUntil = 0L
+    private var hintGiven = false
     private val reactionUntil = HashMap<Int, Long>()
 
     private var connection: RoomConnection? = null
@@ -210,6 +224,10 @@ class TogetherModel(
     private var loop: Job? = null
     private var rejoinJob: Job? = null
     private var stopped = false
+
+    /** Where the app was at the last beat, and whether the others' voices are let through now. */
+    private var away = TogetherAway.None
+    private var voicesOn = true
 
     // region Lifecycle
 
@@ -226,7 +244,11 @@ class TogetherModel(
                 tick()
             }
         }
-        if (!player.loading()) arrived = true
+        watchedItem = player.itemId
+        if (!player.loading()) {
+            arrived = true
+            arrivedAt = now()
+        }
         scope.launch { measureClock() }
         // the server's own place and roster: the join's answer is older by now (a newcomer is never ahead of the room)
         scope.launch { resync() }
@@ -276,7 +298,14 @@ class TogetherModel(
             }
             connection = joined
             roomOn = true
+            joined.setVoices(voicesOn)
             patch { copy(link = TogetherLink.Connected) }
+            // the film comes out of the phone's speaker and into its microphone: said once, as the session begins
+            if (!joined.withHeadset && !hintGiven) {
+                hintGiven = true
+                hintUntil = now() + HINT_MS
+                patch { copy(headphonesHint = true) }
+            }
             // whoever has the place newer than the snapshot says so
             send(TogetherMessage.Hello)
             reportArrival()
@@ -642,7 +671,7 @@ class TogetherModel(
     /** What a device that has just come in needs: the place held, and whether this device is ready (a film not started is waited for). */
     private fun greet() {
         if (shared.seq > 0) send(TogetherMessage.StateChanged(shared))
-        if (opening && reported != Reported.None) send(TogetherMessage.Wait(me.id, waiting = !arrived))
+        if (opening && !played && reported != Reported.None) send(TogetherMessage.Wait(me.id, waiting = !arrived))
     }
 
     private fun nameOf(id: Long): String = members.firstOrNull { it.id == id }?.name.orEmpty()
@@ -653,6 +682,8 @@ class TogetherModel(
      */
     private fun idOf(identity: String): Long? {
         ids[identity]?.let { return it }
+        // the server says each member's identity in the room (`uid`), when it is a recent one
+        if (identity.isNotEmpty()) members.firstOrNull { it.uid == identity }?.let { return it.id }
         if (identity.length > 1 && identity[0] == 'u') {
             identity.substring(1).toLongOrNull()?.let { id -> if (members.any { it.id == id }) return id }
         }
@@ -719,6 +750,9 @@ class TogetherModel(
         if (stopped || player.blocked()) return
         val at = now()
         val s = shared
+        // the room is on another title (the next episode) than this player's, which is on its way there: what is shared is
+        // that title's place, not this one's, so nothing is done to this one (a seek here would be put as its final progress)
+        if (movingTo != 0L || (s.itemId > 0 && player.itemId > 0 && s.itemId != player.itemId)) return
         if (holders().isNotEmpty()) {
             if (!player.paused()) {
                 player.pause()
@@ -734,6 +768,7 @@ class TogetherModel(
             // at the end of the title it stays there (playing it would start it over): unless the room has gone back
             if (duration <= 0 || expected > duration - SYNC_SEEK_DRIFT_SEC) return
             lastSeekAt = at
+            ownSeekAt = at
             player.seek(expected)
             if (s.playing) tryPlay(at)
             return
@@ -751,6 +786,7 @@ class TogetherModel(
             if (rateActive) setRate(1.0)
             if (abs(local - expected) >= SYNC_IGNORE_DRIFT_SEC && at - lastSeekAt >= SEEK_COOLDOWN_MS) {
                 lastSeekAt = at
+                ownSeekAt = at
                 player.seek(expected)
             }
             return
@@ -764,6 +800,7 @@ class TogetherModel(
             is Correction.Rate -> setRate(c.rate)
             is Correction.Seek -> if (at - lastSeekAt >= SEEK_COOLDOWN_MS) {
                 lastSeekAt = at
+                ownSeekAt = at
                 if (rateActive) setRate(1.0)
                 player.seek(c.to)
             }
@@ -796,14 +833,67 @@ class TogetherModel(
         if (stopped) return
         val at = now()
         ducker.tick(at)
-        if (!arrived && !player.loading()) arrived = true
+        watchTitle(at)
+        if (!arrived && !player.loading()) {
+            arrived = true
+            arrivedAt = at
+        }
         if (movingTo != 0L && player.itemId == movingTo) movingTo = 0L
+        watchAway()
         watchBuffering(at)
         reportArrival()
         startWhenAllCame()
         keepInStep(at)
         syncLocal()
         settle(at)
+    }
+
+    /**
+     * Another title is on in the player (the next episode): its first load is not a stall either, so [arrived] starts over. A
+     * wait told for the title before is taken back.
+     */
+    private fun watchTitle(at: Long) {
+        val item = player.itemId
+        if (item == watchedItem) return
+        val first = watchedItem == 0L
+        watchedItem = item
+        if (first) return
+        arrived = false
+        arrivedAt = NEVER
+        ownSeekAt = NEVER
+        bufferingSince = UNSET
+        if (sentWait) {
+            sentWait = false
+            owedReady = true
+        }
+    }
+
+    /**
+     * The app is away (another app, the lock screen): the microphone is muted (the system silences it for an app that is not
+     * on screen, and the others would hear nothing from a face that looks live; it stays muted on the way back, and the
+     * capsule shows it), and the others' voices are held. In a picture-in-picture window they are heard while the film plays.
+     */
+    private fun watchAway() {
+        val now = player.away()
+        if (now == TogetherAway.Background && away != TogetherAway.Background) muteForAway()
+        away = now
+        val voices = when (now) {
+            TogetherAway.None -> true
+            TogetherAway.PictureInPicture -> !player.paused()
+            TogetherAway.Background -> false
+        }
+        if (voices != voicesOn) {
+            voicesOn = voices
+            connection?.setVoices(voices)
+        }
+    }
+
+    private fun muteForAway() {
+        micWanted = false
+        if (!view.micOn) return
+        val joined = connection
+        if (joined != null) scope.launch { runCatching { joined.setMic(false) } }
+        patch { copy(micOn = false) }
     }
 
     /** Without the room, or with an action the server has not taken, the server's place is asked for every few seconds. */
@@ -839,6 +929,8 @@ class TogetherModel(
         if (!opening || !roomOn || stopped) return
         val status = if (arrived) Reported.Ready else Reported.Loading
         if (reported == status) return
+        // a film under way is not waited for: the next episode's load is told to nobody (only a «loading» already told is ended)
+        if (status == Reported.Loading && played) return
         if (send(TogetherMessage.Wait(me.id, waiting = !arrived))) reported = status
     }
 
@@ -848,7 +940,10 @@ class TogetherModel(
      */
     private fun watchBuffering(at: Long) {
         if (!arrived) return
-        if (player.buffering()) {
+        // a newcomer's own corrective seek in its first seconds (a stream that is restarted at the room's place) is part of
+        // coming in, not a stall that holds everyone: the room does not pause for the joiner's catching up
+        val coming = !sentWait && arrivedAt != NEVER && at - arrivedAt < ARRIVAL_GRACE_MS && ownSeekAt >= arrivedAt
+        if (player.buffering() && !coming) {
             if (bufferingSince == UNSET) {
                 bufferingSince = at
             } else if (!sentWait && at - bufferingSince >= (SYNC_BUFFER_WAIT_SEC * 1000).toLong()) {
@@ -876,6 +971,7 @@ class TogetherModel(
         val caption = view.caption?.takeIf { at < captionUntil }
         val notice = view.notice?.takeIf { at < noticeUntil }
         val speaking = speakingIds(at)
+        val hint = hintShown(at)
         val waiting = if (holders.isEmpty()) {
             null
         } else {
@@ -886,10 +982,14 @@ class TogetherModel(
             )
         }
         val v = view
-        if (reactions.size != v.reactions.size || caption != v.caption || notice != v.notice || speaking != v.speaking || waiting != v.waiting) {
-            patch { copy(reactions = reactions, caption = caption, notice = notice, speaking = speaking, waiting = waiting) }
+        if (reactions.size != v.reactions.size || caption != v.caption || notice != v.notice || speaking != v.speaking ||
+            waiting != v.waiting || hint != v.headphonesHint
+        ) {
+            patch { copy(reactions = reactions, caption = caption, notice = notice, speaking = speaking, waiting = waiting, headphonesHint = hint) }
         }
     }
+
+    private fun hintShown(at: Long): Boolean = view.headphonesHint && at < hintUntil
 
     // endregion
 
@@ -1018,6 +1118,12 @@ class TogetherModel(
 
         /** A play() that did not take is tried again after this (milliseconds). */
         private const val PLAY_RETRY_MS = 1_500L
+
+        /** What «Лучше в наушниках» stays on screen (milliseconds). */
+        const val HINT_MS = 7_000L
+
+        /** After coming in, a seek the model makes to follow the room is not counted as a stall for this long (milliseconds). */
+        const val ARRIVAL_GRACE_MS = 10_000L
 
         /** How long a voice counts as speaking after its last loud reading: the capsule's glow does not flicker. */
         private const val SPEAK_HOLD_MS = 300L

@@ -26,6 +26,9 @@ interface TogetherPlayer {
     /** The title has played to its end here. */
     fun ended(): Boolean
 
+    /** Where the app is: in front, in a picture-in-picture window, or away (another app, the lock screen). */
+    fun away(): TogetherAway
+
     /** The player is stopped by something of its own (a question, an error, the next episode's countdown, the app away): leave it be. */
     fun blocked(): Boolean
 
@@ -48,6 +51,9 @@ interface TogetherPlayer {
     /** Another title is on (the next episode): go to it. */
     fun goToItem(itemId: Long)
 }
+
+/** Where the app is while a session runs ([TogetherPlayer.away]). */
+enum class TogetherAway { None, PictureInPicture, Background }
 
 /** What the viewer did in the player. */
 sealed interface TogetherTransport {

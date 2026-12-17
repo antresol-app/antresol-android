@@ -154,4 +154,58 @@ class DuckerTest {
         assertEquals(800L, DUCK_SILENCE_MS)
         assertEquals(600L, DUCK_RELEASE_MS)
     }
+
+    // A voice has to last 200 ms at the threshold before it ducks: a short leak of the film through a microphone is not speech.
+    @Test
+    fun aShortLeakDoesNotDuckButASustainedVoiceDoes() {
+        val sustained = Ducker(DUCK_REMOTE_SUSTAIN_MS) { applied += it }
+        // 150 ms loud (readings every 50 ms), then quiet: nothing was ever applied
+        for (t in 0..150L step 50) sustained.remoteLevel(0.2, t)
+        sustained.remoteLevel(0.0, 200)
+        sustained.tick(2_000)
+        assertEquals(full, sustained.gain, 0.0)
+        assertTrue(applied.isEmpty())
+
+        // loud for 200 ms without a gap: it counts from the reading that completes the 200 ms, and the ramp starts there
+        for (t in 3_000..3_200L step 50) sustained.remoteLevel(0.2, t)
+        sustained.tick(3_350)
+        assertEquals(ducked, sustained.gain, 1e-9)
+    }
+
+    @Test
+    fun aGapRestartsTheSustainOfAVoiceThatDidNotCountYet() {
+        val sustained = Ducker(DUCK_REMOTE_SUSTAIN_MS) { applied += it }
+        sustained.remoteLevel(0.2, 0)
+        sustained.remoteLevel(0.2, 100)
+        sustained.remoteLevel(0.0, 150)
+        sustained.remoteLevel(0.2, 200)
+        sustained.remoteLevel(0.2, 300)
+        sustained.tick(1_000)
+        assertEquals(full, sustained.gain, 0.0)
+    }
+
+    @Test
+    fun aVoiceThatCountsIsHeldThroughAShortGap() {
+        val sustained = Ducker(DUCK_REMOTE_SUSTAIN_MS) { applied += it }
+        for (t in 0..200L step 50) sustained.remoteLevel(0.2, t)
+        // a breath between words, shorter than the hold: the next loud reading goes on at once
+        sustained.remoteLevel(0.0, 250)
+        sustained.remoteLevel(0.2, 300)
+        sustained.remoteLevel(0.0, 350)
+        sustained.tick(1_000)
+        assertEquals(ducked, sustained.gain, 1e-9)
+    }
+
+    @Test
+    fun ownVoiceNeverWaitsForTheSustain() {
+        val sustained = Ducker(DUCK_REMOTE_SUSTAIN_MS) { applied += it }
+        sustained.selfLevel(0.2, 0)
+        sustained.tick(150)
+        assertEquals(0.5, sustained.gain, 0.0)
+    }
+
+    @Test
+    fun theSustainIsTwoHundredMs() {
+        assertEquals(200L, DUCK_REMOTE_SUSTAIN_MS)
+    }
 }

@@ -27,49 +27,51 @@ import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import livekit.org.webrtc.AudioTrackSink
+import livekit.org.webrtc.RTCStats
 
 /**
  * The phone's voice room: the voice library behind [RoomClient] (it is the only file that knows it besides the room's own
  * helpers; the TV app carries none of it). One [Room] per connection.
  *
- * Audio, so that the film is not touched by the voice:
- * - the voice plays with the usage of a call (`USAGE_VOICE_COMMUNICATION`), the film's player keeps `USAGE_MEDIA` and its own
- *   focus (it is ExoPlayer's, `buildVideoPlayer`);
- * - nothing here takes audio focus, nor changes the audio mode or the output route ([NoAudioHandler]): a voice that took
- *   focus would pause the film; the system's route is the film's.
+ * Audio, so that the film is not touched by the voice and the voice not by the film ([AudioRoute] holds the system side):
+ * - without a headset the voices are voice-communication audio (`USAGE_VOICE_COMMUNICATION`) and the session runs in
+ *   `MODE_IN_COMMUNICATION` on the built-in speaker, with the platform's echo canceller and noise suppressor asked for, so the
+ *   film that leaks from the speaker into the microphone is cancelled against the whole output;
+ * - with a headset (wired, USB, Bluetooth) the voices are media audio and the mode is left alone: no echo path;
+ * - the film's player keeps `USAGE_MEDIA` and its own focus (it is ExoPlayer's, `buildVideoPlayer`); nothing here takes audio
+ *   focus ([NoAudioHandler]), so the voice never pauses or ducks the film by the system's doing; the volume keys of the player's
+ *   window are the film's (`VideoPlayerActivity`);
+ * - what the voices are is decided when the room is joined; the route (the mode, the speaker) follows a headset that comes or goes.
  *
- * The level of every voice (RMS of the decoded samples, about every [LEVEL_EVERY_MS]) is read from the tracks' sinks, since
- * the server's active-speaker news lags by 300 ms and the film's ducking has to start with the voice.
+ * The level of each remote voice (RMS of the decoded samples, about every [LEVEL_EVERY_MS]) is read from the tracks' sinks, since
+ * the server's active-speaker news lags by 300 ms and the film's ducking has to start with the voice. This device's own level is
+ * what the library says it sends (the sender's `media-source` `audioLevel`, taken after the echo cancelling and noise suppression),
+ * never the raw microphone, which carries the film.
  */
 class LiveKitRoomClient(context: Context) : RoomClient {
     private val appContext = context.applicationContext
 
     override suspend fun connect(url: String, token: String, listener: RoomListener): RoomConnection {
-        val room = LiveKit.create(
-            appContext = appContext,
-            options = RoomOptions(adaptiveStream = false, dynacast = false),
-            overrides = LiveKitOverrides(
-                audioOptions = AudioOptions(
-                    audioOutputType = AudioType.CustomAudioType(
-                        AudioManager.MODE_NORMAL,
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                        AudioManager.STREAM_VOICE_CALL,
-                    ),
-                    audioHandler = NoAudioHandler(),
-                    disableCommunicationModeWorkaround = true,
-                ),
-            ),
-        )
-        val connection = LiveKitConnection(room, listener)
+        val route = AudioRoute(AndroidAudioSystem(appContext))
+        route.engage()
+        val room = try {
+            LiveKit.create(
+                appContext = appContext,
+                options = RoomOptions(adaptiveStream = false, dynacast = false),
+                overrides = LiveKitOverrides(audioOptions = audioOptions(withHeadset = route.headset)),
+            )
+        } catch (e: Throwable) {
+            route.release()
+            throw e
+        }
+        val connection = LiveKitConnection(room, listener, route)
         try {
             room.connect(url, token)
         } catch (e: Throwable) {
@@ -79,9 +81,37 @@ class LiveKitRoomClient(context: Context) : RoomClient {
         connection.opened()
         return connection
     }
+
+    private fun audioOptions(withHeadset: Boolean) = AudioOptions(
+        audioOutputType = if (withHeadset) {
+            AudioType.MediaAudioType()
+        } else {
+            AudioType.CustomAudioType(
+                AudioManager.MODE_IN_COMMUNICATION,
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+                AudioManager.STREAM_VOICE_CALL,
+            )
+        },
+        // no focus, no mode, no route of the library's own: AudioRoute sets them
+        audioHandler = NoAudioHandler(),
+        disableCommunicationModeWorkaround = true,
+        // the platform's echo canceller and noise suppressor on every version the device has them (the library asks for them
+        // from Android 10 only); where it has none the library's own software ones stay
+        javaAudioDeviceModuleCustomizer = { builder ->
+            builder.setUseHardwareAcousticEchoCanceler(true)
+            builder.setUseHardwareNoiseSuppressor(true)
+        },
+    )
 }
 
-private class LiveKitConnection(private val room: Room, private val listener: RoomListener) : RoomConnection {
+private class LiveKitConnection(
+    private val room: Room,
+    private val listener: RoomListener,
+    private val route: AudioRoute,
+) : RoomConnection {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     /** The newest level of each remote voice (by track sid) and of the microphone, written on the audio threads. */
@@ -89,10 +119,14 @@ private class LiveKitConnection(private val room: Room, private val listener: Ro
     private val owners = ConcurrentHashMap<String, String>()
     private val sinks = ConcurrentHashMap<String, Pair<RemoteAudioTrack, AudioTrackSink>>()
 
+    /** This device's own level as it goes out, from the sender's statistics. */
     @Volatile
     private var selfLevel = 0f
-    private var selfSink: Pair<LocalAudioTrack, AudioTrackSink>? = null
+    private var selfPoll: Job? = null
+    private var voicesOn = true
     private var closed = false
+
+    override val withHeadset: Boolean = route.headset
 
     override var micOn: Boolean = false
         private set
@@ -156,6 +190,16 @@ private class LiveKitConnection(private val room: Room, private val listener: Ro
         sinks[sid] = track to sink
         owners[sid] = identity
         track.addSink(sink)
+        // held while the app is away: a voice that comes meanwhile is held too
+        if (!voicesOn) track.enabled = false
+    }
+
+    override fun setVoices(on: Boolean) {
+        if (closed) return
+        voicesOn = on
+        for ((_, entry) in sinks) runCatching { entry.first.enabled = on }
+        // a held voice has no level (the tracks give silence)
+        if (!on) for (sid in levels.keys) levels[sid] = 0f
     }
 
     private fun drop(sid: String) {
@@ -183,17 +227,13 @@ private class LiveKitConnection(private val room: Room, private val listener: Ro
         if (closed || room.state != Room.State.CONNECTED) return false
         return try {
             val ok = room.localParticipant.setMicrophoneEnabled(on)
-            unlistenSelf()
+            stopSelfLevel()
             if (on) {
                 if (!ok) {
                     micOn = false
                     return false
                 }
-                (room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.track as? LocalAudioTrack)?.let { track ->
-                    val sink = levelSink { selfLevel = it }
-                    track.addSink(sink)
-                    selfSink = track to sink
-                }
+                (room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.track as? LocalAudioTrack)?.let(::watchSelfLevel)
                 micOn = true
                 true
             } else {
@@ -210,24 +250,66 @@ private class LiveKitConnection(private val room: Room, private val listener: Ro
         }
     }
 
-    private fun unlistenSelf() {
-        selfSink?.let { (track, sink) -> runCatching { track.removeSink(sink) } }
-        selfSink = null
+    /**
+     * Reads the level of what [track] sends every [SELF_LEVEL_EVERY_MS], from its sender's statistics: that is the level after
+     * the platform's and the library's echo cancelling and noise suppression. The microphone's own samples (a sink on the track)
+     * are taken before them and carry whatever the speaker plays, the film included.
+     */
+    private fun watchSelfLevel(track: LocalAudioTrack) {
+        selfPoll = scope.launch {
+            while (isActive) {
+                delay(SELF_LEVEL_EVERY_MS)
+                val report = try {
+                    track.getRTCStats()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                selfLevel = audioLevelOf(report?.statsMap?.values) ?: 0f
+            }
+        }
+    }
+
+    private fun stopSelfLevel() {
+        selfPoll?.cancel()
+        selfPoll = null
     }
 
     override fun disconnect() {
         if (closed) return
         closed = true
-        unlistenSelf()
+        stopSelfLevel()
         for (sid in sinks.keys.toList()) drop(sid)
         scope.cancel()
         runCatching { room.release() }
+        // the mode and the route as they were before the room
+        route.release()
     }
 
     companion object {
         /** How often the voices' levels are read (milliseconds). */
         const val LEVEL_EVERY_MS = 50L
+
+        /** How often this device's own level is read from the sender's statistics (milliseconds). */
+        const val SELF_LEVEL_EVERY_MS = 100L
     }
+}
+
+/**
+ * The level (0..1, linear RMS) of the audio the library sends, from the statistics of its sender: the `audioLevel` of the
+ * audio `media-source`. Null when the statistics carry none (nothing sent yet).
+ */
+internal fun audioLevelOf(stats: Collection<RTCStats>?): Float? {
+    for (stat in stats ?: return null) {
+        if (stat.type != "media-source") continue
+        val members = stat.members
+        val kind = members["kind"]
+        if (kind != null && kind != "audio") continue
+        val level = (members["audioLevel"] as? Number)?.toFloat() ?: continue
+        return level.coerceIn(0f, 1f)
+    }
+    return null
 }
 
 /** A sink that reports the RMS of the 16-bit samples it is given (0..1) to [report], on the audio thread. */

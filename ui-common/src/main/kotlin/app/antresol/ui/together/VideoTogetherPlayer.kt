@@ -23,6 +23,9 @@ class VideoTogetherPlayer(
     /** The session to tell what the viewer does; set once it exists. */
     var model: TogetherModel? = null
 
+    /** The player's window is a picture-in-picture one (the activity knows; the view model does not). */
+    var inPictureInPicture: Boolean = false
+
     private val exo: Player get() = viewModel.player
 
     /** The title whose first frame has been shown (0: none yet). */
@@ -53,6 +56,12 @@ class VideoTogetherPlayer(
     override fun buffering(): Boolean = viewModel.isBuffering || viewModel.isSeeking
 
     override fun ended(): Boolean = viewModel.isEnded
+
+    override fun away(): TogetherAway = when {
+        viewModel.isInBackground -> TogetherAway.Background
+        inPictureInPicture -> TogetherAway.PictureInPicture
+        else -> TogetherAway.None
+    }
 
     /** Held by something of its own: a question, an error, the countdown to the next episode, the app away. */
     override fun blocked(): Boolean {

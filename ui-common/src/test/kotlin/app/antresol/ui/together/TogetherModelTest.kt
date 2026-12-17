@@ -48,6 +48,7 @@ class TogetherModelTest {
         var isBuffering = false
         var isEnded = false
         var isBlocked = false
+        var awayNow = TogetherAway.None
         var currentRate = 1.0
         var currentGain = 1.0
         val calls = ArrayList<String>()
@@ -58,6 +59,7 @@ class TogetherModelTest {
         override fun buffering() = isBuffering
         override fun ended() = isEnded
         override fun blocked() = isBlocked
+        override fun away() = awayNow
         override fun play() {
             calls += "play"
             isPaused = false
@@ -83,7 +85,7 @@ class TogetherModelTest {
         }
     }
 
-    private class FakeRoom(var micWorks: Boolean = true, val connectFailures: Int = 0) : RoomClient {
+    private class FakeRoom(var micWorks: Boolean = true, val connectFailures: Int = 0, val headset: Boolean = true) : RoomClient {
         lateinit var listener: RoomListener
         val sent = ArrayList<TogetherMessage>()
         var connected: Boolean = false
@@ -93,8 +95,18 @@ class TogetherModelTest {
         var micGate: CompletableDeferred<Boolean>? = null
         var micCalls = 0
 
+        /** What the voices were let through as, in the order it was said. */
+        val voices = ArrayList<Boolean>()
+
+        /** The connection made last. */
+        var last: Connection? = null
+
         inner class Connection : RoomConnection {
             override var micOn: Boolean = false
+            override val withHeadset: Boolean get() = headset
+            override fun setVoices(on: Boolean) {
+                voices += on
+            }
             override fun send(message: TogetherMessage): Boolean {
                 sent += message
                 return true
@@ -116,7 +128,7 @@ class TogetherModelTest {
             connects++
             if (connects <= connectFailures) error("down")
             connected = true
-            return Connection()
+            return Connection().also { last = it }
         }
     }
 
@@ -204,6 +216,16 @@ class TogetherModelTest {
     private fun Rig.step(ms: Long) {
         t += ms
         model.tick()
+    }
+
+    /** A voice at [level] for [ms] milliseconds, a reading every 50 ms as the room gives them. */
+    private fun Rig.voice(identity: String, level: Double, ms: Long) {
+        var spent = 0L
+        while (spent < ms) {
+            room.listener.onLevels(0.0, mapOf(identity to level))
+            step(50)
+            spent += 50
+        }
     }
 
     // A state with a higher seq moves the player: far off, a seek to where the others are; a little off, a nudge of the speed.
@@ -296,7 +318,7 @@ class TogetherModelTest {
     @Test
     fun aVoiceDucksTheFilmAndItComesBack() = runTest {
         val r = rig()
-        r.room.listener.onLevels(0.0, mapOf("u2" to 0.3))
+        r.voice("u2", 0.3, 400)
         r.step(160)
         assertTrue("ducked, gain ${r.player.currentGain}", r.player.currentGain < 0.3)
         assertEquals(listOf(2L), r.model.view.speaking)
@@ -572,8 +594,7 @@ class TogetherModelTest {
     @Test
     fun stoppingRestoresVolumeAndSpeed() = runTest {
         val r = rig()
-        r.room.listener.onLevels(0.0, mapOf("u2" to 0.5))
-        r.step(200)
+        r.voice("u2", 0.5, 400)
         r.player.position = 100.6
         r.fromRoom(TogetherMessage.StateChanged(state(position = 100.0, seq = 3)))
         assertEquals(0.95, r.player.currentRate, 0.0)
@@ -617,9 +638,10 @@ class TogetherModelTest {
         runCurrent()
         assertTrue("a tap before the first frame is not a place", r.api.puts.isEmpty())
 
-        // the first frame: from now on a stall of over a second is told
+        // the first frame (where the room is by now, so no corrective seek is made): from now on a stall of over a second is told
         r.player.isLoading = false
         r.player.isBuffering = false
+        r.player.position = 5.2
         r.step(100)
         r.player.isBuffering = true
         r.step(100)
@@ -847,5 +869,168 @@ class TogetherModelTest {
         r.room.listener.onPeers(emptyList())
         r.step(100)
         assertNull(r.model.view.waiting)
+    }
+
+    // The next episode is announced: the server's word makes the shared place the next title's, and the title that is still
+    // playing is not touched meanwhile (a seek to 0 there would be saved as its final progress).
+    @Test
+    fun anAnnouncedNextEpisodeDoesNotSeekTheTitleJustFinished() = runTest {
+        val r = rig(initial = state(position = 1_000.0, seq = 3))
+        r.player.duration = 1_200.0
+        r.model.announceItem(43)
+        runCurrent()
+        r.step(100)
+        r.step(4_000)
+        assertEquals(listOf("item 43"), r.player.calls.filter { it.startsWith("item") })
+        assertTrue(r.player.calls.toString(), r.player.calls.none { it.startsWith("seek") })
+    }
+
+    // The same when the title had played to its end: it is not sought back to 0 nor played again.
+    @Test
+    fun anAnnouncedNextEpisodeDoesNotRestartAnEndedTitle() = runTest {
+        val r = rig(initial = state(position = 1_199.0, seq = 3))
+        r.player.duration = 1_200.0
+        r.player.position = 1_200.0
+        r.player.isEnded = true
+        r.model.announceItem(43)
+        runCurrent()
+        r.step(100)
+        r.step(4_000)
+        assertEquals(listOf("item 43"), r.player.calls)
+    }
+
+    // The next episode's first load is not a stall: nobody says «wait», nobody is held; a stall after its first frame is told again.
+    @Test
+    fun theNextEpisodesFirstLoadIsNotAStall() = runTest {
+        val r = rig(initial = state(position = 100.0, seq = 3))
+        r.model.announceItem(43)
+        runCurrent()
+        r.player.itemId = 43
+        r.player.position = 0.0
+        r.player.isLoading = true
+        r.player.isBuffering = true
+        r.room.sent.clear()
+        r.step(100)
+        r.step(5_000)
+        assertTrue(r.room.sent.toString(), r.room.sent.none { it is TogetherMessage.Wait })
+        assertNull(r.model.view.waiting)
+
+        // the first frame is there (where the room is by now); a later stall of over a second is told
+        r.player.isLoading = false
+        r.player.isBuffering = false
+        r.player.position = 5.2
+        r.step(100)
+        r.player.isBuffering = true
+        r.step(100)
+        r.step(1_200)
+        assertEquals(TogetherMessage.Wait(1, true), r.room.sent.filterIsInstance<TogetherMessage.Wait>().single())
+    }
+
+    // A late joiner's own corrective seek in its first seconds may restart the stream: that buffering is not a stall that
+    // holds the room; after the grace it is one.
+    @Test
+    fun aNewcomersOwnSeekIsNotAStallForTheFirstSeconds() = runTest {
+        val r = rig(initial = state(position = 100.0, seq = 2))
+        r.player.position = 10.0
+        r.step(100)
+        assertTrue(r.player.calls.toString(), r.player.calls.any { it.startsWith("seek") })
+        r.player.isBuffering = true
+        r.room.sent.clear()
+        r.step(100)
+        r.step(5_000)
+        assertTrue(r.room.sent.toString(), r.room.sent.none { it is TogetherMessage.Wait })
+        assertNull(r.model.view.waiting)
+
+        // still buffering after the grace: now it is a stall
+        r.step(5_000)
+        r.step(1_200)
+        assertEquals(TogetherMessage.Wait(1, true), r.room.sent.filterIsInstance<TogetherMessage.Wait>().single())
+    }
+
+    // The app goes away (another app, the lock screen): the microphone is muted and stays muted on the way back; the voices
+    // are held and come back with the app.
+    @Test
+    fun awayMutesTheMicrophoneAndHoldsTheVoices() = runTest {
+        val r = rig()
+        assertTrue(r.model.view.micOn)
+        assertEquals(listOf(true), r.room.voices.toList())
+        r.player.awayNow = TogetherAway.Background
+        r.step(100)
+        runCurrent()
+        assertFalse(r.model.view.micOn)
+        assertFalse("the room's microphone is off", r.room.last!!.micOn)
+        assertEquals(false, r.room.voices.last())
+
+        r.player.awayNow = TogetherAway.None
+        r.step(100)
+        runCurrent()
+        assertEquals(true, r.room.voices.last())
+        assertFalse("it stays muted, and says so", r.model.view.micOn)
+        assertFalse(r.model.view.micDenied)
+        // a tap turns it on again
+        r.model.toggleMic()
+        assertTrue(r.model.view.micOn)
+    }
+
+    // In a picture-in-picture window the voices are heard while the film plays, and held while it does not; the microphone is the viewer's.
+    @Test
+    fun inAPictureInPictureWindowTheVoicesFollowTheFilm() = runTest {
+        val r = rig()
+        r.room.voices.clear()
+        r.player.awayNow = TogetherAway.PictureInPicture
+        r.step(100)
+        assertTrue("the film plays: the voices go on", r.room.voices.isEmpty())
+        assertTrue(r.model.view.micOn)
+
+        r.player.isPaused = true
+        r.fromRoom(TogetherMessage.StateChanged(state(position = 5.0, playing = false, seq = 3)))
+        r.step(100)
+        assertEquals(listOf(false), r.room.voices.toList())
+
+        r.player.isPaused = false
+        r.step(100)
+        assertEquals(listOf(false, true), r.room.voices.toList())
+    }
+
+    // On the phone's own speaker the film leaks into the microphone: «Лучше в наушниках» is said once, at the join; with a headset never.
+    @Test
+    fun theHeadphonesHintComesOnceWithoutAHeadset() = runTest {
+        val r = rig(room = FakeRoom(headset = false))
+        assertTrue(r.model.view.headphonesHint)
+        r.step(TogetherModel.HINT_MS + 100)
+        assertFalse(r.model.view.headphonesHint)
+        // the room is joined again: not said again
+        r.room.listener.onLink(RoomLink.Disconnected)
+        r.api.joinAnswer = TogetherJoin(sessionOf(state(0.0, seq = 1), dad), TogetherRtc("u", "t"))
+        r.api.latest = sessionOf(state(0.0, seq = 1), dad)
+        advanceTimeBy(2_100)
+        assertEquals(2, r.room.connects)
+        assertFalse(r.model.view.headphonesHint)
+
+        val quiet = rig(room = FakeRoom(headset = true))
+        assertFalse(quiet.model.view.headphonesHint)
+    }
+
+    // A voice has to last 200 ms before it ducks the film (a short leak of the film through somebody's microphone is no speech).
+    @Test
+    fun aShortLeakInAnotherVoiceDoesNotDuckTheFilm() = runTest {
+        val r = rig()
+        r.voice("u2", 0.3, 150)
+        r.step(100)
+        assertEquals(1.0, r.player.currentGain, 0.0)
+        r.voice("u2", 0.0, 300)
+        r.voice("u2", 0.3, 300)
+        r.step(200)
+        assertTrue("ducked: ${r.player.currentGain}", r.player.currentGain < 0.3)
+    }
+
+    // A member's room identity that the server states (`uid`) tells two profiles of one name apart.
+    @Test
+    fun aMembersUidFindsItsVoiceEvenAmongTwoOfOneName() = runTest {
+        val papa2 = TogetherMember(id = 4, name = "Папа", status = TogetherStatus.JOINED, uid = "x-4")
+        val r = rig(others = listOf(dad, papa2))
+        r.room.listener.onPeers(listOf(RoomPeer("x-2", "Папа"), RoomPeer("x-4", "Папа")))
+        r.voice("x-4", 0.3, 100)
+        assertEquals(listOf(4L), r.model.view.speaking)
     }
 }

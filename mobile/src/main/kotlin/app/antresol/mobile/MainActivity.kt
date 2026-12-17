@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import app.antresol.core.session.AuthState
-import app.antresol.mobile.player.openTogether
 import app.antresol.mobile.ui.root.AntresolMobileRoot
 import app.antresol.ui.theme.AntresolTheme
 
@@ -48,12 +47,15 @@ class MainActivity : MobileActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == ACTION_SHOW_NOW_PLAYING) app.playback.nowPlayingRequested = true
-        // A link to a watch-together session (`antresol://together/<id>`): the player opens joined.
+        // A link to a watch-together session (`antresol://together/<id>`): the invitation's banner is shown for it. Any app can
+        // send such a link, so it never joins: the viewer taps «Смотреть».
         togetherSession(intent)?.let { id ->
             lifecycleScope.launch {
                 // A cold start: the profile is signed in a moment later.
-                withTimeoutOrNull(SIGN_IN_WAIT_MS) { app.session.state.first { it is AuthState.SignedIn } } ?: return@launch
-                openTogether(this@MainActivity, app, id)
+                withTimeoutOrNull(SIGN_IN_WAIT_MS) {
+                    app.session.state.first { it is AuthState.SignedIn }
+                    app.togetherInvites.offerLink(id)
+                }
             }
         }
     }

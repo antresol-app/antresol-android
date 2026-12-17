@@ -100,7 +100,10 @@ The answers cover the phone and TV builds.
   (phone only, asked when the user starts or joins «Watch Together» and again if they tap the crossed-out microphone:
   the voice goes to the other members of that session, over the user's own server, and nowhere else; it is not
   recorded or kept, and the permission is not required: without it the film still plays in step and only the voice is
-  missing; `android.hardware.microphone` is declared `required="false"`). The TV app has no microphone permission:
+  missing; `android.hardware.microphone` is declared `required="false"`), `MODIFY_AUDIO_SETTINGS` (phone only: while a
+  «Watch Together» session runs without a headset the phone's audio is put in communication mode on its speaker, so the
+  film does not echo into the microphone; given back when the session ends; a normal permission, nothing is asked).
+  The TV app has no microphone permission:
   its voice search button hands the voice to the system's speech recognizer and the app gets only the text it heard
   (the button is shown only where the TV has such a recognizer). The voice library's own manifest entries for the camera,
   screen capture and the media-projection foreground service are removed from the phone manifest (`tools:node="remove"`).

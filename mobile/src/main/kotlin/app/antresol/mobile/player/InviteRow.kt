@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -153,7 +152,7 @@ private fun Face(person: TogetherPerson, picked: Boolean, onClick: () -> Unit) {
                         .testTag("together-tick"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(AntresolIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Icon(AntresolIcons.Check, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(13.dp))
                 }
             }
         }

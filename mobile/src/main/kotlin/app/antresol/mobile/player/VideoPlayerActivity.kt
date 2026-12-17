@@ -8,11 +8,14 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
+import android.Manifest
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,15 +33,26 @@ import androidx.media3.common.VideoSize
 import androidx.media3.session.MediaSession
 import app.antresol.core.session.AuthState
 import app.antresol.core.sendto.sendToApi
+import app.antresol.core.together.TogetherProfile
+import app.antresol.core.together.togetherApi
 import app.antresol.core.ways.WayTicket
 import app.antresol.mobile.AntresolMobileApp
+import app.antresol.mobile.R
 import app.antresol.ui.playback.ResumeMode
 import app.antresol.ui.playback.VideoPlayerOptions
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.sendto.SendToTvModel
+import app.antresol.ui.together.TogetherController
+import app.antresol.ui.together.TogetherEnd
+import app.antresol.ui.userMessage
+import app.antresol.mobile.together.LiveKitRoomClient
 import app.antresol.ui.theme.AntresolTheme
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -52,6 +66,15 @@ class VideoPlayerActivity : MobileActivity() {
     private lateinit var viewModel: VideoPlayerViewModel
     private var mediaSession: MediaSession? = null
     private var inPictureInPicture by mutableStateOf(false)
+
+    /** «Смотреть вместе» of this player; null until the player is made. */
+    private var together: TogetherController? = null
+    private var togetherEvents: ((app.antresol.core.events.ServerEvent) -> Unit)? = null
+    private var micAnswer: CancellableContinuation<Boolean>? = null
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micAnswer?.resume(granted)
+        micAnswer = null
+    }
 
     private val canPictureInPicture: Boolean by lazy {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -113,6 +136,7 @@ class VideoPlayerActivity : MobileActivity() {
             intent.getStringExtra(EXTRA_RESUME)?.let { runCatching { ResumeMode.valueOf(it) }.getOrNull() } ?: ResumeMode.Ask
         }
         val settings = app.settings
+        val togetherSession = intent.getLongExtra(EXTRA_TOGETHER_SESSION, 0L)
         viewModel = ViewModelProvider(
             this,
             viewModelFactory {
@@ -134,6 +158,8 @@ class VideoPlayerActivity : MobileActivity() {
                         waysSource = app.ways,
                         // A page that offered the own mark itself is not asked about it again.
                         asksOwnMark = intent.getBooleanExtra(EXTRA_ASKS_OWN_MARK, true),
+                        // «Смотреть вместе» (an invitation, a link): starts where the others are, asking nothing.
+                        firstStartAtMs = if (togetherSession > 0) intent.getLongExtra(EXTRA_START_AT_MS, 0L) else null,
                     )
                 }
             },
@@ -156,6 +182,7 @@ class VideoPlayerActivity : MobileActivity() {
             scope = viewModel.viewModelScope,
         )
 
+        together = makeTogether(client, togetherSession, savedInstanceState != null)
         setContent {
             AntresolTheme {
                 VideoPlayerScreen(
@@ -165,9 +192,65 @@ class VideoPlayerActivity : MobileActivity() {
                     onPictureInPicture = ::enterPictureInPicture,
                     onExit = ::finish,
                     sendToTv = sendToTv,
+                    together = together,
                 )
             }
         }
+    }
+
+    /**
+     * «Смотреть вместе»: the controller of this player, which joins [sessionId] at once when the player was opened by an
+     * invitation or a link. The microphone is asked for when a session starts (and again when the viewer taps the crossed one).
+     */
+    private fun makeTogether(client: app.antresol.core.api.AntresolClient, sessionId: Long, restored: Boolean): TogetherController {
+        val signedIn = (app.session.state.value as? AuthState.SignedIn)?.session
+        val controller = TogetherController(
+            api = client.togetherApi(),
+            viewModel = viewModel,
+            me = TogetherProfile(id = signedIn?.userId ?: 0L, name = signedIn?.userName.orEmpty(), avatar = signedIn?.avatar.orEmpty()),
+            room = LiveKitRoomClient(applicationContext),
+            scope = viewModel.viewModelScope,
+            appScope = app.appScope,
+            now = SystemClock::elapsedRealtime,
+            micAllowed = ::micAllowed,
+            requestMic = ::requestMic,
+        )
+        controller.onEnded = { end ->
+            viewModel.noticeText = getString(if (end == TogetherEnd.Ended) R.string.together_ended else R.string.together_left)
+        }
+        togetherEvents = controller::onEvent
+        app.togetherInvites.sessionEvents = togetherEvents
+        lifecycleScope.launch { controller.load() }
+        // A restored player (the process was killed) starts alone: the session it was in was left by then.
+        if (sessionId > 0 && !restored) {
+            lifecycleScope.launch {
+                try {
+                    controller.join(sessionId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    viewModel.noticeText = getString(R.string.together_join_failed, e.userMessage(resources))
+                }
+            }
+        }
+        return controller
+    }
+
+    private fun micAllowed(): Boolean =
+        checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** The system's question for the microphone; false when it is refused (for good too: the question is not shown again). */
+    private suspend fun requestMic(): Boolean = suspendCancellableCoroutine { continuation ->
+        micAnswer?.cancel()
+        micAnswer = continuation
+        continuation.invokeOnCancellation { if (micAnswer === continuation) micAnswer = null }
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // The place may have moved on while the app was away.
+        together?.resync()
     }
 
     override fun onUserLeaveHint() {
@@ -205,6 +288,10 @@ class VideoPlayerActivity : MobileActivity() {
 
     /** Releases the media session (never outliving the player) and starts the player's final write. */
     private fun closePlayer() {
+        // Gone from the player without «Выйти»: leaves the session too (it would stand with a member who is not there).
+        together?.leave(notify = false)
+        // Only this player's own listener: a newer player may have put its own there already.
+        if (togetherEvents != null && app.togetherInvites.sessionEvents === togetherEvents) app.togetherInvites.sessionEvents = null
         releaseMediaSession()
         if (::viewModel.isInitialized) viewModel.close()
     }
@@ -254,6 +341,8 @@ class VideoPlayerActivity : MobileActivity() {
         private const val EXTRA_RESUME = "resume"
         private const val EXTRA_WAY = "way"
         private const val EXTRA_ASKS_OWN_MARK = "asksOwnMark"
+        private const val EXTRA_TOGETHER_SESSION = "togetherSession"
+        private const val EXTRA_START_AT_MS = "startAtMs"
         private const val SESSION_ID = "antresol-video"
         private const val MAX_RATIO = 2.39f
 
@@ -266,6 +355,21 @@ class VideoPlayerActivity : MobileActivity() {
                 previous.closePlayer()
                 previous.finish()
             }
+        }
+
+        /**
+         * «Смотреть вместе»: opens the player on [itemId] and joins session [sessionId] in it, starting at [startAtMs] (where the
+         * others are).
+         */
+        fun startTogether(context: Context, itemId: Long, sessionId: Long, startAtMs: Long) {
+            context.startActivity(
+                Intent(context, VideoPlayerActivity::class.java)
+                    .putExtra(EXTRA_ITEM_ID, itemId)
+                    .putExtra(EXTRA_RESUME, ResumeMode.Chosen.name)
+                    .putExtra(EXTRA_ASKS_OWN_MARK, false)
+                    .putExtra(EXTRA_TOGETHER_SESSION, sessionId)
+                    .putExtra(EXTRA_START_AT_MS, startAtMs),
+            )
         }
 
         /** Plays what an addon's way answered with; [token] is from [WayTicket.put]. */

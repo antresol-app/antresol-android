@@ -121,4 +121,15 @@ class ProtocolTest {
         )
         assertEquals(2_000L, TogetherProtocol.REACTION_MS)
     }
+
+    @Test
+    fun theServersOwnStateIsMarkedAndAPeersIsNot() {
+        val marked = json(TogetherMessage.StateChanged(state, server = true))
+        assertEquals(setOf("t", "s", "server"), marked.keys)
+        assertEquals(true, marked.getValue("server").jsonPrimitive.boolean)
+        assertEquals(TogetherMessage.StateChanged(state, server = true), TogetherProtocol.decode(TogetherProtocol.encode(TogetherMessage.StateChanged(state, server = true))))
+        // a state without the marker reads as the sender's own
+        val plain = TogetherProtocol.decode("""{"t":"state","s":{"itemId":7,"position":61.25,"playing":true,"atMs":1,"by":2,"seq":9}}""")
+        assertEquals(false, (plain as TogetherMessage.StateChanged).server)
+    }
 }

@@ -1,0 +1,190 @@
+package app.antresol.ui.together
+
+import app.antresol.core.events.ServerEvent
+import app.antresol.core.together.TogetherApi
+import app.antresol.core.together.TogetherConfig
+import app.antresol.core.together.TogetherItem
+import app.antresol.core.together.TogetherJoin
+import app.antresol.core.together.TogetherMember
+import app.antresol.core.together.TogetherPerson
+import app.antresol.core.together.TogetherProfile
+import app.antresol.core.together.TogetherSessionView
+import app.antresol.core.together.TogetherState
+import app.antresol.core.together.TogetherStateResult
+import app.antresol.core.together.TogetherStatus
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** [TogetherInvites] (the banner's source) and [TogetherInviteModel] (the sheet that asks others). */
+class TogetherInvitesTest {
+    private val mama = TogetherProfile(id = 2, name = "Мама")
+
+    private fun session(id: Long, status: String, item: Long = 42) = TogetherSessionView(
+        id = id,
+        item = TogetherItem(item, "Шрек"),
+        host = mama,
+        from = mama,
+        members = listOf(
+            TogetherMember(2, "Мама", status = TogetherStatus.JOINED),
+            TogetherMember(3, "Дядя", status = status),
+        ),
+        state = TogetherState(itemId = item),
+    )
+
+    private class FakeApi(var sessions: List<TogetherSessionView> = emptyList()) : TogetherApi {
+        var asked = 0
+        var declined = ArrayList<Long>()
+        var people: List<TogetherPerson> = emptyList()
+        var created: List<Long>? = null
+        override suspend fun config() = TogetherConfig(available = true)
+        override suspend fun people(itemId: Long) = people
+        override suspend fun create(itemId: Long, invite: List<Long>): TogetherSessionView {
+            created = invite
+            return TogetherSessionView(id = 77)
+        }
+        override suspend fun mine(): List<TogetherSessionView> {
+            asked++
+            return sessions
+        }
+        override suspend fun session(id: Long): TogetherSessionView = error("not here")
+        override suspend fun join(id: Long): TogetherJoin = error("not here")
+        override suspend fun leave(id: Long) = Unit
+        override suspend fun decline(id: Long) {
+            declined += id
+        }
+        override suspend fun invite(id: Long, users: List<Long>) = Unit
+        override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("not here")
+        override suspend fun clock(): Long = 0
+    }
+
+    // The banner shows a session this profile is asked to (and none that it is already in or has left).
+    @Test
+    fun theBannerShowsTheSessionThisProfileIsAskedTo() = runTest {
+        val api = FakeApi(listOf(session(9, TogetherStatus.INVITED), session(10, TogetherStatus.JOINED)))
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(api, "token", meId = 3)
+        invites.check()
+        val shown = invites.current.value
+        assertNotNull(shown)
+        assertEquals(9L, shown!!.sessionId)
+        assertEquals(42L, shown.itemId)
+        assertEquals("Шрек", shown.title)
+        assertEquals("Мама", shown.from.name)
+    }
+
+    // «Позже» only hides the banner: nothing is declined on the server, and the same invitation does not come back with the next check.
+    @Test
+    fun laterOnlyHidesAndDoesNotComeBack() = runTest {
+        val api = FakeApi(listOf(session(9, TogetherStatus.INVITED)))
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(api, "token", meId = 3)
+        invites.check()
+        invites.later()
+        assertNull(invites.current.value)
+        assertTrue("not declined", api.declined.isEmpty())
+        invites.check()
+        assertNull(invites.current.value)
+    }
+
+    // «Смотреть» hands the invitation to the player and hides the banner.
+    @Test
+    fun acceptHidesTheBannerAndGivesTheInvitation() = runTest {
+        val api = FakeApi(listOf(session(9, TogetherStatus.INVITED)))
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(api, "token", meId = 3)
+        invites.check()
+        val taken = invites.accept()
+        assertEquals(9L, taken?.sessionId)
+        assertNull(invites.current.value)
+        assertNull("nothing twice", invites.accept())
+    }
+
+    // `together.invited` shows the banner at once; `together.ended` of that session takes it away; both reach the player's listener.
+    @Test
+    fun eventsShowAndHideTheBanner() = runTest {
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(FakeApi(), "token", meId = 3)
+        val heard = ArrayList<String>()
+        invites.sessionEvents = { heard += it.type }
+        invites.onEvent(
+            ServerEvent(
+                ServerEvent.TOGETHER_INVITED,
+                """{"sessionId":9,"from":{"id":2,"name":"Мама"},"item":{"id":42,"title":"Шрек"},"userIds":[3]}""",
+            ),
+        )
+        assertEquals(9L, invites.current.value?.sessionId)
+        invites.onEvent(ServerEvent(ServerEvent.TOGETHER_CHANGED, """{"sessionId":9,"userIds":[2,3]}"""))
+        invites.onEvent(ServerEvent(ServerEvent.TOGETHER_ENDED, """{"sessionId":9,"userIds":[2,3]}"""))
+        assertNull(invites.current.value)
+        assertEquals(listOf(ServerEvent.TOGETHER_CHANGED, ServerEvent.TOGETHER_ENDED), heard)
+    }
+
+    // Another profile on the same device forgets the last one's invitations.
+    @Test
+    fun aNewProfileForgetsTheOldInvitations() = runTest {
+        val invites = TogetherInvites(backgroundScope)
+        invites.setApi(FakeApi(listOf(session(9, TogetherStatus.INVITED))), "token-a", meId = 3)
+        invites.check()
+        assertNotNull(invites.current.value)
+        invites.setApi(FakeApi(), "token-b", meId = 4)
+        assertNull(invites.current.value)
+    }
+
+    // The sheet: a tap ticks and unticks, a grey face says why, a fourth is not taken, «Позвать» asks the ticked.
+    @Test
+    fun theSheetTicksGreyFacesSayWhyAndCallAsksTheTicked() = runTest {
+        val api = FakeApi()
+        api.people = listOf(
+            TogetherPerson(id = 3, name = "Дядя"),
+            TogetherPerson(id = 4, name = "Саша", ok = false, reason = "детский профиль"),
+            TogetherPerson(id = 5, name = "Тётя"),
+            TogetherPerson(id = 6, name = "Дед"),
+            TogetherPerson(id = 7, name = "Баба"),
+        )
+        val model = TogetherInviteModel(api, itemId = 42, positionSec = 4_360.0) { users ->
+            api.create(42, users)
+        }
+        model.load()
+        assertEquals(5, model.people.size)
+
+        model.toggle(model.people[0])
+        assertEquals(setOf(3L), model.selected)
+        model.toggle(model.people[0])
+        assertTrue(model.selected.isEmpty())
+
+        model.toggle(model.people[1])
+        assertTrue(model.selected.isEmpty())
+        assertEquals(TogetherInviteModel.Reason.Cannot("Саша", "детский профиль"), model.reason)
+
+        model.toggle(model.people[0])
+        model.toggle(model.people[2])
+        model.toggle(model.people[3])
+        assertEquals(3, model.count)
+        model.toggle(model.people[4])
+        assertEquals(TogetherInviteModel.Reason.Full, model.reason)
+        assertEquals(3, model.count)
+
+        val made = model.call()
+        assertEquals(77L, made?.id)
+        assertEquals(listOf(3L, 5L, 6L), api.created)
+    }
+
+    // A refused call keeps the sheet and its ticks, and keeps what the server said.
+    @Test
+    fun aRefusedCallKeepsTheSheet() = runTest {
+        val api = FakeApi()
+        api.people = listOf(TogetherPerson(id = 3, name = "Дядя"))
+        val model = TogetherInviteModel(api, 42, 0.0) { error("closed") }
+        model.load()
+        model.toggle(model.people[0])
+        assertNull(model.call())
+        assertNotNull(model.refusal)
+        assertFalse(model.calling)
+        assertEquals(setOf(3L), model.selected)
+    }
+}

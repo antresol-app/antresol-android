@@ -15,6 +15,8 @@ import app.antresol.ui.cache.JSON_CACHE_DIR
 import app.antresol.core.ways.WaysCatalog
 import app.antresol.mobile.playback.PlaybackConnection
 import app.antresol.mobile.settings.AppSettings
+import app.antresol.mobile.together.TogetherFollower
+import app.antresol.ui.together.TogetherInvites
 import app.antresol.ui.data.DataStoreSessionStore
 import app.antresol.ui.discovery.LanDiscovery
 import app.antresol.ui.image.AntresolImageLoader
@@ -51,6 +53,9 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
 
     /** Antresol servers on the home network for the server screen (UDP probe + mDNS). */
     var serverFinder: ServerFinder = ServerFinder.None
+
+    /** The invitations to watch together, kept up to date while the app is on screen (see [TogetherFollower]). */
+    val togetherInvites = TogetherInvites(appScope)
 
     /** Music and audiobook playback (the Media3 service behind a controller). */
     lateinit var playback: PlaybackConnection
@@ -89,6 +94,7 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
             // The main screens open with what they showed last time, also without the server.
             cache = JsonCache(cacheDir.resolve(JSON_CACHE_DIR)),
         )
+        TogetherFollower(session, appScope, togetherInvites).attach(this)
         playback = PlaybackConnection(this, appScope, settings) { session.client }
         // The last audiobook position must be written before sign-out revokes the token.
         session.beforeSignOut = { playback.stopAndFlush() }

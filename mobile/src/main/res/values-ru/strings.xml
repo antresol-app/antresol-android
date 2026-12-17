@@ -142,4 +142,42 @@
     <string name="pair_setup_rate_limited">Слишком много попыток. Подождите минуту и попробуйте снова.</string>
     <string name="pair_setup_failed">Телевизор не принял настройку. Отсканируйте код ещё раз.</string>
     <string name="pair_setup_sign_in_failed">Телевизор подключён к серверу, но вход не выполнен: %1$s</string>
+
+    <!-- Смотреть вместе -->
+    <string name="together_button">Смотреть вместе</string>
+    <string name="together_capsule">Смотрим вместе</string>
+    <string name="together_speaking">%1$s говорит</string>
+    <string name="together_mic_on">Включить микрофон</string>
+    <string name="together_mic_off">Выключить микрофон</string>
+    <string name="together_mic_denied">Микрофон не разрешён</string>
+    <string name="together_mic_hint">Микрофон не разрешён, вас не слышно. Разрешите его для приложения в настройках системы и нажмите на микрофон снова.</string>
+    <string name="together_mic_settings">Настройки</string>
+    <string name="together_react">Реакции</string>
+    <string name="together_react_send">Реакция %1$s</string>
+    <string name="together_leave">Выйти</string>
+    <string name="together_wait">Ждём: %1$s…</string>
+    <string name="together_start_without">Начать без них</string>
+    <string name="together_start_without_one">Начать без него</string>
+    <string name="together_caption_pause">%1$s ставит паузу</string>
+    <string name="together_caption_play">%1$s продолжает просмотр</string>
+    <string name="together_caption_seek">%1$s перематывает</string>
+    <string name="together_caption_next">%1$s включает следующую серию</string>
+    <string name="together_left">Вы вышли из совместного просмотра</string>
+    <string name="together_ended">Совместный просмотр завершён</string>
+    <string name="together_offline">Нет связи</string>
+    <string name="together_join_failed">Не удалось присоединиться к просмотру: %1$s</string>
+    <string name="together_sheet_title">Смотреть вместе</string>
+    <string name="together_sheet_from">С %1$s</string>
+    <string name="together_sheet_load_failed">Не удалось загрузить список</string>
+    <string name="together_sheet_invite">Позвать (%1$d)</string>
+    <string name="together_sheet_invite_none">Позвать</string>
+    <string name="together_sheet_nobody">Звать некого: в Семье этого сервера больше никого нет</string>
+    <string name="together_sheet_failed">Не удалось позвать: %1$s</string>
+    <string name="together_person_ask">Позвать: %1$s</string>
+    <string name="together_person_cannot">Позвать «%1$s» нельзя: %2$s</string>
+    <string name="together_person_no_reason">нет доступа к этому тайтлу</string>
+    <string name="together_person_full">В просмотре не больше четырёх человек</string>
+    <string name="together_banner_title">%1$s зовёт смотреть «%2$s»</string>
+    <string name="together_banner_watch">Смотреть</string>
+    <string name="together_banner_later">Позже</string>
 </resources>

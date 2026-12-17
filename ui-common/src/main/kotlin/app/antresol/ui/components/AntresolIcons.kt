@@ -43,6 +43,51 @@ object AntresolIcons {
         lineTo(12f, 21f)
     }
 
+    /** The microphone crossed out: it is off (or not allowed). */
+    val MicSlash: ImageVector = lineIcon("MicSlash") {
+        // Capsule, as in [Mic], with the cup and stem
+        moveTo(9f, 6f)
+        arcToRelative(3f, 3f, 0f, false, true, 6f, 0f)
+        lineTo(15f, 11f)
+        arcToRelative(3f, 3f, 0f, false, true, -6f, 0f)
+        close()
+        moveTo(5.5f, 11f)
+        arcToRelative(6.5f, 6.5f, 0f, false, false, 13f, 0f)
+        moveTo(12f, 17.5f)
+        lineTo(12f, 21f)
+        // The slash
+        moveTo(4f, 4f)
+        lineTo(20f, 20f)
+    }
+
+    /** A smiling face: reactions. */
+    val Smile: ImageVector = lineIcon("Smile") {
+        moveTo(12f, 3f)
+        arcToRelative(9f, 9f, 0f, true, true, 0f, 18f)
+        arcToRelative(9f, 9f, 0f, true, true, 0f, -18f)
+        close()
+        // Mouth
+        moveTo(8f, 14f)
+        quadTo(12f, 18f, 16f, 14f)
+        // Eyes
+        moveTo(9f, 9.6f)
+        lineTo(9f, 9.7f)
+        moveTo(15f, 9.6f)
+        lineTo(15f, 9.7f)
+    }
+
+    /** Two circles that overlap: watching together. */
+    val Together: ImageVector = lineIcon("Together") {
+        moveTo(9f, 6f)
+        arcToRelative(6f, 6f, 0f, true, true, 0f, 12f)
+        arcToRelative(6f, 6f, 0f, true, true, 0f, -12f)
+        close()
+        moveTo(15f, 6f)
+        arcToRelative(6f, 6f, 0f, true, true, 0f, 12f)
+        arcToRelative(6f, 6f, 0f, true, true, 0f, -12f)
+        close()
+    }
+
     val Info: ImageVector = lineIcon("Info") {
         moveTo(12f, 3f)
         arcToRelative(9f, 9f, 0f, true, true, 0f, 18f)

@@ -97,6 +97,7 @@ import app.antresol.mobile.settings.AppSettings
 import app.antresol.ui.LoadViewModel
 import app.antresol.ui.cache.CacheModel
 import coil.imageLoader
+import app.antresol.mobile.player.TogetherBanner
 import app.antresol.mobile.ui.LocalBottomBarPadding
 import app.antresol.mobile.ui.LocalMediaUrls
 import app.antresol.mobile.ui.browse.BooksScreen
@@ -573,6 +574,8 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 }
             }
             SnackbarHost(shellSnackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom + BottomBarSpace + miniPlayerSpace))
+            // «Мама зовёт смотреть «Дюна»»: over any page.
+            TogetherBanner(Modifier.align(Alignment.TopCenter))
             AnimatedVisibility(
                 visible = showNowPlaying && playback.current != null,
                 enter = slideInVertically { it },

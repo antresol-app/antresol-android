@@ -118,6 +118,8 @@ fun RoundIconButton(
     glass: Boolean = false,
     tint: Color = if (filled) AntresolColors.LabelInverse else AntresolColors.Label,
     enabled: Boolean = true,
+    /** The button's own colour (the red «leave» of a call); null: by [filled] and [glass]. */
+    containerColor: Color? = null,
 ) {
     Box(
         modifier = modifier
@@ -125,6 +127,7 @@ fun RoundIconButton(
             .clip(CircleShape)
             .background(
                 when {
+                    containerColor != null -> containerColor
                     filled -> AntresolColors.Label
                     glass -> AntresolColors.Glass.copy(alpha = 0.6f)
                     else -> Color.Transparent

@@ -39,6 +39,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
+import app.antresol.core.together.TogetherStatus
+import app.antresol.ui.together.TogetherController
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -109,6 +113,8 @@ fun VideoPlayerScreen(
     onExit: () -> Unit,
     /** «Продолжить на TV»; null: none (the player's activity makes it). */
     sendToTv: SendToTvModel? = null,
+    /** «Смотреть вместе»; null: none (the player's activity makes it). */
+    together: TogetherController? = null,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onBackground() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
@@ -127,7 +133,7 @@ fun VideoPlayerScreen(
             is PlayerPhase.AskResume -> Overlay(viewModel.item, onExit) {
                 ResumePrompt(phase, onChoose = viewModel::chooseResume, onOwnMark = viewModel::chooseOwnMark)
             }
-            PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit, sendToTv)
+            PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit, sendToTv, together)
             is PlayerPhase.UpNext -> UpNextPanel(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
             is PlayerPhase.Failed -> Overlay(viewModel.item, onExit) {
                 FailedPanel(phase.error, onRetry = viewModel::retry, onBack = onExit)
@@ -139,6 +145,9 @@ fun VideoPlayerScreen(
             SendToTvNotice(sendToTv)
             SendToTvSheet(sendToTv)
         }
+        if (together != null) TogetherSheet(together)
+        // An invitation asks over the player too: somebody who is watching alone is asked there.
+        TogetherBanner(Modifier.align(Alignment.TopCenter))
     }
 }
 
@@ -191,6 +200,7 @@ private fun PlayingLayer(
     onPictureInPicture: () -> Unit,
     onExit: () -> Unit,
     sendToTv: SendToTvModel?,
+    together: TogetherController?,
 ) {
     var visible by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf<PlayerMenu?>(null) }
@@ -201,8 +211,10 @@ private fun PlayingLayer(
     var scrubbing by remember { mutableStateOf(false) }
     val choosingSource = viewModel.ways.pickerState() != null
     val choosingTv = sendToTv?.picking == true
-    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource, choosingTv) {
-        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource && !choosingTv) {
+    // The capsule's reactions are open: the controls stay until one is chosen.
+    var reacting by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource, choosingTv, reacting) {
+        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource && !choosingTv && !reacting) {
             delay(CONTROLS_HIDE_MS)
             visible = false
         }
@@ -257,6 +269,8 @@ private fun PlayingLayer(
             Controls(
                 viewModel, canPictureInPicture, onPictureInPicture, onExit,
                 sendToTv = sendToTv,
+                together = together,
+                onReacting = { reacting = it },
                 onMenu = { menu = it },
                 onTouch = touched,
                 onScrubbing = { active ->
@@ -264,6 +278,10 @@ private fun PlayingLayer(
                     if (active) visible = true else touches++
                 },
             )
+        }
+        together?.session?.let { session ->
+            TogetherOverlay(session.view, controlsVisible = visible, onStartWithout = session::startWithout)
+            MicHint(session.view, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
         }
         SkipPills(
             pill = viewModel.skipPill,
@@ -300,6 +318,8 @@ private fun Controls(
     onPictureInPicture: () -> Unit,
     onExit: () -> Unit,
     sendToTv: SendToTvModel?,
+    together: TogetherController?,
+    onReacting: (Boolean) -> Unit,
     onMenu: (PlayerMenu) -> Unit,
     onTouch: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
@@ -322,9 +342,30 @@ private fun Controls(
             }
             // beside picture-in-picture: the other way to watch it elsewhere
             if (sendToTv != null) SendToTvButton(sendToTv, onTouch)
+            if (together != null) TogetherButton(together, onTouch)
             if (canPictureInPicture) {
                 PlayerTopBarTool(MobileIcons.Pip, stringResource(R.string.player_pip), onClick = onPictureInPicture)
             }
+        }
+        // Under the top bar, in the middle: who watches with this profile (the owner's variant A).
+        together?.session?.let { session ->
+            val view = session.view
+            val scope = rememberCoroutineScope()
+            TogetherCapsule(
+                people = view.members.filter { it.status == TogetherStatus.JOINED }.sortedByDescending { it.id == session.myId },
+                speaking = view.speaking,
+                micOn = view.micOn,
+                micDenied = view.micDenied,
+                offline = view.offline,
+                onMic = { onTouch(); scope.launch { session.toggleMic() } },
+                onReact = { emoji -> onTouch(); session.react(emoji) },
+                onLeave = { onTouch(); together.leave() },
+                onPicking = { onReacting(it); onTouch() },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 68.dp),
+            )
         }
         // Centre: skip back, play/pause, skip forward.
         Row(

@@ -8,7 +8,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import app.antresol.core.session.AuthState
+import app.antresol.mobile.player.openTogether
 import app.antresol.mobile.ui.root.AntresolMobileRoot
 import app.antresol.ui.theme.AntresolTheme
 
@@ -44,11 +48,29 @@ class MainActivity : MobileActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == ACTION_SHOW_NOW_PLAYING) app.playback.nowPlayingRequested = true
+        // A link to a watch-together session (`antresol://together/<id>`): the player opens joined.
+        togetherSession(intent)?.let { id ->
+            lifecycleScope.launch {
+                // A cold start: the profile is signed in a moment later.
+                withTimeoutOrNull(SIGN_IN_WAIT_MS) { app.session.state.first { it is AuthState.SignedIn } } ?: return@launch
+                openTogether(this@MainActivity, app, id)
+            }
+        }
+    }
+
+    /** The session a link points to, or null when it is no such link. */
+    private fun togetherSession(intent: Intent?): Long? {
+        val uri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data ?: return null
+        if (uri.scheme != "antresol" || uri.host != "together") return null
+        return uri.pathSegments.firstOrNull()?.toLongOrNull()?.takeIf { it > 0 }
     }
 
     companion object {
         /** The media notification's tap target: open the app on the Now Playing screen. */
         const val ACTION_SHOW_NOW_PLAYING = "app.antresol.mobile.SHOW_NOW_PLAYING"
+
+        /** How long a link to a watch-together session waits for the profile to be signed in (milliseconds). */
+        private const val SIGN_IN_WAIT_MS = 15_000L
 
         /** Restarts the main screen from scratch so a new language reaches every string and server answer. */
         fun restart(activity: ComponentActivity) {

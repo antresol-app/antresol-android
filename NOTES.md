@@ -2239,3 +2239,58 @@ the activity's resources, which are the profile's language. What did leak, fixed
   already were (`TrackLabels.isJustLanguage`, `TrackLabelsTest`).
 - Not changed: neither app draws a card's `logo` anywhere (hero, rows, detail show `card.title`, which the server
   translates), so an addon card is shown exactly as a library card; a logo would be a new feature.
+
+## «Смотреть вместе» on the phone (17.12)
+
+Mirror of the web's (`docs/together.md` of the server, `web/src/together/*`); the phone only, the TV app has
+none of it and carries no WebRTC. Not verified on a device, with a real voice service or with a second client.
+
+- `:core` (`app.antresol.core.together`): the API (`TogetherApi`, `sampleClock`), the data channel's messages
+  (`TogetherProtocol`), the sync rules (`SyncRules`: `expectedPosition`, `correction`, `estimateOffset`) and the `Ducker`.
+- `:ui-common` (`app.antresol.ui.together`): `TogetherModel` is the port of the web's `engine.ts` and knows the player only
+  through `TogetherPlayer` and the voice room only through `RoomClient`, so it is tested without either (`TogetherModelTest`).
+  `VideoTogetherPlayer` adapts `VideoPlayerViewModel`; the view model got a `watcher` (`PlayerWatcher`: the viewer's play,
+  pause, seek and next episode, not the player's own pauses, starts and switches, nor the session's commands, which go through
+  `silently { }`), `positionNowMs()` (a seek or a restart of the stream in flight counts as done), `isSeeking`,
+  `isInBackground` and `playItemTogether`. `TogetherController` is one player's «together» (the button, the sheet, the
+  session), `TogetherInvites` the banner's source, `TogetherInviteModel` the sheet's.
+- `:mobile`: `LiveKitRoomClient` is the only file that knows the voice library (`io.livekit:livekit-android` 2.32.0, from
+  Maven Central plus JitPack for its `audioswitch`, restricted to `com.github.davidliu` in `settings.gradle.kts`; about 12 MB of
+  native code per ABI). `player/{TogetherCapsule,InviteRow,InviteBanner,TogetherOverlay,TogetherHost}.kt` are the screens;
+  `TogetherFollower` keeps `TogetherInvites` up to date while any activity is visible (an event stream of its own, only on a
+  server whose `/api/me/together/config` says `available`, the TV's way of following offers).
+- Audio, so that the voice never touches the film: the voice room plays as `USAGE_VOICE_COMMUNICATION` with the audio mode
+  left at `MODE_NORMAL`, the library's `NoAudioHandler` (it takes no audio focus, sets no mode, changes no route) and no
+  communication-mode workaround; the film's ExoPlayer stays `USAGE_MEDIA` with its own focus (`buildVideoPlayer`). The ducking
+  multiplies the player's volume (`setGain`); the speed nudges of `correction` use `setPlaybackSpeed`.
+- The levels the ducking needs are the RMS of the decoded 16-bit samples of each remote track and of the microphone, read from
+  `AudioTrackSink`s every 50 ms (the server's active-speaker news lags by ~300 ms).
+- The manifest: `RECORD_AUDIO` and `android.hardware.microphone` (not required); the library's `CAMERA`,
+  `FOREGROUND_SERVICE_MEDIA_PROJECTION` and `ScreenCaptureService` are removed (`tools:node="remove"`). The microphone is asked
+  for when a session is started or joined, asynchronously: the room and its data channel come up first and the microphone after
+  (a refusal goes on without it, the capsule shows the crossed microphone and the hint with a way to the app's settings).
+- Invitations: the banner (`InviteBanner`) is over every page and over the player; «Смотреть» opens the player with the
+  session's id and the place the others are at (`VideoPlayerActivity.startTogether`, `firstStartAtMs`), which joins it (a join is
+  repeatable); «Позже» only hides the banner (nothing is declined; it comes again after a restart of the app). A link `antresol://together/<id>` (VIEW, not BROWSABLE) does the same from `MainActivity`.
+- Where the capsule sits: just under the player's top bar, in the middle (the bar holds the title and the tools, a title can be
+  as wide as the picture); it hides with the controls. The reactions open in place of the faces, not as a popover (a phone's
+  picture is too low). The speaker's name shows over the picture only while the controls are hidden.
+- Leaving: the capsule's red button, closing the player and a profile switch leave the session (`POST /leave`); the server
+  closing it shows «Совместный просмотр завершён». The room is joined again for as long as the session lives (2, 5, 10, 20, then
+  every 30 s; it stops on 403/404/410), asking the server for a fresh pass; meanwhile the capsule says «Нет связи» and the
+  server's snapshot is read every 5 s, the film following it.
+- Rules the model keeps (a port of the web's `engine.ts`; the server's `docs/together.md` has the data-channel table): the first
+  load of a title is not buffering and a newcomer puts nothing of its own (it follows the snapshot, and seeks, once it has a
+  picture); a film not started yet is waited for by the arrival `wait`s (the host starts it when everyone joined has a picture);
+  of two places with one seq the server's wins (a peer's own at the same seq is not taken; the loser of a 409 tells the room the
+  server's, marked `server: true`); an action the server did not hear uses up no seq and is put again after the next sync; the
+  next episode is put to the server first and moved to once it took it (403: nobody goes, the room stops at the end, this device
+  says why once); the speed is asked of the player on every beat; a title that has ended stays at its end; speakers and waiters
+  are matched by the room's identity (never by name); a play or pause from a headset, the notification or picture-in-picture is
+  the viewer's and is put.
+- Known gaps: the voice keeps playing while the app is in the background or in picture-in-picture (no foreground service of type
+  microphone, so Android may mute the microphone there); Bluetooth microphones are not routed (no audio mode change); the voice
+  is on the call volume stream (`STREAM_VOICE_CALL`) as `USAGE_VOICE_COMMUNICATION` is, so the volume keys may move the film's
+  volume and not the voice's; echo cancelling is the platform's (the film and the voice come out of the same speaker).
+- Tests: `TogetherModelTest`, `TogetherInvitesTest` (ui-common), `TogetherUiTest` (phone: the capsule, the sheet, the banner, the
+  overlay; screenshots in `mobile/build/screenshots/together-*.png`).

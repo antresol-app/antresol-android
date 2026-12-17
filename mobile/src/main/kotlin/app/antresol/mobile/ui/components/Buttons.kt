@@ -47,6 +47,16 @@ fun GlassPillButton(
     onLongClick: (() -> Unit)? = null,
 ) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Glass, AntresolColors.Label, AntresolColors.GlassBorder, onLongClick)
 
+/** The accent-blue pill with white text: the one «yes» of a sheet or a banner («Позвать (2)», «Смотреть»). */
+@Composable
+fun AccentPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Accent, Color.White, null)
+
 @Composable
 private fun PillButton(
     text: String,

@@ -96,9 +96,17 @@ The answers cover the phone and TV builds.
   `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (music and audiobooks in the background), `POST_NOTIFICATIONS` (phone,
   playback controls), `WAKE_LOCK` (playback), `CHANGE_WIFI_MULTICAST_STATE` (a Wi-Fi multicast lock while
   looking for servers on the home network; no location permission), `CAMERA` (phone only, asked on the
-  «Sign in a TV» screen to read the TV's QR code; the camera is not required, the code can be typed). No microphone
-  permission: the TV's voice search button hands the voice to the system's speech recognizer and the app gets only the
-  text it heard (the button is shown only where the TV has such a recognizer).
+  «Sign in a TV» screen to read the TV's QR code; the camera is not required, the code can be typed), `RECORD_AUDIO`
+  (phone only, asked when the user starts or joins «Watch Together» and again if they tap the crossed-out microphone:
+  the voice goes to the other members of that session, over the user's own server, and nowhere else; it is not
+  recorded or kept, and the permission is not required: without it the film still plays in step and only the voice is
+  missing; `android.hardware.microphone` is declared `required="false"`). The TV app has no microphone permission:
+  its voice search button hands the voice to the system's speech recognizer and the app gets only the text it heard
+  (the button is shown only where the TV has such a recognizer). The voice library's own manifest entries for the camera,
+  screen capture and the media-projection foreground service are removed from the phone manifest (`tools:node="remove"`).
+- Data safety form, for «Watch Together»: voice is collected only while the user is in a session, transmitted to the user's
+  own server and the other members' devices, not shared with anyone else, not stored; the profile's name and photo are
+  shown to the members of the session.
 
 ## TV home screen (Watch Next, the «Antresol» channel): permissions
 

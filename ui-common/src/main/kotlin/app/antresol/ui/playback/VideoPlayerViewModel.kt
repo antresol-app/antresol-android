@@ -393,6 +393,7 @@ open class VideoPlayerViewModel(
         if (place.itemId == currentItemId && !place.next) {
             seekTo(place.positionMs)
         } else {
+            if (silent == 0 && watcher?.onNextItem(place.itemId) == true) return@jump
             finishCurrent()
             start(place.itemId, if (place.next) ResumeMode.FromStart else ResumeMode.Resume)
         }
@@ -475,6 +476,10 @@ open class VideoPlayerViewModel(
             this@VideoPlayerViewModel.playWhenReady = playWhenReady
             // Every pause saves: the user's, headphones unplugged, audio focus lost to a call.
             if (!playWhenReady) viewModelScope.launch { reporter?.flush() }
+            // The viewer's (or a headset's, a call's): not the end of the file, not the player's own load or switch.
+            if (silent == 0 && phase == PlayerPhase.Playing && !isSwitching && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
+                watcher?.onPlayWhenReady(playWhenReady)
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -1104,6 +1109,55 @@ open class VideoPlayerViewModel(
 
     // endregion
 
+    // region Watching together
+
+    /** Told what the viewer does, while a watch-together session is on (see [PlayerWatcher]); null: nobody listens. */
+    var watcher: PlayerWatcher? = null
+
+    /** Above 0 while the player's own logic (or a session's command) changes things: what it does is not the viewer's, so [watcher] is not told. */
+    private var silent = 0
+
+    /** Runs [block] without telling [watcher] of what it does to the player. */
+    internal fun <T> silently(block: () -> T): T {
+        silent++
+        try {
+            return block()
+        } finally {
+            silent--
+        }
+    }
+
+    /** Where the video is on the whole file in milliseconds, as exactly as the player knows it; a seek or a restart of the stream under way counts as done. */
+    fun positionNowMs(): Long = reportedPositionMs()
+
+    /** A seek or a restart of the stream is under way. */
+    val isSeeking: Boolean get() = pendingSeekMs != null || isSwitching
+
+    /** The app is not on screen: the stream is given back and the player is held until it returns. */
+    val isInBackground: Boolean get() = backgrounded || suspendedAtMs != null
+
+    /**
+     * Another title is on in a watch-together session (the next episode, chosen by somebody else): plays it from its start,
+     * as the next episode does. The viewer's own choice goes through [playNext] and tells [watcher].
+     */
+    internal fun playItemTogether(itemId: Long) {
+        if (itemId <= 0 || itemId == currentItemId && phase == PlayerPhase.Playing) return
+        nextEpisode = null
+        nextWayCall = null
+        upNextJob?.cancel()
+        upNextJob = null
+        finishCurrent()
+        silently { start(itemId, ResumeMode.FromStart) }
+    }
+
+    /** The title's length in milliseconds as the player knows it; 0 until it is. */
+    internal fun durationNowMs(): Long = knownDurationMs()
+
+    /** The title has played to its end. */
+    internal val isEnded: Boolean get() = player.playbackState == Player.STATE_ENDED
+
+    // endregion
+
     // region Player control
 
     /** Whether seeks are possible now (a stream is loaded and not being reopened). */
@@ -1127,6 +1181,7 @@ open class VideoPlayerViewModel(
         if (isSwitching) return
         val target = clampTarget(fileMs)
         positionMs = target
+        if (silent == 0) watcher?.onSeek(target)
         seekJob?.cancel()
         val available = player.duration.takeIf { it != C.TIME_UNSET }
         if (current.timeline.needsNewSession(target, available)) {
@@ -1327,6 +1382,11 @@ open class VideoPlayerViewModel(
         nextWayCall = null
         upNextJob?.cancel()
         upNextJob = null
+        if (wayCall == null && silent == 0 && watcher?.onNextItem(next.id) == true) {
+            // a session decides: this stays on its last frame until the server took the move ([playItemTogether]); refused, it stays
+            phase = PlayerPhase.Playing
+            return
+        }
         finishCurrent()
         if (wayCall != null) playNextWay(wayCall) else start(next.id, ResumeMode.Resume)
     }
@@ -1497,7 +1557,7 @@ open class VideoPlayerViewModel(
         backgrounded = true
         if (released || closed) return
         Log.i(PLAYER_LOG, "background at ${currentFileMs()} ms, phase $phase")
-        player.pause()
+        silently { player.pause() }
         if (source == null || isSwitching) return
         if (phase is PlayerPhase.UpNext) {
             upNextJob?.cancel()
@@ -1540,7 +1600,7 @@ open class VideoPlayerViewModel(
         if (closed || released) return
         closed = true
         lastFileMs = currentFileMs()
-        player.pause()
+        silently { player.pause() }
         startJob?.cancel()
         reopenJob?.cancel()
         switchJob?.cancel()
@@ -1661,7 +1721,7 @@ open class VideoPlayerViewModel(
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .build()
         player.setMediaItem(mediaItem, playerStartMs)
-        player.playWhenReady = playWhenReady
+        silently { player.playWhenReady = playWhenReady }
         player.prepare()
         applyTextSelection()
     }

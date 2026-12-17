@@ -147,4 +147,42 @@
     <string name="pair_setup_rate_limited">Too many attempts. Wait a minute and try again.</string>
     <string name="pair_setup_failed">The TV didn’t accept the setup. Scan the code again.</string>
     <string name="pair_setup_sign_in_failed">The TV is connected to the server, but the sign-in didn’t go through: %1$s</string>
+
+    <!-- Watch Together -->
+    <string name="together_button">Watch Together</string>
+    <string name="together_capsule">Watching together</string>
+    <string name="together_speaking">%1$s is speaking</string>
+    <string name="together_mic_on">Turn On Microphone</string>
+    <string name="together_mic_off">Turn Off Microphone</string>
+    <string name="together_mic_denied">Microphone Not Allowed</string>
+    <string name="together_mic_hint">The microphone isn’t allowed, so you can’t be heard. Allow it for this app in the system settings and press the microphone again.</string>
+    <string name="together_mic_settings">Settings</string>
+    <string name="together_react">Reactions</string>
+    <string name="together_react_send">Reaction %1$s</string>
+    <string name="together_leave">Leave</string>
+    <string name="together_wait">Waiting for %1$s…</string>
+    <string name="together_start_without">Start without them</string>
+    <string name="together_start_without_one">Start without them</string>
+    <string name="together_caption_pause">%1$s paused</string>
+    <string name="together_caption_play">%1$s resumed</string>
+    <string name="together_caption_seek">%1$s skipped to another spot</string>
+    <string name="together_caption_next">%1$s started the next episode</string>
+    <string name="together_left">You left Watch Together</string>
+    <string name="together_ended">Watch Together has ended</string>
+    <string name="together_offline">No connection</string>
+    <string name="together_join_failed">Couldn’t join Watch Together: %1$s</string>
+    <string name="together_sheet_title">Watch Together</string>
+    <string name="together_sheet_from">From %1$s</string>
+    <string name="together_sheet_load_failed">Couldn’t load the list</string>
+    <string name="together_sheet_invite">Invite (%1$d)</string>
+    <string name="together_sheet_invite_none">Invite</string>
+    <string name="together_sheet_nobody">There is nobody to invite: no one else is in this server’s Family</string>
+    <string name="together_sheet_failed">Couldn’t invite: %1$s</string>
+    <string name="together_person_ask">Invite %1$s</string>
+    <string name="together_person_cannot">You can’t invite “%1$s”: %2$s</string>
+    <string name="together_person_no_reason">no access to this title</string>
+    <string name="together_person_full">A session holds up to four people</string>
+    <string name="together_banner_title">%1$s invites you to watch “%2$s”</string>
+    <string name="together_banner_watch">Watch</string>
+    <string name="together_banner_later">Later</string>
 </resources>

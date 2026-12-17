@@ -1,5 +1,7 @@
 package app.antresol.core.together
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -10,7 +12,7 @@ import kotlinx.serialization.json.Json
  *
  * | `t`     | fields                       | meaning                                                       |
  * |---------|------------------------------|---------------------------------------------------------------|
- * | `state` | `s`: [TogetherState]         | the position changed (play, pause, seek, speed)               |
+ * | `state` | `s`: [TogetherState], `server`? | the position changed (play, pause, seek, speed, another title); `server: true`: the server's own state, passed on by the loser of a tie |
  * | `react` | `e` (one of [REACTIONS]), `by` | a reaction; it floats up at the left edge for 2 s on every screen |
  * | `wait`  | `by`, `waiting`              | `by` is buffering (or no longer): everyone pauses, «Ждём <имя>…» |
  * | `hello` |                              | a newcomer asks for the state; the answer is a `state`        |
@@ -19,7 +21,16 @@ import kotlinx.serialization.json.Json
 sealed class TogetherMessage {
     @Serializable
     @SerialName("state")
-    data class StateChanged(val s: TogetherState) : TogetherMessage()
+    data class StateChanged(
+        val s: TogetherState,
+        /**
+         * `true` marks the server's own state, passed on by a client whose put the server turned down; at the same seq as the
+         * one held such a state replaces it (a peer's own does not). Left out of the message when it is false.
+         */
+        @OptIn(ExperimentalSerializationApi::class)
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        val server: Boolean = false,
+    ) : TogetherMessage()
 
     @Serializable
     @SerialName("react")

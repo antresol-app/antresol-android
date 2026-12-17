@@ -1,6 +1,10 @@
 package app.antresol.core.events
 
 import app.antresol.core.api.AntresolClient
+import app.antresol.core.together.ItemOrIdSerializer
+import app.antresol.core.together.ProfileOrIdSerializer
+import app.antresol.core.together.TogetherItem
+import app.antresol.core.together.TogetherProfile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
@@ -25,6 +29,15 @@ data class ServerEvent(val type: String, val data: String) {
 
         /** The TV's offer was accepted, declined or replaced: [data] is [SendtoEventData] (the offer's `id`). */
         const val SENDTO_CLEARED = "sendto.cleared"
+
+        /** This profile is asked to watch together: [data] is [TogetherInvitedEventData]. Only the asked get it. */
+        const val TOGETHER_INVITED = "together.invited"
+
+        /** The members or their statuses of a session this profile is in changed: [data] is [TogetherSessionEventData]. */
+        const val TOGETHER_CHANGED = "together.changed"
+
+        /** A session this profile was asked to or in is over: [data] is [TogetherSessionEventData]. */
+        const val TOGETHER_ENDED = "together.ended"
     }
 }
 
@@ -35,6 +48,23 @@ data class ServerEvent(val type: String, val data: String) {
  */
 @Serializable
 data class SendtoEventData(val deviceKey: String, val id: Long)
+
+/**
+ * The data of `together.invited` (`events.Together` of the server): the session, who asks, the title and the profiles
+ * that are asked ([userIds]; the server sends the event to those only). `from` and `item` are objects; a bare id or
+ * name is read too. The session itself is `GET /api/me/together/{id}`.
+ */
+@Serializable
+data class TogetherInvitedEventData(
+    val sessionId: Long,
+    @Serializable(with = ProfileOrIdSerializer::class) val from: TogetherProfile = TogetherProfile(),
+    @Serializable(with = ItemOrIdSerializer::class) val item: TogetherItem = TogetherItem(),
+    val userIds: List<Long> = emptyList(),
+)
+
+/** The data of `together.changed` and `together.ended`: the session and the profiles the event is for. */
+@Serializable
+data class TogetherSessionEventData(val sessionId: Long, val userIds: List<Long> = emptyList())
 
 /**
  * Reads an event stream line by line (the format of server-sent events): `event:` names the next event, `data:`

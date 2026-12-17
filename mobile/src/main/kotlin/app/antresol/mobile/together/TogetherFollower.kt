@@ -7,6 +7,7 @@ import app.antresol.core.events.EventStream
 import app.antresol.core.events.Reconnect
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.SessionManager
+import app.antresol.core.together.TogetherApi
 import app.antresol.core.together.togetherApi
 import app.antresol.ui.together.TogetherInvites
 import java.util.concurrent.atomic.AtomicInteger
@@ -66,18 +67,11 @@ class TogetherFollower(
                     return@collectLatest
                 }
                 val api = client.togetherApi()
-                // A server without the voice service has nothing to follow: no stream is kept for it. The answer is asked
-                // again while the app stays on screen if it could not come (offline).
-                var available = false
-                while (!available) {
-                    try {
-                        available = api.config().available
-                        if (!available) return@collectLatest
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        delay(RETRY_CONFIG_MS)
-                    }
+                // A server without the voice service has nothing to follow: no stream is kept for it, nothing is asked, no
+                // banner is held. The answer is asked again while the app stays on screen only if it could not come (offline).
+                if (!awaitAvailable(api, RETRY_CONFIG_MS)) {
+                    invites.setApi(null, null)
+                    return@collectLatest
                 }
                 invites.setApi(api, who.first, who.second)
                 coroutineScope {
@@ -99,5 +93,21 @@ class TogetherFollower(
 
     private companion object {
         const val RETRY_CONFIG_MS = 30_000L
+    }
+}
+
+/**
+ * Whether the server has the voice service ([TogetherApi.config]): a clear answer (a server without the feature says no, an older
+ * one has no route) is final; a call that could not be made (offline, a failing server) is asked again after [retryMs].
+ */
+internal suspend fun awaitAvailable(api: TogetherApi, retryMs: Long): Boolean {
+    while (true) {
+        try {
+            return api.config().available
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            delay(retryMs)
+        }
     }
 }

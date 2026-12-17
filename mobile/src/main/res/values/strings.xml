@@ -170,9 +170,6 @@
     <string name="together_ended">Watch Together has ended</string>
     <string name="together_offline">No connection</string>
     <string name="together_headphones_hint">Better with headphones</string>
-    <string name="together_setup_title">The voice service isn’t set up</string>
-    <string name="together_setup_message">To watch together, add the voice service to the server’s compose file. The block below already holds this server’s key and secret.</string>
-    <string name="together_setup_copy">Copy</string>
     <string name="together_join_failed">Couldn’t join Watch Together: %1$s</string>
     <string name="together_sheet_title">Watch Together</string>
     <string name="together_sheet_from">From %1$s</string>

@@ -10,18 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,14 +25,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import app.antresol.core.together.TogetherAdmin
 import app.antresol.core.together.expectedPosition
 import app.antresol.core.together.togetherApi
 import app.antresol.mobile.AntresolMobileApp
@@ -142,75 +131,20 @@ internal fun MicHint(view: TogetherView, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * «Смотреть вместе» in the player's top bar, beside «Продолжить на TV»; nothing while the server has no voice service or a
- * session is on, except for an administrator, whose button opens the setup («Голосовой сервис не настроен»), as on the web.
- */
+/** «Смотреть вместе» in the player's top bar, beside «Продолжить на TV»; nothing while the voice service does not answer or a session is on. */
 @Composable
 internal fun TogetherButton(together: TogetherController, onTouch: () -> Unit) {
     LaunchedEffect(together) { together.load() }
-    val setup = !together.canStart && together.canSetup
-    if (!together.canStart && !setup) return
+    if (!together.canStart) return
     PlayerTopBarTool(AntresolIcons.Together, stringResource(R.string.together_button), Modifier.testTag("player-together")) {
         onTouch()
-        if (setup) together.openSetup() else together.openInvite()
+        together.openInvite()
     }
 }
 
-/** The sheet that asks others, or the setup of an administrator, while it is open. */
+/** The sheet that asks others, while it is open. */
 @Composable
 internal fun TogetherSheet(together: TogetherController) {
-    val setup = together.setup
-    if (together.setupOpen && setup != null) SetupSheet(setup, onDismiss = together::closeSetup)
     val invite = together.invite ?: return
     InviteSheet(invite, onDismiss = together::closeInvite, onCalled = together::closeInvite)
-}
-
-/**
- * What an administrator sees where the button would be while the voice service is not there: that it is not set up, why, and
- * the block to add to the server's compose file (it holds this server's own key and secret, so it is for the administrator's
- * eyes and clipboard only).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun SetupSheet(admin: TogetherAdmin, onDismiss: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
-    ) {
-        Column(
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 20.dp).testTag("together-setup"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(stringResource(R.string.together_setup_title), style = Antresol.typography.sectionTitle)
-            val message = stringResource(R.string.together_setup_message)
-            Text(
-                if (admin.reason.isNotEmpty()) "${admin.reason}. $message" else message,
-                style = Antresol.typography.body,
-                color = AntresolColors.LabelSecondary,
-            )
-            SelectionContainer {
-                Text(
-                    admin.block,
-                    style = Antresol.typography.caption.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .background(AntresolColors.BackgroundRaised, AntresolShapes.card)
-                        .padding(12.dp)
-                        .verticalScroll(rememberScrollState()),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                GlassPillButton(
-                    text = stringResource(R.string.together_setup_copy),
-                    onClick = { clipboard.setText(AnnotatedString(admin.block)) },
-                    modifier = Modifier.testTag("together-setup-copy"),
-                )
-            }
-        }
-    }
 }

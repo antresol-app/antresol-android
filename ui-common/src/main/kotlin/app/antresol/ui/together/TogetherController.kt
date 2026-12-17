@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.antresol.core.events.ServerEvent
 import app.antresol.core.events.TogetherSessionEventData
-import app.antresol.core.together.TogetherAdmin
 import app.antresol.core.together.TogetherApi
 import app.antresol.core.together.TogetherJoin
 import app.antresol.core.together.TogetherProfile
@@ -18,7 +17,7 @@ import kotlinx.coroutines.launch
 enum class TogetherEnd { Left, Ended }
 
 /**
- * «Смотреть вместе» in one phone player: whether the button is there (the server has the feature), the sheet that asks
+ * «Смотреть вместе» in one phone player: whether the button is there (the voice service answers), the sheet that asks
  * others, and the session this player is in (a [TogetherModel], made when a session is joined, whether this profile asked
  * the others or was asked). Used on the main thread.
  */
@@ -43,14 +42,6 @@ class TogetherController(
     var available: Boolean by mutableStateOf(false)
         private set
 
-    /** What an administrator needs to set the voice service up, while the server has none (null for anybody else, and when it is there). */
-    var setup: TogetherAdmin? by mutableStateOf(null)
-        private set
-
-    /** The setup sheet is open. */
-    var setupOpen: Boolean by mutableStateOf(false)
-        private set
-
     /** The player's window is a picture-in-picture one: the others' voices are heard there only while the film plays. */
     var inPictureInPicture: Boolean
         get() = watcher.inPictureInPicture
@@ -73,32 +64,22 @@ class TogetherController(
     /** The button: the feature is there, nothing is on, and the player has a library title to ask them to. */
     val canStart: Boolean get() = available && session == null && invite == null && (viewModel.item?.id ?: 0L) > 0L
 
-    /** The button of an administrator on a server without the voice service: it opens the setup instead of the sheet that asks others. */
-    val canSetup: Boolean get() = !available && setup != null && session == null
-
-    /** Once, when the player opens: whether the server has the feature. An older server, or a failed call: no button, no error. */
+    /**
+     * Once, when the player opens: whether the voice service answers. Only then is there a button, for an administrator too (the
+     * setup is in the web's server settings, not here); an older server, or a failed call: no button, no error.
+     */
     suspend fun load() {
         if (loaded) return
         loaded = true
         try {
             val config = api.config()
             available = config.available
-            setup = if (config.available) null else config.admin
         } catch (e: CancellationException) {
             loaded = false
             throw e
         } catch (_: Exception) {
             available = false
-            setup = null
         }
-    }
-
-    fun openSetup() {
-        if (canSetup) setupOpen = true
-    }
-
-    fun closeSetup() {
-        setupOpen = false
     }
 
     /** The button: opens the sheet for the title that plays, from the place it is at. */

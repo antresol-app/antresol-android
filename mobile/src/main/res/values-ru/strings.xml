@@ -165,9 +165,6 @@
     <string name="together_ended">Совместный просмотр завершён</string>
     <string name="together_offline">Нет связи</string>
     <string name="together_headphones_hint">Лучше в наушниках</string>
-    <string name="together_setup_title">Голосовой сервис не настроен</string>
-    <string name="together_setup_message">Чтобы смотреть вместе, добавьте голосовой сервис в compose-файл сервера. Блок ниже уже содержит ключ и секрет этого сервера.</string>
-    <string name="together_setup_copy">Скопировать</string>
     <string name="together_join_failed">Не удалось присоединиться к просмотру: %1$s</string>
     <string name="together_sheet_title">Смотреть вместе</string>
     <string name="together_sheet_from">С %1$s</string>

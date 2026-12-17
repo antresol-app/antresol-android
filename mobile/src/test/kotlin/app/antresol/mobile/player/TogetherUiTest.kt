@@ -337,21 +337,6 @@ class TogetherUiTest {
         compose.onAllNodesWithTag("together-headphones").assertCountEquals(0)
     }
 
-    // An administrator on a server without the voice service sees what is missing and the block to add (it can be copied).
-    @Test
-    fun theSetupSheetSaysWhatIsMissing() {
-        show {
-            SetupSheet(
-                app.antresol.core.together.TogetherAdmin(block = "together-voice:\n  image: example", reason = "Голосовой сервис не отвечает"),
-                onDismiss = {},
-            )
-        }
-        compose.onNodeWithText(string(R.string.together_setup_title)).assertIsDisplayed()
-        compose.onNodeWithText("Голосовой сервис не отвечает. " + string(R.string.together_setup_message)).assertIsDisplayed()
-        compose.onNodeWithText("together-voice:\n  image: example").assertIsDisplayed()
-        compose.onNodeWithText(string(R.string.together_setup_copy)).assertIsDisplayed()
-    }
-
     private fun shot(name: String) {
         compose.waitForIdle()
         val view = compose.activity.window.decorView

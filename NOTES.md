@@ -2273,8 +2273,12 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
 - The levels the ducking needs: each remote track's RMS (decoded 16-bit samples, `AudioTrackSink`, every 50 ms; the server's
   active-speaker news lags by ~300 ms), and this device's own from the sender's statistics (`media-source` `audioLevel` every
   100 ms: after the echo cancelling and noise suppression, never the raw microphone that carries the film). Another member's voice
-  ducks the film only after 200 ms at the threshold (`Ducker(remoteSustainMs = DUCK_REMOTE_SUSTAIN_MS)`; the web and iPhone
-  Duckers have no such wait yet).
+  ducks the film only after 200 ms at the threshold (`Ducker(remoteSustainMs = DUCK_REMOTE_SUSTAIN_MS)`; the iPhone's Ducker has
+  the same wait, the web's has none yet).
+- The feature is off unless the server answers `GET /api/me/together/config` with `available: true` (the voice service is set
+  and answers). Then there is no button (an administrator too: the setup block is in the web's server settings, not in the
+  player), no event stream, no invitation check and no banner; `TogetherFollower` asks once per start of the app's first
+  screen (again every 30 s only while the call itself fails).
 - The manifest: `RECORD_AUDIO` and `android.hardware.microphone` (not required), `MODIFY_AUDIO_SETTINGS` (the audio mode and
   the speaker route; neither the library's nor WebRTC's manifest declares it); the library's `CAMERA`,
   `FOREGROUND_SERVICE_MEDIA_PROJECTION` and `ScreenCaptureService` are removed (`tools:node="remove"`). The microphone is asked

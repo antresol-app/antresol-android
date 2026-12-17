@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import app.antresol.core.api.ServerLanguage
 import app.antresol.core.session.AuthState
 import app.antresol.tv.AntresolTvApp
 import app.antresol.tv.R
@@ -28,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -76,6 +78,9 @@ class HomeChannels(private val app: AntresolTvApp) {
 
     @Volatile private var lastSyncedAt = Long.MIN_VALUE / 2
 
+    /** The language the tiles were last made in (what the server was asked for); null before the first run of this process. */
+    @Volatile private var syncedLanguage: String? = null
+
     private var attached = false
 
     private val _pendingBrowsable = MutableStateFlow<Long?>(null)
@@ -89,10 +94,13 @@ class HomeChannels(private val app: AntresolTvApp) {
         _pendingBrowsable.value = null
     }
 
-    /** The app came to the front. */
+    /**
+     * The app came to the front. A new interface language restarts the app in the same process: the tiles still carry the
+     * titles of the old one, so that start is not held back by [MIN_START_INTERVAL_MS].
+     */
     fun onAppStart() {
         attach()
-        request(force = false)
+        request(force = languageChanged(syncedLanguage, serverLanguage()))
     }
 
     /** Asks for a run soon; runs close together become one. [force]: even when the last run was a moment ago. */
@@ -124,10 +132,12 @@ class HomeChannels(private val app: AntresolTvApp) {
 
     /** Runs the job now (also called by the periodic worker, [fromWorker]). */
     suspend fun runNow(fromWorker: Boolean = false): HomeSyncResult {
+        val language = serverLanguage()
         val result = withContext(Dispatchers.IO) { sync.run() }
         when (result) {
             is HomeSyncResult.Synced -> {
                 lastSyncedAt = SystemClock.elapsedRealtime()
+                syncedLanguage = language
                 if (!fromWorker) HomeChannelsWork.ensurePeriodic(app)
                 result.channelState?.let { channel ->
                     if (channel.browsable) {
@@ -142,6 +152,9 @@ class HomeChannels(private val app: AntresolTvApp) {
         }
         return result
     }
+
+    /** The language the server is asked for now (the same one the client's `Accept-Language` carries). */
+    private fun serverLanguage(): String = ServerLanguage.from(Locale.getDefault().toLanguageTag())
 
     private fun identity(state: AuthState): String? = when (state) {
         AuthState.Starting -> null
@@ -178,6 +191,9 @@ class HomeChannels(private val app: AntresolTvApp) {
         const val DEBOUNCE_MS = 2_000L
         const val MIN_START_INTERVAL_MS = 5 * 60_000L
         private const val MAX_IMAGE_BYTES = 12L * 1024 * 1024
+
+        /** True when tiles made in [synced] are in another language than [now] (nothing made yet is not a change). */
+        internal fun languageChanged(synced: String?, now: String): Boolean = synced != null && synced != now
     }
 }
 

@@ -24,6 +24,7 @@ work = "2.10.5"
 benchmark = "1.4.1"
 profileinstaller = "1.4.1"
 uiautomator = "2.3.0"
+livekit = "2.32.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -65,6 +66,8 @@ androidx-media3-session = { module = "androidx.media3:media3-session", version.r
 androidx-media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 androidx-media3-test-utils = { module = "androidx.media3:media3-test-utils", version.ref = "media3" }
 androidx-media3-test-utils-robolectric = { module = "androidx.media3:media3-test-utils-robolectric", version.ref = "media3" }
+# The voice room of «Смотреть вместе» (phone app only; Apache-2.0). Its audio-routing helper comes from JitPack (see settings.gradle.kts).
+livekit-android = { module = "io.livekit:livekit-android", version.ref = "livekit" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

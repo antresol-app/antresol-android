@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -8,6 +9,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- «Sign in a TV»: reads the TV's QR code on the device (asked only on that screen). -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- «Смотреть вместе»: the voice of the person watching; asked when a session starts, and the film goes on without it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The voice library declares a screen-capture service and its foreground-service permission; the app shares no screen. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
 
     <!-- Phones and tablets without a camera can still type the TV's code. -->
     <uses-feature
@@ -16,6 +21,10 @@
     <!-- The CAMERA permission otherwise implies a required rear camera. -->
     <uses-feature
         android:name="android.hardware.camera"
+        android:required="false" />
+    <!-- RECORD_AUDIO would otherwise make a microphone required; a device without one still plays and watches together. -->
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
     <!-- The players lock to landscape (sensorLandscape), which Play reads as a required landscape screen and
          which would hide the app from portrait-only devices. Every phone can show landscape; nothing else needs it. -->
@@ -44,6 +53,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- `antresol://together/{id}`: an invitation to watch together (a notification of the server's, `adb shell am start -d`).
+                 Not BROWSABLE: a web page cannot start it. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="antresol" android:host="together" />
+            </intent-filter>
         </activity>
 
         <!-- Landscape video; handles its own rotation and picture-in-picture resizes. -->
@@ -71,6 +87,11 @@
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Antresol" />
+
+        <!-- Screen sharing is not used: the voice library's service for it is left out of the app. -->
+        <service
+            android:name="io.livekit.android.room.track.screencapture.ScreenCaptureService"
+            tools:node="remove" />
 
         <!-- Music and audiobooks in the background, with the system media notification. -->
         <service

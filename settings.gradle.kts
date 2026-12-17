@@ -11,6 +11,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The voice library (livekit-android) takes its audio-routing helper from JitPack, a fork of Twilio's AudioSwitch pinned
+        // by commit. Nothing else comes from there: the group is the only one this repository may serve.
+        maven("https://jitpack.io") { content { includeGroup("com.github.davidliu") } }
     }
 }
 

@@ -82,6 +82,8 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    // The voice of «Смотреть вместе»: WebRTC with its native libraries, so the phone app only (the TV app has no microphone use).
+    implementation(libs.livekit.android)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     testImplementation(libs.junit)

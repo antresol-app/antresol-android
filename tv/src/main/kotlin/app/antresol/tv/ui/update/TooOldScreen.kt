@@ -35,7 +35,7 @@ object TooOldTags {
 }
 
 /**
- * «Обновите Антресоль»: the server no longer serves this app's level, so nothing else is shown. One pill, focused at once:
+ * «Обновите Antresol»: the server no longer serves this app's level, so nothing else is shown. One pill, focused at once:
  * «Открыть Google Play» (or «Открыть GitHub» for an install not from Play, [fromPlay] false). Back leaves the app.
  */
 @Composable

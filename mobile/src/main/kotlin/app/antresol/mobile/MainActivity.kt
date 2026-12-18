@@ -39,7 +39,7 @@ class MainActivity : MobileActivity() {
                 ServerUpdateHost(app.updates.server)
                 val tooOld by ClientProtocol.tooOld.collectAsStateWithLifecycle()
                 if (tooOld) {
-                    // The server no longer serves this app: «Обновите Антресоль» in place of everything.
+                    // The server no longer serves this app: «Обновите Antresol» in place of everything.
                     TooOldScreen(
                         fromPlay = InstallOrigin.isFromPlay(this@MainActivity),
                         onOpen = { InstallOrigin.openUpdatePage(this@MainActivity) },

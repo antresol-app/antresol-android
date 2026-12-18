@@ -2377,14 +2377,14 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   `UpdateBannerTest` (mobile), `UpdateCardTest` (TV, D-pad).
 - Not seen on a device: Play's real dialogs (only an internal-testing release with a higher version code shows them).
 
-## «Обновите Антресоль»: the client protocol (18.12)
+## «Обновите Antresol»: the client protocol (18.12)
 
 - Every call to the server says `X-Antresol-Client: android/1.0.0 proto=1` (`androidtv/…` on the TV;
   `core/api/ClientProtocol`, set in each `Application.onCreate`, added by `AntresolHeadersInterceptor`). `ClientProtocol.LEVEL`
   is the level this app speaks.
 - The server refuses an app below its platform's `minClientProto` with `426 {"error":"client_too_old"}` on any `/api/` call
   and lists the levels in `/api/about`. Either one sets `ClientProtocol.tooOld`, and each `MainActivity` shows a full-screen
-  «Обновите Антресоль» (`TooOldScreen`, phone and TV) in place of everything: logo tile, title, one line, one pill «Открыть
+  «Обновите Antresol» (`TooOldScreen`, phone and TV) in place of everything: logo tile, title, one line, one pill «Открыть
   Google Play» (focused on the TV), or «Открыть GitHub» for an install not from Play. Back on the TV leaves the app.
 - When to raise `LEVEL`: with the server's `minClientProto` (its docs/apps.md), when the server drops something the older
   apps need.

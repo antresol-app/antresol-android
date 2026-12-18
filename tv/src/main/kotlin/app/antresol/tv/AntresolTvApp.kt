@@ -130,7 +130,7 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Антресоль»).
+        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Antresol»).
         app.antresol.core.api.ClientProtocol.identify(DeviceInfo.ANDROID_TV, BuildConfig.VERSION_NAME)
         // Debug builds name the disk and network work done on the main thread (a frozen box starts with a slow main thread).
         if (BuildConfig.DEBUG) {

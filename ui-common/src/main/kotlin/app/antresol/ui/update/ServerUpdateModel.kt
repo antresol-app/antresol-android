@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
  * release for an app not installed from Play ([open] gets null for Play, the release page otherwise).
  *
  * The same answer carries the lowest client protocol level of each platform: an app below it is too old
- * ([ClientProtocol.tooOld], «Обновите Антресоль»).
+ * ([ClientProtocol.tooOld], «Обновите Antresol»).
  *
  * Asked on each return to the app, at most every [checkEveryMs]; again on the next return while no server answered.
  */

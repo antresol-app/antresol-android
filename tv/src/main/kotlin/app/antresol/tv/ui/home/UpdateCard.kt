@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +31,7 @@ object UpdateCardTags {
     const val CARD = "update-card"
     const val UPDATE = "update/now"
     const val LATER = "update/later"
+    const val TEXTS = "update-texts"
 
     /** The keys of the card's buttons in [state] (a focus on one that is gone moves back to the hero). */
     fun buttons(state: UpdateBanner): Set<String> =
@@ -52,16 +53,18 @@ fun UpdateCard(
 ) {
     val offer = state as? UpdateBanner.Available ?: return
     Row(
+        // The rows' width (the screen's padding on both sides); words and pills packed at its start, so Down from the hero
+        // reaches «Обновить».
         modifier = modifier
-            .widthIn(max = 860.dp)
+            .fillMaxWidth()
+            .testTag(UpdateCardTags.CARD)
             .background(AntresolColors.Glass, AntresolShapes.sheet)
             .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.sheet)
-            .padding(horizontal = 26.dp, vertical = 16.dp)
-            .testTag(UpdateCardTags.CARD),
+            .padding(horizontal = 26.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.weight(1f, fill = false).testTag(UpdateCardTags.TEXTS), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(updateTitle(offer), style = Antresol.typography.title, color = AntresolColors.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(updateDetail(offer), style = Antresol.typography.caption, color = AntresolColors.LabelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

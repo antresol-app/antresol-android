@@ -55,10 +55,10 @@ fun UpdateBannerCard(
         modifier = modifier
             .padding(horizontal = PageGutter, vertical = 8.dp)
             .fillMaxWidth()
+            .testTag(UpdateBannerTags.BANNER)
             .background(AntresolColors.Glass, AntresolShapes.card)
             .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.card)
             .padding(14.dp)
-            .testTag(UpdateBannerTags.BANNER)
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

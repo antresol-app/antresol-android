@@ -87,6 +87,9 @@ class FakeServer {
      */
     @Volatile var logos: Boolean = false
 
+    /** `/api/about`'s `androidApp` (the apps' latest release, for «Доступно обновление»); null: the server knows none. */
+    @Volatile var appRelease: String? = null
+
     /** The logos named by [logos] answer 404 (a logo that cannot load: the title stays text). */
     @Volatile var logosBroken: Boolean = false
 
@@ -355,6 +358,10 @@ class FakeServer {
         if (path.startsWith("/api/trailers/")) return trailer(method, path, query)
         return when {
             path == "/api/health" -> json("""{"ok":true,"serverId":"$SERVER_ID","version":"1.5.0"}""")
+            path == "/api/about" -> json(
+                """{"version":"1.5.0","commit":"x","license":"AGPL-3.0-or-later","minClientProto":{"android":1,"androidtv":1}""" +
+                    (appRelease?.let { ""","androidApp":$it""" } ?: "") + "}",
+            )
             path == "/api/setup" -> json("""{"needsSetup":false}""")
             path == "/api/profiles" -> json(
                 """[{"id":1,"name":"Alex","avatar":"grad-3","hasPassword":false}""" +

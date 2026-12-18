@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** «Обновите Антресоль» on the TV: one focused pill, OK opens the store. Screenshots: `tv/build/screenshots/too-old-*.png`. */
+/** «Обновите Antresol» on the TV: one focused pill, OK opens the store. Screenshots: `tv/build/screenshots/too-old-*.png`. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -33,7 +33,7 @@ class TooOldScreenTest {
     fun theOnePillIsFocusedAndOkOpensPlay() {
         var opened = 0
         compose.setContent { AntresolTvTheme { TooOldScreen(fromPlay = true, onOpen = { opened++ }, onBack = {}) } }
-        compose.onNodeWithText("Обновите Антресоль").assertIsDisplayed()
+        compose.onNodeWithText("Обновите Antresol").assertIsDisplayed()
         compose.onNodeWithText("Открыть Google Play").assertIsDisplayed()
         compose.onNodeWithTag(TooOldTags.OPEN).assertIsFocused()
         shot("too-old-tv")

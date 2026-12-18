@@ -397,8 +397,8 @@
     <string name="update_restart">Перезапустить</string>
     <string name="update_available_version">Доступно обновление (%1$s · %2$d)</string>
     <string name="update_available_detail_github">Новая версия Antresol вышла на GitHub.</string>
-    <!-- «Обновите Антресоль»: the server no longer serves this app's client protocol level (full screen, phone and TV) -->
-    <string name="too_old_title">Обновите Антресоль</string>
+    <!-- «Обновите Antresol»: the server no longer serves this app's client protocol level (full screen, phone and TV) -->
+    <string name="too_old_title">Обновите Antresol</string>
     <string name="too_old_detail">Эта версия приложения слишком старая для вашего сервера. Установите новую, чтобы смотреть дальше.</string>
     <string name="too_old_open_play">Открыть Google Play</string>
     <string name="too_old_open_github">Открыть GitHub</string>

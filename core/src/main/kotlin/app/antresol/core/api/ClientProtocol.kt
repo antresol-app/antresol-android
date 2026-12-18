@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * The client protocol (the server's docs/apps.md, «Updates of the apps and "too old"»): every call to the server says
  * `X-Antresol-Client: androidtv/1.0.0 proto=1`; a server that no longer serves this level answers `426` with
  * `{"error":"client_too_old"}` (and lists the lowest level of each platform in `/api/about`), and the app shows
- * «Обновите Антресоль» instead of failing call by call.
+ * «Обновите Antresol» instead of failing call by call.
  */
 object ClientProtocol {
     /**

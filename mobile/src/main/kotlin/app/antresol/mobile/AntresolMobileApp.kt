@@ -89,7 +89,7 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Антресоль»).
+        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Antresol»).
         app.antresol.core.api.ClientProtocol.identify(DeviceInfo.ANDROID, BuildConfig.VERSION_NAME)
         settings = AppSettings(this)
         serverFinder = LanDiscovery(this, unicastHosts = ::lastServerHost)

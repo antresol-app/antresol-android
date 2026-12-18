@@ -14,7 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** «Доступно обновление» from the release the server knows, and «Обновите Антресоль» from its levels. */
+/** «Доступно обновление» from the release the server knows, and «Обновите Antresol» from its levels. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ServerUpdateModelTest {
     private val page = "https://github.com/antresol-app/antresol-android/releases/tag/v1.1.0"

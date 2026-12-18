@@ -17,7 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** «Обновите Антресоль» on the phone: one button opens the store. Screenshots: `mobile/build/screenshots/too-old-*.png`. */
+/** «Обновите Antresol» on the phone: one button opens the store. Screenshots: `mobile/build/screenshots/too-old-*.png`. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], qualifiers = "ru-w393dp-h852dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -31,7 +31,7 @@ class TooOldScreenTest {
     fun theButtonOpensPlay() {
         var opened = 0
         compose.setContent { AntresolTheme { TooOldScreen(fromPlay = true, onOpen = { opened++ }) } }
-        compose.onNodeWithText("Обновите Антресоль").assertIsDisplayed()
+        compose.onNodeWithText("Обновите Antresol").assertIsDisplayed()
         shot("too-old-phone")
         compose.onNodeWithText("Открыть Google Play").performClick()
         assertEquals(1, opened)

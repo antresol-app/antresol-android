@@ -386,7 +386,7 @@
     <string name="family_mark_watched">просмотрено</string>
     <!-- «Доступно обновление» (app.antresol.ui.update): the banner on Home, phone (Play's in-app updates or the server's release) and TV (the server's release) -->
     <string name="update_available">Доступно обновление</string>
-    <string name="update_available_detail">Новая версия Antresol уже в Google Play.</string>
+    <string name="update_available_detail">Новая версия Antresol готова к установке.</string>
     <string name="update_required_detail">Это важное обновление: установите его, чтобы продолжить пользоваться Antresol.</string>
     <string name="update_now">Обновить</string>
     <string name="update_later">Позже</string>
@@ -396,7 +396,6 @@
     <string name="update_downloaded_detail">Перезапустите Antresol, чтобы завершить обновление.</string>
     <string name="update_restart">Перезапустить</string>
     <string name="update_available_version">Доступно обновление (%1$s · %2$d)</string>
-    <string name="update_available_detail_github">Новая версия Antresol вышла на GitHub.</string>
     <!-- «Обновите Antresol»: the server no longer serves this app's client protocol level (full screen, phone and TV) -->
     <string name="too_old_title">Обновите Antresol</string>
     <string name="too_old_detail">Эта версия приложения слишком старая для вашего сервера. Установите новую, чтобы смотреть дальше.</string>

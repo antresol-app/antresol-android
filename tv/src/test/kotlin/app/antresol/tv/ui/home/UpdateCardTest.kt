@@ -43,7 +43,7 @@ class UpdateCardTest {
         }
         // The TV's version code is the phone's plus a million: the build number shown is the release's.
         compose.onNodeWithText("Доступно обновление (1.0.0 · 93)").assertIsDisplayed()
-        compose.onNodeWithText("Новая версия Antresol уже в Google Play.").assertIsDisplayed()
+        compose.onNodeWithText("Новая версия Antresol готова к установке.").assertIsDisplayed()
         compose.onNodeWithTag(UpdateCardTags.UPDATE).requestFocus().assertIsFocused()
         shot("update-card-tv")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -54,7 +54,7 @@ class UpdateCardTest {
 
         state = UpdateBanner.Available(1_000_093, required = false, versionName = "1.0.0", fromGitHub = true)
         compose.waitForIdle()
-        compose.onNodeWithText("Новая версия Antresol вышла на GitHub.").assertIsDisplayed()
+        compose.onNodeWithText("Новая версия Antresol готова к установке.").assertIsDisplayed()
 
         state = UpdateBanner.Hidden
         compose.waitForIdle()

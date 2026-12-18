@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -89,9 +88,6 @@ class TvUpdateHomeUiTest {
         )
         assertEquals(ScreenPaddingH.value, card.left.value, 0.5f)
         assertEquals(hero.left.value, card.left.value, 0.5f)
-        // As wide as the rows: the screen's padding on the right too.
-        val root = compose.onRoot().getBoundsInRoot()
-        assertEquals(ScreenPaddingH.value, (root.right - card.right).value, 0.5f)
         // The words and the pills share a centre line.
         assertTrue("$title vs $update", abs(centre(title) - centre(update)) <= 1f)
         shot("update-card-tv-home")

@@ -14,15 +14,10 @@ fun updateTitle(state: UpdateBanner.Available): String = state.versionName?.let 
     stringResource(R.string.update_available_version, it, state.versionCode % TV_VERSION_CODE_OFFSET)
 } ?: stringResource(R.string.update_available)
 
-/** The line under the title: an important update, a new version on Google Play, or on GitHub. */
+/** The line under the title: an important update, or one neutral line whatever the install's source («Обновить» knows where to go). */
 @Composable
-fun updateDetail(state: UpdateBanner.Available): String = stringResource(
-    when {
-        state.required -> R.string.update_required_detail
-        state.fromGitHub -> R.string.update_available_detail_github
-        else -> R.string.update_available_detail
-    },
-)
+fun updateDetail(state: UpdateBanner.Available): String =
+    stringResource(if (state.required) R.string.update_required_detail else R.string.update_available_detail)
 
 /** Put once in an activity's content: asks [model] on each return to the app. Draws nothing. */
 @Composable

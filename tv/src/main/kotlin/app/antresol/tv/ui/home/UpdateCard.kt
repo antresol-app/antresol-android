@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,10 +52,8 @@ fun UpdateCard(
 ) {
     val offer = state as? UpdateBanner.Available ?: return
     Row(
-        // The rows' width (the screen's padding on both sides); words and pills packed at its start, so Down from the hero
-        // reaches «Обновить».
+        // As wide as its words and pills (like the hero's buttons), on the screen's padding: Down from the hero reaches «Обновить».
         modifier = modifier
-            .fillMaxWidth()
             .testTag(UpdateCardTags.CARD)
             .background(AntresolColors.Glass, AntresolShapes.sheet)
             .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.sheet)

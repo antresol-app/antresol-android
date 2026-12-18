@@ -86,7 +86,7 @@ class TogetherController(
     fun openInvite() {
         val itemId = viewModel.item?.id ?: return
         if (session != null || invite != null || itemId <= 0) return
-        invite = TogetherInviteModel(api, itemId, viewModel.positionNowMs() / 1000.0) { users ->
+        invite = TogetherInviteModel(api, itemId, viewModel.positionNowMs() / 1000.0, TogetherInviteModel.itemLine(viewModel.item)) { users ->
             val created = api.create(itemId, users)
             // Ask the room's pass as a member of it, the way every other profile does.
             begin(api.join(created.id))

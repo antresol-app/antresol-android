@@ -1,6 +1,8 @@
 package app.antresol.ui.together
 
 import app.antresol.core.events.ServerEvent
+import app.antresol.core.model.ItemDetail
+import app.antresol.core.model.Kind
 import app.antresol.core.together.TogetherApi
 import app.antresol.core.together.TogetherConfig
 import app.antresol.core.together.TogetherItem
@@ -230,5 +232,73 @@ class TogetherInvitesTest {
         assertNotNull(model.refusal)
         assertFalse(model.calling)
         assertEquals(setOf(3L), model.selected)
+    }
+
+    // Nobody is picked when the sheet opens: the count is 0, there is nothing to call, and «Позвать» refuses to start.
+    @Test
+    fun nobodyIsPickedWhenTheSheetOpens() = runTest {
+        val api = FakeApi()
+        api.people = listOf(TogetherPerson(id = 3, name = "Дядя"), TogetherPerson(id = 4, name = "Тётя"))
+        var started = 0
+        val model = TogetherInviteModel(api, itemId = 42, positionSec = 0.0) { users ->
+            started++
+            api.create(42, users)
+        }
+        assertEquals(0, model.count)
+        assertTrue(model.selected.isEmpty())
+        assertFalse(model.canCall)
+        model.load()
+        assertEquals(2, model.people.size)
+        assertEquals(0, model.count)
+        assertTrue(model.selected.isEmpty())
+        assertFalse(model.canCall)
+        assertNull(model.call())
+        assertEquals(0, started)
+        assertNull(api.created)
+
+        model.toggle(model.people[0])
+        assertEquals(1, model.count)
+        assertTrue(model.canCall)
+        model.toggle(model.people[0])
+        assertEquals(0, model.count)
+        assertFalse(model.canCall)
+    }
+
+    // A grey face is never picked, so it never makes the call possible.
+    @Test
+    fun aGreyFaceDoesNotEnableTheCall() = runTest {
+        val api = FakeApi()
+        api.people = listOf(TogetherPerson(id = 4, name = "Саша", ok = false, reason = "детский профиль"))
+        val model = TogetherInviteModel(api, itemId = 42, positionSec = 0.0) { api.create(42, it) }
+        model.load()
+        model.toggle(model.people[0])
+        assertEquals(0, model.count)
+        assertFalse(model.canCall)
+        assertNull(model.call())
+    }
+
+    // The sheet says where the others come in: «С 5:07», «С 1:12:40».
+    @Test
+    fun theSheetSaysFromWhere() = runTest {
+        val short = TogetherInviteModel(FakeApi(), itemId = 42, positionSec = 307.4) { error("n/a") }
+        assertEquals("5:07", short.fromClock)
+        val long = TogetherInviteModel(FakeApi(), itemId = 42, positionSec = 4_360.0) { error("n/a") }
+        assertEquals("1:12:40", long.fromClock)
+        val start = TogetherInviteModel(FakeApi(), itemId = 42, positionSec = 0.0) { error("n/a") }
+        assertEquals("0:00", start.fromClock)
+    }
+
+    // The line under the title: an episode as «Сезон 1, серия 5 · Серия · Сериал», anything else by its title.
+    @Test
+    fun theLineNamesThePlayingItem() {
+        val episode = ItemDetail(id = 7, kind = Kind.EPISODE, title = "The Good Life", subtitle = "Billions · Season 1, episode 5")
+        assertEquals("Season 1, episode 5 · The Good Life · Billions", TogetherInviteModel.itemLine(episode))
+        val movie = ItemDetail(id = 8, kind = Kind.MOVIE, title = "Dune", subtitle = "Sci-Fi · Adventure")
+        assertEquals("Dune", TogetherInviteModel.itemLine(movie))
+        // an episode whose series could not be found: the server leaves the subtitle empty
+        assertEquals("The Good Life", TogetherInviteModel.itemLine(episode.copy(subtitle = "")))
+        // an episode named as its series is not said twice
+        assertEquals("Season 1, episode 1 · Billions", TogetherInviteModel.itemLine(episode.copy(title = "Billions", subtitle = "Billions · Season 1, episode 1")))
+        assertEquals("", TogetherInviteModel.itemLine(null))
     }
 }

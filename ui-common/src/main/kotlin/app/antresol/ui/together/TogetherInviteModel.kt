@@ -3,9 +3,12 @@ package app.antresol.ui.together
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.antresol.core.model.ItemDetail
+import app.antresol.core.model.Kind
 import app.antresol.core.together.TogetherApi
 import app.antresol.core.together.TogetherPerson
 import app.antresol.core.together.TogetherSessionView
+import app.antresol.ui.format.Durations
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -19,6 +22,8 @@ class TogetherInviteModel(
     val itemId: Long,
     /** Where the film is now, in seconds: «с 1:12:40». */
     val positionSec: Double,
+    /** What plays, as one line under the sheet's title (see [itemLine]); empty when it is not known. */
+    val itemLine: String = "",
     /** Asks [people] to [itemId] and takes this profile into it: the new session. */
     private val start: suspend (List<Long>) -> TogetherSessionView,
 ) {
@@ -56,8 +61,14 @@ class TogetherInviteModel(
     var calling: Boolean by mutableStateOf(false)
         private set
 
-    /** «Позвать (N)». */
+    /** «Позвать (N)»: nobody is picked when the sheet opens, so it starts at 0 (and the button is off). */
     val count: Int get() = selected.size
+
+    /** There is somebody to ask, and no call is under way: the button is on. */
+    val canCall: Boolean get() = count > 0 && !calling
+
+    /** The clock of [positionSec], as «С 5:07» shows it. */
+    val fromClock: String get() = Durations.clock((positionSec * 1000).toLong())
 
     suspend fun load() {
         loading = true
@@ -116,5 +127,20 @@ class TogetherInviteModel(
     companion object {
         /** A session holds four, this profile included. */
         const val MAX_ASKED = 3
+
+        /**
+         * What plays, in one line: an episode as «Сезон 1, серия 5 · Название серии · Сериал» (the server's subtitle of an
+         * episode is «Сериал · Сезон 1, серия 5»), anything else by its title; empty when nothing is known.
+         */
+        fun itemLine(item: ItemDetail?): String {
+            item ?: return ""
+            if (item.kind != Kind.EPISODE) return item.title
+            val parts = item.subtitle.split(SEPARATOR)
+            val series = parts.first()
+            val label = parts.drop(1).joinToString(SEPARATOR)
+            return listOf(label, item.title, series).filter { it.isNotBlank() }.distinct().joinToString(SEPARATOR)
+        }
+
+        private const val SEPARATOR = " · "
     }
 }

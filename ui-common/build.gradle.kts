@@ -60,6 +60,9 @@ dependencies {
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    // In-app updates from Google Play (app.antresol.ui.update); never called on a sideloaded install.
+    implementation(libs.play.app.update)
+    implementation(libs.play.app.update.ktx)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)

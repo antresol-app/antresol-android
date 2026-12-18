@@ -380,4 +380,15 @@
     <string name="family_back_to_my_mark">Back to my mark %1$s</string>
     <string name="family_stopped_at">%1$s: %2$s — continue from here</string>
     <string name="family_mark_watched">watched</string>
+    <!-- In-app updates from Google Play (app.antresol.ui.update): the banner on Home, phone and TV -->
+    <string name="update_available">Update available</string>
+    <string name="update_available_detail">A new version of Antresol is ready on Google Play.</string>
+    <string name="update_required_detail">This update is important: install it to keep using Antresol.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_downloading_percent">Downloading the update… %1$d%%</string>
+    <string name="update_downloaded">Update downloaded</string>
+    <string name="update_downloaded_detail">Restart Antresol to finish the update.</string>
+    <string name="update_restart">Restart</string>
 </resources>

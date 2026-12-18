@@ -25,6 +25,7 @@ benchmark = "1.4.1"
 profileinstaller = "1.4.1"
 uiautomator = "2.3.0"
 livekit = "2.32.0"
+playAppUpdate = "2.1.0"
 
 [libraries]
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -68,6 +69,10 @@ androidx-media3-test-utils = { module = "androidx.media3:media3-test-utils", ver
 androidx-media3-test-utils-robolectric = { module = "androidx.media3:media3-test-utils-robolectric", version.ref = "media3" }
 # The voice room of «Смотреть вместе» (phone app only; Apache-2.0). Its audio-routing helper comes from JitPack (see settings.gradle.kts).
 livekit-android = { module = "io.livekit:livekit-android", version.ref = "livekit" }
+# Google Play's in-app updates (the «Доступно обновление» banner). Talks only to the Play Store app on the device and is
+# used only when the app was installed from Google Play (see NOTES.md "In-app updates").
+play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
+play-app-update-ktx = { module = "com.google.android.play:app-update-ktx", version.ref = "playAppUpdate" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

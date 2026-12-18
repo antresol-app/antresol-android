@@ -2260,7 +2260,7 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   `TogetherFollower` keeps `TogetherInvites` up to date while any activity is visible (an event stream of its own, only on a
   server whose `/api/me/together/config` says `available`, the TV's way of following offers).
 - Audio (`AudioRoute`, `LiveKitRoomClient`): the library's `NoAudioHandler` (no audio focus, no mode, no route of its own) and no
-  communication-mode workaround; `AudioRoute` sets the system side for as long as the room is up and gives it back on leaving.
+  communication-mode workaround; `AudioRoute` sets the system side for as long as the room is up and the app in front (given back while it is away) and on leaving.
   Without a headset (wired, USB, Bluetooth, hearing aid) the session runs in `MODE_IN_COMMUNICATION` with the communication device
   set to the built-in speaker (`setCommunicationDevice` from Android 12, `setSpeakerphoneOn` below), the voices are
   `USAGE_VOICE_COMMUNICATION` (so not the earpiece) and the platform's echo canceller and noise suppressor are asked for on every
@@ -2314,9 +2314,10 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
 - Away: with the app in the background (another app, the lock screen) the microphone is muted (Android silences it without a
   foreground service of type microphone, and the face would look live), stays muted on the way back and shows crossed out, and the
   others' voices are held (the room goes on: data, the film's place, the picture); in a picture-in-picture window the voices are
-  heard while the film plays, and held while it does not (`TogetherPlayer.away`).
-- An administrator on a server without the voice service sees the button too; it opens the setup (the reason and the compose
-  block, which can be copied), as the web does.
+  heard while the film plays, and held while it does not (`TogetherPlayer.away`). While the voices are held `AudioRoute` is given
+  back as well (`AudioRoute.forVoices`: the mode as it was, the speaker no longer forced; the volume keys, the other apps' audio
+  and the "in a call" state of some phones are then the system's); on the way back it is taken again and the outputs looked at anew.
+  A microphone that comes on as the app goes away (the system's question was open) is muted again at once.
 - Known gaps: Bluetooth microphones are not routed (the headset's mic is not used; the phone's is); the voices' attributes are
   decided at the join (a headset that comes later changes the route, not the voices' usage); the server does not say each member's
   room identity, so a speaker is matched by what it has sent or by a name that only one profile has (`TogetherMember.uid` is

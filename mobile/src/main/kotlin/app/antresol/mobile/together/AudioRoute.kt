@@ -28,7 +28,9 @@ internal interface AudioSystem {
 }
 
 /**
- * Where the voices and the microphone of a watch-together session sit in the phone's audio, for as long as the room is up.
+ * Where the voices and the microphone of a watch-together session sit in the phone's audio, for as long as the voices are let
+ * through: the room's whole life, except while the app is away (another app, the lock screen), when [forVoices] gives the mode
+ * and the route back so that the phone is not "in a call" for the apps in front, and takes them again on the way back.
  *
  * - Without a headset the film comes out of the speaker and gets into the microphone. The session then runs in
  *   `MODE_IN_COMMUNICATION` with the communication device set to the built-in speaker, so the platform's echo canceller (the
@@ -57,6 +59,14 @@ internal class AudioRoute(private val system: AudioSystem) {
         engaged = true
         apply()
         unwatch = system.watchDevices(::apply)
+    }
+
+    /**
+     * The voices are let through ([on]: the mode and the route are taken) or held while the app is away (not on: they are given
+     * back as they were, the speaker no longer forced). Taken again, the outputs are looked at anew.
+     */
+    fun forVoices(on: Boolean) {
+        if (on) engage() else release()
     }
 
     /** The mode and the route as they were before [engage] (also when called twice or without it). */

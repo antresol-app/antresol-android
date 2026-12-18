@@ -48,7 +48,8 @@ import livekit.org.webrtc.RTCStats
  * - the film's player keeps `USAGE_MEDIA` and its own focus (it is ExoPlayer's, `buildVideoPlayer`); nothing here takes audio
  *   focus ([NoAudioHandler]), so the voice never pauses or ducks the film by the system's doing; the volume keys of the player's
  *   window are the film's (`VideoPlayerActivity`);
- * - what the voices are is decided when the room is joined; the route (the mode, the speaker) follows a headset that comes or goes.
+ * - what the voices are is decided when the room is joined; the route (the mode, the speaker) follows a headset that comes or goes,
+ *   and is given back while the voices are held (the app is away) and taken again with them.
  *
  * The level of each remote voice (RMS of the decoded samples, about every [LEVEL_EVERY_MS]) is read from the tracks' sinks, since
  * the server's active-speaker news lags by 300 ms and the film's ducking has to start with the voice. This device's own level is
@@ -197,6 +198,8 @@ private class LiveKitConnection(
     override fun setVoices(on: Boolean) {
         if (closed) return
         voicesOn = on
+        // the call route only while the voices are heard: an app in the background is not to hold the phone in a call
+        route.forVoices(on)
         for ((_, entry) in sinks) runCatching { entry.first.enabled = on }
         // a held voice has no level (the tracks give silence)
         if (!on) for (sid in levels.keys) levels[sid] = 0f

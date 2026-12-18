@@ -334,7 +334,25 @@ class TogetherModel(
             false
         }
         if (stopped || connection !== joined) return
+        if (ok && away == TogetherAway.Background) {
+            // the app went to the background while the microphone was coming on: the mute for it found it still off
+            muteAgain(joined)
+            return
+        }
         patch { if (ok) copy(micOn = true, micDenied = false) else copy(micOn = false, micDenied = true, micHint = micHint + 1) }
+    }
+
+    /** The microphone came on as the app went away: off again, and it stays off on the way back like any mute for the background. */
+    private suspend fun muteAgain(joined: RoomConnection) {
+        micWanted = false
+        try {
+            joined.setMic(false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // the room went away: the microphone with it
+        }
+        patch { copy(micOn = false) }
     }
 
     private fun onLink(link: RoomLink) {
@@ -1050,6 +1068,10 @@ class TogetherModel(
             false
         }
         if (stopped) return
+        if (ok && away == TogetherAway.Background) {
+            muteAgain(joined)
+            return
+        }
         patch { if (ok) copy(micOn = true, micDenied = false) else copy(micOn = false, micDenied = true, micHint = micHint + 1) }
     }
 

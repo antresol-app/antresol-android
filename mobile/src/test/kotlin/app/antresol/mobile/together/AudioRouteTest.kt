@@ -118,4 +118,81 @@ class AudioRouteTest {
         route.release()
         assertEquals(AudioManager.MODE_NORMAL, audio.mode)
     }
+
+    // The app goes away (the voices are held): the phone is no longer in a call and the speaker is no longer forced; the way
+    // back takes the route again.
+    @Test
+    fun heldVoicesGiveTheRouteBackAndTheWayBackTakesItAgain() {
+        val audio = FakeAudio()
+        val route = AudioRoute(audio)
+        route.engage()
+
+        route.forVoices(false)
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+        assertFalse("the speaker is not forced", audio.speaker)
+        assertEquals("no device watch while away", 0, audio.watchers)
+
+        route.forVoices(true)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+        assertTrue(audio.speaker)
+        assertEquals(1, audio.watchers)
+
+        route.release()
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+        assertFalse(audio.speaker)
+        assertEquals(0, audio.watchers)
+    }
+
+    // While the voices are held a headset coming or going changes nothing; on the way back the outputs are looked at anew.
+    @Test
+    fun whileHeldTheHeadsetChangesNothingAndTheWayBackLooksAgain() {
+        val audio = FakeAudio()
+        val route = AudioRoute(audio)
+        route.engage()
+        route.forVoices(false)
+
+        audio.plug(true)
+        audio.plug(false)
+        audio.plug(true)
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+        assertFalse(audio.speaker)
+
+        route.forVoices(true)
+        assertTrue("the headset that came meanwhile is seen", route.headset)
+        assertEquals("with a headset the mode is left alone", AudioManager.MODE_NORMAL, audio.mode)
+        assertFalse(audio.speaker)
+
+        audio.plug(false)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+        assertTrue(audio.speaker)
+    }
+
+    // The mode before is taken anew on each way back: what another app set meanwhile is what is given back at the end.
+    @Test
+    fun theModeBeforeIsTheOneAtTheWayBack() {
+        val audio = FakeAudio(mode = AudioManager.MODE_NORMAL)
+        val route = AudioRoute(audio)
+        route.engage()
+        route.forVoices(false)
+        audio.mode = AudioManager.MODE_RINGTONE
+        route.forVoices(true)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, audio.mode)
+        route.forVoices(true)
+        route.release()
+        assertEquals(AudioManager.MODE_RINGTONE, audio.mode)
+    }
+
+    // Holding twice, or after the release, is as holding once; it does not engage a released route.
+    @Test
+    fun heldVoicesAfterTheReleaseStayReleased() {
+        val audio = FakeAudio()
+        val route = AudioRoute(audio)
+        route.engage()
+        route.forVoices(false)
+        route.forVoices(false)
+        route.release()
+        assertEquals(AudioManager.MODE_NORMAL, audio.mode)
+        assertEquals(0, audio.watchers)
+        assertFalse(audio.speaker)
+    }
 }

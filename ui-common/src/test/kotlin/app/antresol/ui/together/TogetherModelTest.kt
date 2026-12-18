@@ -972,6 +972,37 @@ class TogetherModelTest {
         assertTrue(r.model.view.micOn)
     }
 
+    // The microphone comes on (the system's question was open) as the app goes to the background: the mute for it found the
+    // microphone still off, so it is turned off again when it comes on, and stays off on the way back.
+    @Test
+    fun aMicrophoneThatComesOnInTheBackgroundIsMutedAgain() = runTest {
+        val room = FakeRoom().apply { micGate = CompletableDeferred() }
+        val r = rig(room = room)
+        assertFalse(r.model.view.micOn)
+
+        r.player.awayNow = TogetherAway.Background
+        r.step(100)
+        runCurrent()
+        assertFalse(r.model.view.micOn)
+
+        room.micGate!!.complete(true)
+        runCurrent()
+        assertFalse("not on in the background", r.model.view.micOn)
+        assertFalse("the room's microphone is off", room.last!!.micOn)
+        assertEquals("on, then off again", 2, room.micCalls)
+        assertFalse(r.model.view.micDenied)
+
+        // back in front: it stays muted, and a tap turns it on
+        r.player.awayNow = TogetherAway.None
+        r.step(100)
+        runCurrent()
+        assertFalse(r.model.view.micOn)
+        assertFalse(room.last!!.micOn)
+        r.model.toggleMic()
+        assertTrue(r.model.view.micOn)
+        assertTrue(room.last!!.micOn)
+    }
+
     // In a picture-in-picture window the voices are heard while the film plays, and held while it does not; the microphone is the viewer's.
     @Test
     fun inAPictureInPictureWindowTheVoicesFollowTheFilm() = runTest {

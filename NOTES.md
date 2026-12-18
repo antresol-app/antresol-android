@@ -2330,3 +2330,28 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   session in communication mode; the voices on the speaker, the volume keys moving the film; that the platform's canceller
   takes the film out of the microphone on a Pixel and a Samsung (the capsule's own glow and the film's ducking stay quiet while
   only the film plays); that the sender's `audioLevel` is the post-processing one; the mode and route back after leaving.
+
+## Title logos (18.12)
+
+- The server's `logo` (a card's and an item's; `""` unless its text is in the profile's language or it has none) is drawn in place
+  of the title's words on the Home hero (phone and TV) and the header of a title page (phone and TV). `TitleLogoBox` + `TitleArt`
+  live in `:ui-common` (`components/TitleArt.kt`); each app's sizes are `TitleLogoSizes` (`mobile/ui/components`, `tv/ui/components`).
+  `TitleInfo` (`/api/title`, a title off the library) gained `logo` and `asItem()` passes it on.
+- `TitleArt(title, logoUrl, box) { fallback }`: no logo URL → `fallback()` alone, exactly as before (the screens' own `Text`, with
+  their tags `hero-title` / `detail-title`). With one, the fallback stays up while the logo loads and if it fails (no empty gap), and
+  the words fade into the logo once it is loaded, the place easing to the logo's size (`AnimatedContent`). The logo fits its box on
+  its own shape (`ContentScale.Fit`, scaled up or down: `sizeIn` + `aspectRatio` of the loaded picture), no background, and is
+  asked for as the original (`AntresolImageLoader.TRANSPARENT`: the server's `?w=` copies are JPEG, a black box behind the
+  letters). The shape of a logo shown lately is kept by URL, so a hero page that comes back into view is laid out at the logo's
+  size from its first frame. `contentDescription` is the title; the logo's test tag is `title-logo`.
+- Sizes (dp), the iPhone app's `Tokens.Card.logoWidth / logoHeight / logoHeightPage` on the phone: Home hero 360 × 96 (a phone on
+  its side, where the title is one line: 280 × 56), title page 360 × 110. TV (960 × 540 canvas, 46 sp title, 620 dp text column):
+  hero 420 × 110, title page 420 × 120. A box is a limit: a 4 : 1 logo is as wide as the page lets it be, a squarer one as tall.
+- Not done: the Continue Watching cards. On Android they are a 16:9 picture with the title as text *under* it (iOS puts the title
+  over the art, where its logo goes); there is nothing over the art to replace. A redesign to the iOS card is a separate decision.
+  The web also trims a logo's transparent margins and turns black type white (`data-dark`); neither is done here (nor on iOS).
+- Tests: `SampleDecodingTest` (logo on the item, card and title samples), `PhoneTitleLogoUiTest` and `TvTitleLogoUiTest` (hero and
+  page draw the logo; text without one, while it loads, when it fails; the original is asked for; the box is not passed), against
+  `FakeServer(logos = true)` (the series has a 4 : 1 wordmark; `logosBroken`, `logoHold`). `scripts/fake-server.py` serves a
+  wordmark logo for the same (series) cards. Screenshots: `{mobile,tv}/build/screenshots/logo-*.png`.
+

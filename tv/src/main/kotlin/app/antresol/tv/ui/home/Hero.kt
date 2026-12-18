@@ -33,6 +33,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,11 +42,13 @@ import app.antresol.core.model.Card
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
+import app.antresol.tv.ui.components.TitleLogoSizes
 import app.antresol.ui.components.kindLabel
 import app.antresol.tv.ui.components.trapHorizontalFocus
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.BadgeRow
+import app.antresol.ui.components.TitleArt
 import app.antresol.ui.image.rememberArtworkTint
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
@@ -128,6 +131,7 @@ fun HeroInfo(
     onStep: (Int) -> Unit = {},
 ) {
     val typography = Antresol.typography
+    val urls = LocalMediaUrls.current
     var playFocused by remember { mutableStateOf(false) }
     var detailsFocused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -136,13 +140,16 @@ fun HeroInfo(
                 val source = heroSource ?: stringResource(R.string.hero_new_in_library)
                 val eyebrow = listOfNotNull(source, kindLabel(current.kind)).joinToString(" · ").uppercase()
                 Text(eyebrow, style = typography.eyebrow)
-                Text(
-                    text = current.title,
-                    style = typography.heroTitle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 620.dp),
-                )
+                // The title's logo when it has one (the server sends it only in the viewer's language), else its words.
+                TitleArt(title = current.title, logoUrl = urls?.image(current.logo), box = TitleLogoSizes.hero) {
+                    Text(
+                        text = current.title,
+                        style = typography.heroTitle,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 620.dp).testTag("hero-title"),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     val meta = listOfNotNull(current.year?.toString(), current.subtitle.ifBlank { null }).joinToString(" · ")
                     if (meta.isNotEmpty()) Text(meta, style = typography.body, color = AntresolColors.LabelSecondary)

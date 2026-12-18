@@ -81,6 +81,18 @@ class FakeServer {
      */
     @Volatile var animeSeasons: Boolean = false
 
+    /**
+     * The series carry a title logo (`logo` on their cards and page, a wide transparent PNG), as the server sends it when
+     * its text is in the viewer's language. Off: `logo` is `""` everywhere and the apps draw the title as text.
+     */
+    @Volatile var logos: Boolean = false
+
+    /** The logos named by [logos] answer 404 (a logo that cannot load: the title stays text). */
+    @Volatile var logosBroken: Boolean = false
+
+    /** The logos wait for this latch before they answer (a logo still loading: the title is text meanwhile). */
+    @Volatile var logoHold: CountDownLatch? = null
+
     /** The addon's search also finds a series that is not in the library («Far Away Show»). */
     @Volatile var searchSeries: Boolean = false
 
@@ -325,6 +337,7 @@ class FakeServer {
     fun shutdown() {
         // The mock server waits only a few seconds for an answer in the making.
         addonSearchHold?.countDown()
+        logoHold?.countDown()
         server.shutdown()
     }
 
@@ -333,6 +346,10 @@ class FakeServer {
         val query = fullPath.substringAfter('?', "")
         if (path.startsWith("/api/images/frame/") && framesBusy) {
             return MockResponse().setResponseCode(503).setHeader("Retry-After", "5").setBody("""{"error":"busy"}""")
+        }
+        if (path.startsWith("/api/images/") && path.endsWith("/logo")) logoHold?.await(SEARCH_HOLD_SEC, TimeUnit.SECONDS)
+        if (path.startsWith("/api/images/") && path.endsWith("/logo") && logosBroken) {
+            return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
         }
         if (path.startsWith("/api/images/")) return image(path)
         if (path.startsWith("/api/trailers/")) return trailer(method, path, query)
@@ -773,6 +790,7 @@ class FakeServer {
 
     /** A PNG in a colour of its own with the last path segment as a label. */
     private fun render(path: String): ByteArray {
+        if (path.endsWith("/logo")) return renderLogo()
         val portrait = path.endsWith("/poster") || path.contains("/cast/")
         val (w, h) = if (portrait) 200 to 300 else 480 to 270
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -786,6 +804,23 @@ class FakeServer {
         }
         val label = java.net.URLDecoder.decode(path.substringAfterLast('/'), "UTF-8").take(10)
         canvas.drawText(label, w / 2f, h / 2f + paint.textSize / 3, paint)
+        return ByteArrayOutputStream().use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+    }
+
+    /** A title logo: white type on nothing (transparent), 4 : 1 like a wordmark, so it is wider than any box it is put in. */
+    private fun renderLogo(): ByteArray {
+        val bitmap = Bitmap.createBitmap(LOGO_WIDTH, LOGO_HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = LOGO_HEIGHT * 0.62f
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText("TEST SHOW", LOGO_WIDTH / 2f, LOGO_HEIGHT * 0.72f, paint)
         return ByteArrayOutputStream().use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.toByteArray()
@@ -848,7 +883,10 @@ class FakeServer {
 
     private fun seriesCard(id: Long = SERIES_ID, title: String = "The Test Show", watched: Boolean = false) =
         """{"id":$id,"kind":"series","title":"$title","year":2021,"poster":"/api/images/local/$id/poster",
-            "backdrop":"/api/images/local/$id/backdrop"${if (watched) ""","watched":true""" else ""}}"""
+            "backdrop":"/api/images/local/$id/backdrop"${logoField(id)}${if (watched) ""","watched":true""" else ""}}"""
+
+    /** The `"logo"` key of a series card or page: the series' logo when [logos] is on. */
+    private fun logoField(id: Long) = if (logos) ""","logo":"/api/images/local/$id/logo"""" else ""
 
     private fun episodeCard(id: Long, season: Int, number: Int, progress: Double = 0.0, watched: Boolean = false, guide: Boolean = false) =
         """{"id":$id,"kind":"episode","title":"Episode $number","subtitle":"The Test Show · S$season:E$number",
@@ -861,7 +899,7 @@ class FakeServer {
         SERIES_ID -> """
             {"id":$SERIES_ID,"kind":"series","title":"The Test Show","year":2021,"poster":"/api/images/local/$SERIES_ID/poster",
              ${if (addons || animeSeasons) """"tmdbId":$SERIES_TMDB,""" else ""}
-             "backdrop":"/api/images/local/$SERIES_ID/backdrop","overview":"A test series about testing things on a television.",
+             "backdrop":"/api/images/local/$SERIES_ID/backdrop"${logoField(SERIES_ID)},"overview":"A test series about testing things on a television.",
              "genres":["Drama","Comedy"],"rating":"16+","cast":$CAST,
              "seasons":[
                {"id":${SERIES_ID + 1},"number":1,"title":"Season 1","episodes":[
@@ -892,6 +930,10 @@ class FakeServer {
 
     companion object {
         const val SERVER_ID = "fedcba9876543210fedcba9876543210"
+        /** The size of a logo picture: 4 : 1. */
+        private const val LOGO_WIDTH = 800
+        private const val LOGO_HEIGHT = 200
+
         const val SERIES_ID = 500L
         const val MOVIE_ID = 100L
         /** TMDB ids: the library movie 100 (its neighbours follow by offset), the series, and a title off the library. */

@@ -60,7 +60,8 @@ launcher (banner) and also runs on Google TV and other Android TV devices (minSd
   as it was. There are no books on the TV (as on Apple TV): no Books tab, and Home and Search leave
   book results out.
 - **Home**: an artwork-tinted hero (eyebrow line, huge title, white Play and glass Details pills),
-  Continue Watching and every server shelf.
+  Continue Watching and every server shelf. A title that has a logo in the profile's language shows it
+  in place of its words, on the hero and the title page (`TitleArt`, sizes in `TitleLogoSizes`).
 - **Browse**: Movies and Shows grids with sort pills (they scroll below the nav, never under it);
   Music (All Albums, Artists, Songs, Playlists, Shuffle All, genre chips, shelves); album and artist
   grids; debounced Search with a microphone button beside the field (voice search through the TV's own speech recognizer, in the profile's language;
@@ -149,7 +150,8 @@ Live UI tests (`TvLiveUiTest`, Robolectric with D-pad key events) write screensh
   the profile picker. Profiles with a password ask for it.
 - **Browse**: Home hero and shelves, Movies, Shows, Music (albums, songs, artists, playlists,
   genres, Shuffle All) and Books (books, audiobooks, manga & comics). There are detail pages for
-  every kind of item, plus Search.
+  every kind of item, plus Search. A title that has a logo in the profile's language shows it in place
+  of its words, on the Home hero and the title page (`TitleArt`, sizes in `TitleLogoSizes`).
 - **Video**: a landscape player with picture-in-picture, double-tap to skip, and audio, subtitle
   and quality menus. It uses direct play when the phone can decode the file, and HLS remux or
   transcode when it can't. Progress is saved every 10 s, and the next episode starts after a

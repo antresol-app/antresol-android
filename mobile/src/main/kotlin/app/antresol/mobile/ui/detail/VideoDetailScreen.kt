@@ -96,6 +96,7 @@ import app.antresol.mobile.ui.components.PrimaryPillButton
 import app.antresol.mobile.ui.components.RefreshBox
 import app.antresol.mobile.ui.components.SectionTitle
 import app.antresol.mobile.ui.components.SegmentedPills
+import app.antresol.mobile.ui.components.TitleLogoSizes
 import app.antresol.mobile.ui.components.focusClickable
 import app.antresol.mobile.ui.components.pageListPadding
 import app.antresol.mobile.ui.components.PageSideInsets
@@ -106,6 +107,7 @@ import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.components.BadgeRow
 import app.antresol.ui.components.CastPhoto
 import app.antresol.ui.components.EpisodeMarks
+import app.antresol.ui.components.TitleArt
 import app.antresol.ui.components.WatchedStyle
 import app.antresol.ui.trailers.Trailers
 import app.antresol.ui.trailers.trailerLabel
@@ -413,7 +415,10 @@ private fun VideoDetailContent(
                 } else if (eyebrow.isNotBlank()) {
                     Text(eyebrow.uppercase(Locale.getDefault()), style = Antresol.typography.eyebrow)
                 }
-                Text(item.title, style = Antresol.typography.heroTitle, modifier = Modifier.testTag("detail-title"))
+                // The title's logo when it has one (the server sends it only in the viewer's language), else its words.
+                TitleArt(title = item.title, logoUrl = urls?.image(item.logo), box = TitleLogoSizes.page) {
+                    Text(item.title, style = Antresol.typography.heroTitle, modifier = Modifier.testTag("detail-title"))
+                }
                 val runtime = item.runtime?.let { it * 60_000L } ?: item.files.firstOrNull()?.durationMs
                 val meta = listOfNotNull(
                     item.year?.toString(),

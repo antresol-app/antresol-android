@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,12 +48,14 @@ import app.antresol.mobile.ui.LocalMediaUrls
 import app.antresol.mobile.ui.components.GlassPillButton
 import app.antresol.mobile.ui.components.PageGutter
 import app.antresol.mobile.ui.components.PrimaryPillButton
+import app.antresol.mobile.ui.components.TitleLogoSizes
 import app.antresol.ui.components.kindLabel
 import app.antresol.mobile.ui.components.PageSideInsets
 import app.antresol.mobile.ui.shell.BottomBarSpace
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.BadgeRow
+import app.antresol.ui.components.TitleArt
 import app.antresol.ui.image.rememberArtworkTint
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
@@ -183,13 +186,21 @@ private fun HeroPage(
         val textAlign = if (tablet || short) TextAlign.Start else TextAlign.Center
         val text: @Composable () -> Unit = {
             Text(eyebrow, style = Antresol.typography.eyebrow, textAlign = textAlign)
-            Text(
-                text = card.title,
-                style = Antresol.typography.heroTitle,
-                textAlign = textAlign,
-                maxLines = if (short) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // The title's logo when it has one (the server sends it only in the viewer's language), else its words.
+            TitleArt(
+                title = card.title,
+                logoUrl = urls?.image(card.logo),
+                box = if (short) TitleLogoSizes.heroShort else TitleLogoSizes.hero,
+            ) {
+                Text(
+                    text = card.title,
+                    style = Antresol.typography.heroTitle,
+                    textAlign = textAlign,
+                    maxLines = if (short) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("hero-title"),
+                )
+            }
             val meta = listOfNotNull(card.year?.toString(), card.subtitle.ifBlank { null }).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(meta, style = Antresol.typography.caption, textAlign = textAlign)

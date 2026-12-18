@@ -294,17 +294,43 @@ def trailers(i, embed_key):
         {**base, "name": "Teaser", "key": embed_key, "type": "Teaser", "url": "https://www.youtube.com/watch?v=" + embed_key}]}
 
 
+# A title logo is a wordmark: white 5x7 letters on nothing, wider than any box the apps put it in.
+LOGO_GLYPHS = {
+    "T": ["XXXXX", "..X..", "..X..", "..X..", "..X..", "..X..", "..X.."],
+    "E": ["XXXXX", "X....", "X....", "XXXX.", "X....", "X....", "XXXXX"],
+    "S": [".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."],
+    "H": ["X...X", "X...X", "X...X", "XXXXX", "X...X", "X...X", "X...X"],
+    "O": [".XXX.", "X...X", "X...X", "X...X", "X...X", "X...X", ".XXX."],
+    "W": ["X...X", "X...X", "X...X", "X.X.X", "X.X.X", "XX.XX", "X...X"],
+    " ": ["....."] * 7,
+}
+
+
+def logo_mask(text="TEST SHOW", scale=4, pad_x=24, pad_y=10):
+    """The rows of a wordmark: True where a letter is, with its size (width, height)."""
+    cols = len(text) * 6 - 1
+    w, h = cols * scale + 2 * pad_x, 7 * scale + 2 * pad_y
+    rows = [[False] * w for _ in range(h)]
+    for n, ch in enumerate(text):
+        for gy, line in enumerate(LOGO_GLYPHS[ch]):
+            for gx, cell in enumerate(line):
+                if cell == "X":
+                    for dy in range(scale):
+                        for dx in range(scale):
+                            rows[pad_y + gy * scale + dy][pad_x + (n * 6 + gx) * scale + dx] = True
+    return rows, w, h
+
+
 def png(path, sized=False):
-    """A flat PNG in a colour of its own (posters upright). A logo is a white ring on nothing; asked
+    """A flat PNG in a colour of its own (posters upright). A logo is a white wordmark on nothing; asked
     for with `?w=` ([sized]) it comes on black, as the server's smaller copies (JPEG) do."""
     w, h = (20, 30) if path.endswith("/poster") or "/cast/" in path else (40, 40) if path.endswith("/cover") else (48, 27)
     seed = zlib.crc32(path.encode())
     pixel = bytes(60 + (seed >> shift) % 120 for shift in (0, 8, 16)) + b"\xff"
     rows = [[pixel] * w for _ in range(h)]
     if "logo" in path:
-        w, h = 90, 60
-        ring = lambda x, y: 20 <= ((x - 45) ** 2 + (y - 30) ** 2) ** 0.5 <= 28
-        rows = [[b"\xff\xff\xff\xff" if ring(x, y) else b"\0\0\0\xff" if sized else b"\0\0\0\0" for x in range(w)] for y in range(h)]
+        mask, w, h = logo_mask()
+        rows = [[b"\xff\xff\xff\xff" if on else b"\0\0\0\xff" if sized else b"\0\0\0\0" for on in line] for line in mask]
     raw = b"".join(b"\0" + b"".join(row) for row in rows)
 
     def chunk(kind, data):

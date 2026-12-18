@@ -90,6 +90,7 @@ import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.canvasHeight
 import app.antresol.tv.ui.components.ShelfRow
+import app.antresol.tv.ui.components.TitleLogoSizes
 import app.antresol.tv.ui.components.TrackRow
 import app.antresol.tv.ui.components.TvIcons
 import app.antresol.tv.ui.components.TvTextField
@@ -106,6 +107,7 @@ import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.components.BadgeRow
+import app.antresol.ui.components.TitleArt
 import app.antresol.ui.format.Durations
 import app.antresol.ui.format.TrackLabels
 import app.antresol.ui.format.remainingDuration
@@ -712,7 +714,16 @@ private fun DetailText(model: DetailModel) {
     val typography = Antresol.typography
     val card = model.card
     kindLabel(card.kind)?.let { Text(it.uppercase(), style = typography.eyebrow) }
-    Text(card.title, style = typography.heroTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    // The title's logo when it has one (the server sends it only in the viewer's language), else its words.
+    TitleArt(title = card.title, logoUrl = LocalMediaUrls.current?.image(card.logo), box = TitleLogoSizes.page) {
+        Text(
+            text = card.title,
+            style = typography.heroTitle,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag("detail-title"),
+        )
+    }
     val byline = listOfNotNull(
         model.byline.ifBlank { null } ?: card.subtitle.ifBlank { null },
         model.narrator.ifBlank { null }?.let { stringResource(R.string.detail_narrated_by, it) },

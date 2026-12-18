@@ -125,7 +125,12 @@ class HomeArtworkStore(
             temp.writeBytes(encoded)
             // Its age is measured by the store's own clock.
             temp.setLastModified(clock())
-            temp.renameTo(target).also { if (!it) temp.delete() }
+            // Replacing a stale picture: File.renameTo does not replace an existing file everywhere (Windows), Files.move does.
+            java.nio.file.Files.move(
+                temp.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            )
+            true
         } catch (_: IOException) {
             // A full or unwritable disk costs this one picture, not the whole run.
             temp.delete()

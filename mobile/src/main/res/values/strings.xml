@@ -172,7 +172,7 @@
     <string name="together_headphones_hint">Better with headphones</string>
     <string name="together_join_failed">Couldn’t join Watch Together: %1$s</string>
     <string name="together_sheet_title">Watch Together</string>
-    <string name="together_sheet_from">From %1$s</string>
+    <string name="together_sheet_from">from %1$s</string>
     <string name="together_sheet_load_failed">Couldn’t load the list</string>
     <string name="together_sheet_invite">Invite (%1$d)</string>
     <string name="together_sheet_invite_none">Invite</string>

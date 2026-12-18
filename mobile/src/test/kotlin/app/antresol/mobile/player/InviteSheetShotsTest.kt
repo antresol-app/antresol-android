@@ -103,12 +103,21 @@ abstract class InviteSheetShotsBase(private val lang: String) {
         title = say("The Good Life", "Хорошая жизнь"),
         subtitle = say("Billions · Season 1, episode 5", "Миллиарды · Сезон 1, серия 5"),
     )
-    private val longEpisode = ItemDetail(
-        id = 8,
-        kind = Kind.EPISODE,
-        title = "The One Where Everybody Finds Out About Everything",
-        subtitle = "The Lord of the Rings: The Two Towers Extended Edition · S12, E105",
-    )
+    private val longEpisode get() = if (ru) {
+        ItemDetail(
+            id = 8,
+            kind = Kind.EPISODE,
+            title = "Эпизод, в котором все обо всём узнают и никто не молчит",
+            subtitle = "Властелин колец: Две крепости. Расширенная версия · С12, Э105",
+        )
+    } else {
+        ItemDetail(
+            id = 8,
+            kind = Kind.EPISODE,
+            title = "The One Where Everybody Finds Out About Everything",
+            subtitle = "The Lord of the Rings: The Two Towers Extended Edition · S12, E105",
+        )
+    }
 
     private fun api(people: List<TogetherPerson>) = object : TogetherApi {
         override suspend fun config() = TogetherConfig(available = true)
@@ -193,7 +202,7 @@ abstract class InviteSheetShotsBase(private val lang: String) {
         compose.onNodeWithText(say("Invite", "Позвать")).assertIsDisplayed()
         compose.onNodeWithTag("together-call").assertIsNotEnabled()
         compose.onNodeWithText(say("Season 1, episode 5 · The Good Life · Billions", "Сезон 1, серия 5 · Хорошая жизнь · Миллиарды")).assertIsDisplayed()
-        compose.onNodeWithText(say("From 5:07", "С 5:07")).assertIsDisplayed()
+        compose.onNodeWithText(say("from 5:07", "с 5:07")).assertIsDisplayed()
 
         assertCentred("together-title", "together-item", "together-from", "together-faces", "together-call")
         // the faces: 56 dp each in a tile 72 dp wide, one row, the group centred
@@ -259,11 +268,11 @@ abstract class InviteSheetShotsBase(private val lang: String) {
         // the item line is two lines at most (15 sp with a 1.35 line height is 20.25 dp a line)
         val item = bounds("together-item")
         assertTrue("two lines at most: ${item.height}", item.height.value <= 2 * 20.25f + 1f)
-        // a name is two lines at most under a 56 dp face, in a tile 72 dp wide
+        // a name is one line under a 56 dp face (4 dp, a 13 sp caption of 15.6 dp), in a tile 72 dp wide: never broken inside a word
         for (id in 2L..6L) {
             val tile = face(id)
             near(72f, tile.width.value, "tile $id width")
-            assertTrue("tile $id: ${tile.height}", tile.height.value <= 56f + 4f + 2 * 15.6f + 1f)
+            assertTrue("tile $id: ${tile.height}", tile.height.value <= 56f + 4f + 15.6f + 1f)
         }
         shot("5-long")
     }
@@ -286,7 +295,7 @@ abstract class InviteSheetShotsBase(private val lang: String) {
     fun withoutAnItemLineTheSheetIsWhole() {
         show(model(three, null))
         compose.onAllNodesWithTag("together-item").assertCountEquals(0)
-        compose.onNodeWithText(say("From 5:07", "С 5:07")).assertIsDisplayed()
+        compose.onNodeWithText(say("from 5:07", "с 5:07")).assertIsDisplayed()
         assertCentred("together-title", "together-from", "together-faces", "together-call")
         near(4f, bounds("together-from").top.value - bounds("together-title").bottom.value, "title → from")
     }

@@ -199,7 +199,7 @@ internal fun InviteRow(model: TogetherInviteModel, onCalled: () -> Unit, modifie
     }
 }
 
-/** One profile as a face (56 dp) over its name (two lines at most), in a tile 72 dp wide: a blue tick when marked, grey when it may not watch the title. */
+/** One profile as a face (56 dp) over its name (one line, cut with «…» at the end), in a tile 72 dp wide: a blue tick when marked, grey when it may not watch the title. */
 @Composable
 private fun Face(person: TogetherPerson, picked: Boolean, onClick: () -> Unit) {
     val urls = LocalMediaUrls.current
@@ -235,7 +235,7 @@ private fun Face(person: TogetherPerson, picked: Boolean, onClick: () -> Unit) {
         Text(
             person.name,
             style = Antresol.typography.caption,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().alpha(if (person.ok) 1f else 0.4f),

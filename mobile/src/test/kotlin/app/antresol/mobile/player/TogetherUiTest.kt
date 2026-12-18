@@ -226,7 +226,7 @@ class TogetherUiTest {
         assertEquals(0, done)
         // what plays and from where
         compose.onNodeWithText("Сезон 1, серия 5 · Хорошая жизнь · Миллиарды").assertIsDisplayed()
-        compose.onNodeWithText("С 5:07").assertIsDisplayed()
+        compose.onNodeWithText("с 5:07").assertIsDisplayed()
 
         // one tap: «Позвать (1)», on
         compose.onNodeWithTag("together-face-2").performClick()

@@ -167,7 +167,7 @@
     <string name="together_headphones_hint">Лучше в наушниках</string>
     <string name="together_join_failed">Не удалось присоединиться к просмотру: %1$s</string>
     <string name="together_sheet_title">Смотреть вместе</string>
-    <string name="together_sheet_from">С %1$s</string>
+    <string name="together_sheet_from">с %1$s</string>
     <string name="together_sheet_load_failed">Не удалось загрузить список</string>
     <string name="together_sheet_invite">Позвать (%1$d)</string>
     <string name="together_sheet_invite_none">Позвать</string>

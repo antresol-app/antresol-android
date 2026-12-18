@@ -597,7 +597,6 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         update = update,
                         onUpdate = app.updates::update,
                         onUpdateLater = app.updates::later,
-                        onUpdateRestart = app.updates::restart,
                     )
                 }
                 page<MoviesRoute>(contentFocus) {

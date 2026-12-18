@@ -78,11 +78,10 @@ fun HomeScreen(
     onPlayWay: (WayPlayback) -> Unit = {},
     /** Says why nothing started (an addon's own words, or the way's failure). */
     onNotice: (String) -> Unit = {},
-    /** «Доступно обновление» (Google Play's in-app updates): a card under the hero while it is not hidden. */
+    /** «Доступно обновление» (the latest release the server knows): a card under the hero while it is not hidden. */
     update: UpdateBanner = UpdateBanner.Hidden,
     onUpdate: () -> Unit = {},
     onUpdateLater: () -> Unit = {},
-    onUpdateRestart: () -> Unit = {},
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val resources = LocalContext.current.resources
@@ -112,7 +111,7 @@ fun HomeScreen(
             } else {
                 HomeContentView(
                     state.value, onOpen, onPlay, play, onScrolledToTop, canTakeFocus, seeAll,
-                    UpdateActions(update, onUpdate, onUpdateLater, onUpdateRestart),
+                    UpdateActions(update, onUpdate, onUpdateLater),
                 )
             }
     }
@@ -191,7 +190,7 @@ private fun HomeContentView(
         }
     }
 
-    // A focused update pill that goes away («Позже», or the download starting) gives the focus back to the hero.
+    // A focused update pill that goes away («Позже») gives the focus back to the hero.
     LaunchedEffect(update.state) {
         val key = focus.focusedKey ?: return@LaunchedEffect
         if (key.startsWith("update/") && key !in UpdateCardTags.buttons(update.state)) focus.restore(homeKey, canTakeFocus)
@@ -246,7 +245,6 @@ private fun HomeContentView(
                             state = update.state,
                             onUpdate = update.onUpdate,
                             onLater = update.onLater,
-                            onRestart = update.onRestart,
                             modifier = Modifier.padding(horizontal = ScreenPaddingH),
                             buttonModifier = { key -> Modifier.remembersFocus(focus, key) },
                         )
@@ -273,7 +271,7 @@ private fun HomeContentView(
 
 /** The update card's state and actions on the TV's Home. */
 @androidx.compose.runtime.Immutable
-private class UpdateActions(val state: UpdateBanner, val onUpdate: () -> Unit, val onLater: () -> Unit, val onRestart: () -> Unit)
+private class UpdateActions(val state: UpdateBanner, val onUpdate: () -> Unit, val onLater: () -> Unit)
 
 private fun HomeContent.hasCardKey(key: String): Boolean =
     shelves.any { shelf -> shelf.cards.any { cardFocusKey(shelf.id, it) == key } }

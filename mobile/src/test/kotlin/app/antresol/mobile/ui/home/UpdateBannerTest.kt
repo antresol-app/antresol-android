@@ -39,6 +39,11 @@ class UpdateBannerTest {
         compose.onNodeWithText("Позже").performClick()
         assertEquals(listOf("update", "later"), taps)
 
+        state = UpdateBanner.Available(93, required = false, versionName = "1.0.0", fromGitHub = true)
+        compose.waitForIdle()
+        compose.onNodeWithText("Доступно обновление (1.0.0 · 93)").assertIsDisplayed()
+        compose.onNodeWithText("Новая версия Antresol вышла на GitHub.").assertIsDisplayed()
+
         state = UpdateBanner.Available(42, required = true)
         compose.waitForIdle()
         compose.onNodeWithTag(UpdateBannerTags.UPDATE).assertIsDisplayed()

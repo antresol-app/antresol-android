@@ -83,8 +83,13 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
     /** The view of each series' episode guide («Как в релизах» or «Как в TMDB»), kept on this device. */
     val episodeViews: app.antresol.core.library.EpisodeViewMemory by lazy { app.antresol.ui.format.DeviceEpisodeViewMemory(this) }
 
-    /** «Доступно обновление»: Google Play's in-app updates; hidden for an app not installed from Play. */
-    val updates by lazy { app.antresol.ui.update.AppUpdateModel.forApp(this, appScope) }
+    /**
+     * «Доступно обновление»: the apps' latest release as the server knows it (Play's in-app updates do not work on Android
+     * TV); «Обновить» opens the Play page, or the GitHub release for an install not from Play.
+     */
+    val updates by lazy {
+        app.antresol.ui.update.ServerUpdateModel.forApp(this, appScope, BuildConfig.VERSION_CODE, isTv = true) { session.client?.about() }
+    }
 
     /** Set when the system asks to show the now-playing screen (tap on the media session). */
     val nowPlayingRequested = MutableStateFlow(false)
@@ -125,6 +130,8 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Антресоль»).
+        app.antresol.core.api.ClientProtocol.identify(DeviceInfo.ANDROID_TV, BuildConfig.VERSION_NAME)
         // Debug builds name the disk and network work done on the main thread (a frozen box starts with a slow main thread).
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.Builder().detectAll().penaltyLog().build())

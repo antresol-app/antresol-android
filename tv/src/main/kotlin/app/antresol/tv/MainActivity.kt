@@ -6,7 +6,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
-import app.antresol.ui.update.AppUpdateHost
+import app.antresol.ui.update.InstallOrigin
+import app.antresol.ui.update.ServerUpdateHost
+import app.antresol.core.api.ClientProtocol
+import app.antresol.tv.ui.update.TooOldScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -96,8 +101,18 @@ class MainActivity : LocalizedActivity() {
         }
         setContent {
             AntresolTvTheme {
-                AppUpdateHost(app.updates)
-                if (deciding.value) BrandSplash() else AntresolTvRoot(app.session, app.serverFinder, app.pairingTicket)
+                ServerUpdateHost(app.updates)
+                val tooOld by ClientProtocol.tooOld.collectAsStateWithLifecycle()
+                when {
+                    // The server no longer serves this app: «Обновите Антресоль» in place of everything.
+                    tooOld -> TooOldScreen(
+                        fromPlay = InstallOrigin.isFromPlay(this@MainActivity),
+                        onOpen = { InstallOrigin.openUpdatePage(this@MainActivity) },
+                        onBack = { finish() },
+                    )
+                    deciding.value -> BrandSplash()
+                    else -> AntresolTvRoot(app.session, app.serverFinder, app.pairingTicket)
+                }
             }
         }
     }

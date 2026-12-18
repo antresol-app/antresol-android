@@ -25,6 +25,8 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.update.UpdateBanner
+import app.antresol.ui.update.updateDetail
+import app.antresol.ui.update.updateTitle
 
 /** Test tags of [UpdateBannerCard]. */
 object UpdateBannerTags {
@@ -36,7 +38,8 @@ object UpdateBannerTags {
 }
 
 /**
- * «Доступно обновление» [Обновить] [Позже] on Home (Google Play's in-app updates), the glass card of the app's banners;
+ * «Доступно обновление» [Обновить] [Позже] on Home (Google Play's in-app updates, or the latest release the server knows),
+ * the glass card of the app's banners;
  * then «Загружается обновление…» with its bar, then «Обновление загружено» [Перезапустить]. Draws nothing when hidden.
  */
 @Composable
@@ -61,10 +64,7 @@ fun UpdateBannerCard(
     ) {
         when (state) {
             is UpdateBanner.Available -> {
-                Texts(
-                    stringResource(R.string.update_available),
-                    stringResource(if (state.required) R.string.update_required_detail else R.string.update_available_detail),
-                )
+                Texts(updateTitle(state), updateDetail(state))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AccentPillButton(stringResource(R.string.update_now), onUpdate, Modifier.weight(1f).testTag(UpdateBannerTags.UPDATE))
                     if (!state.required) {

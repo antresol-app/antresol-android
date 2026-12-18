@@ -95,7 +95,10 @@ jobs:
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The version code line is read by the servers (their /api/about tells the apps «Доступно обновление»): this run built
+        # the release, so its number is the phone's version code and 1 000 000 + it the TV's (docs/RELEASE.md).
         run: |
           cat mobile/fastlane/metadata/android/en-US/changelogs/1.txt > notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Antresol for Android $GITHUB_REF_NAME" --notes-file notes.md \
+          printf '\nversionCode: %s (TV %s)\n' "$GITHUB_RUN_NUMBER" "$((1000000 + GITHUB_RUN_NUMBER))" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Antresol for Android $GITHUB_REF_NAME ($GITHUB_RUN_NUMBER)" --notes-file notes.md \
             dist/release/*.apk dist/release/*.aab dist/debug-apks/*.apk

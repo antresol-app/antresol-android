@@ -55,7 +55,7 @@ fun HomeScreen(
     onPullRefresh: () -> Unit = {},
     /** Plays what an addon's way answered with, for a title off the library started from Continue Watching. */
     onPlayWay: (WayPlayback) -> Unit = {},
-    /** «Доступно обновление» (Google Play's in-app updates), under the header; null while there is none. */
+    /** «Доступно обновление» (Play's in-app updates or the server's release), under the header; null while there is none. */
     updateBanner: (@Composable () -> Unit)? = null,
     /** Says why an online card started nothing, or what it left behind: the shell shows it over whichever page is open then (a failed start opens the title's page). */
     onNotice: (String) -> Unit,

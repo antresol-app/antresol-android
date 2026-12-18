@@ -55,5 +55,29 @@ Both apps share one release setup in the root `build.gradle.kts`:
   | `ANTRESOL_KEY_ALIAS` | key alias |
   | `ANTRESOL_KEY_PASSWORD` | key password |
 
-To release: bump `antresolVersionName`, add the changelogs (see `docs/PLAY_STORE.md`), push, then
-`git tag v1.0.0 && git push origin v1.0.0`.
+## The release and «Доступно обновление»
+
+The apps learn of a new version from their own server, not from Play (a closed test's testers and sideloaded installs
+hear nothing from Play): the server reads this repository's **latest GitHub release** (at most every 6 hours) and its
+`/api/about` gives the apps `androidApp` `{version, versionCode, tvVersionCode, page}`. An app whose installed version
+code is lower shows «Доступно обновление (1.0.0 · 93)» on Home; «Обновить» opens the Play page (phone: Play's own
+update flow when Play offers one), or this release's page for an install not from Play.
+
+The check is exact because the release says its version code. The `github-release` job writes it as the last line of
+the release's text, from the run that built the release:
+
+    versionCode: 93 (TV 1000093)
+
+and titles the release `Antresol for Android v1.0.0 (93)`. A release without that line is not offered. Edit the text if
+you like, but keep the line; a release replaced by hand (its APKs built in another run) must carry that run's number.
+
+To release:
+
+1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (see `docs/PLAY_STORE.md`), push to `main`.
+2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds and tests the tag, and its `github-release` job creates the
+   GitHub Release with the APKs and AABs (unsigned: CI has no signing secrets) and the `versionCode` line of its run.
+3. Sign the release APKs and AABs locally with the upload key, keeping the CI build (same version code), for example
+   `apksigner sign --ks antresol-upload.jks --out antresol-mobile-1.0.0.apk antresol-mobile-1.0.0-unsigned.apk` and
+   `jarsigner -keystore antresol-upload.jks antresol-mobile-1.0.0-unsigned.aab antresol`, then attach them:
+   `gh release upload v1.0.0 antresol-mobile-1.0.0.apk antresol-tv-1.0.0.apk`. Upload the signed AABs to Play.
+4. Servers offer the update within 6 hours (a server restart reads it at once).

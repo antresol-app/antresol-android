@@ -2360,25 +2360,32 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
 - «Доступно обновление» [Обновить] [Позже] on Home: the phone shows a glass banner under the header (`UpdateBannerCard`,
   `mobile/ui/home/UpdateBanner.kt`, the palette's `AccentPillButton` / `GlassPillButton` / `ProgressBar`); the TV a glass card
   under the hero, in the style of the «Продолжить на TV» banner (`UpdateCard`, `tv/ui/home/UpdateCard.kt`), its pills reached
-  with Down from the hero. A focused TV pill that goes away («Позже», the download starting) gives the focus back to the hero.
-- `:ui-common` `update/`: `AppUpdateModel` (the state machine: Hidden / Available / Downloading / Downloaded), `AppUpdateSource`
-  (Play behind an interface; `PlayAppUpdateSource` over `AppUpdateManager`), `InstallOrigin`, `AppUpdateHost` (put once in each
-  `MainActivity`'s content: registers the launcher of Play's screens and asks Play on each resume). Each app has `updates`.
-- Flow: asked on start and on each return to the app, at most every 4 hours (always while a download runs). «Обновить» starts
-  Play's FLEXIBLE flow; the download's progress fills the bar; «Перезапустить» = `completeUpdate()`. A release with in-app update
-  priority ≥ 4 is required: no «Позже», «Обновить» starts IMMEDIATE, and coming back in the middle of it
-  (`DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS`) starts Play's screen again. «Позже» keeps the version code in prefs
-  (`antresol_app_update`); the banner comes back for a newer one. A failed or canceled download offers the update again.
-  When Play cannot show its screen (start false, `RESULT_IN_APP_UPDATE_FAILED`, a failed install, or a type it does not
-  allow) the app's Play page opens (`market://details?id=…`, else the https page).
-- Only for an app that Google Play installed (`getInstallSourceInfo().installingPackageName == com.android.vending`). A
-  GitHub APK, another store or `adb install` gets no banner and no `AppUpdateManager` is made. Play missing or not answering:
-  no banner. No new permissions; the library brings its own consumer R8 rules (nothing added to proguard-rules.pro).
-- Play has in-app updates on phones, tablets and ChromeOS only, not on Android TV (see docs/PLAY_STORE.md): the TV card is
-  wired but Play is expected to say "no update" there.
-- Tests: `AppUpdateModelTest` (a scripted source: available → downloading → downloaded → restart, failed download, «Позже» per
-  version code, the 4-hour throttle, priority 4 → IMMEDIATE and its resume, store fallbacks, no Play, not from Play),
-  `PlayAppUpdateSourceTest` (the model over Play's `FakeAppUpdateManager`; the install-source check), `UpdateBannerTest`
-  (phone), `UpdateCardTest` (TV, D-pad).
+  with Down from the hero. A focused TV pill that goes away («Позже») gives the focus back to the hero.
+- Two sources. **The server** (`:ui-common` `update/ServerUpdateModel`, phone and TV): `/api/about`'s `androidApp`, the latest
+  GitHub release of this repository as the server read it (the device never asks GitHub; the release carries its version
+  code, docs/RELEASE.md). Offered while its version code (`tvVersionCode` on the TV) is above `BuildConfig.VERSION_CODE`;
+  title «Доступно обновление (1.0.0 · 93)». «Обновить» opens the Play page (`market://details?id=…`, else https), or the
+  GitHub release for an install not from Play. Asked on each resume, at most every 30 min (again on the next resume while no
+  server answered). **Google Play** (`:mobile` `update/`, phone only: `AppUpdateModel`, `AppUpdateSource`,
+  `PlayAppUpdateSource`, `AppUpdateHost`): Play's in-app FLEXIBLE / IMMEDIATE flows as before (4-hour throttle, priority ≥ 4
+  required, download bar, «Перезапустить»), only for an app Play installed. `PhoneUpdates` shows Play's offer while Play has
+  one, the server's otherwise; «Обновить» goes where the offer came from.
+- The TV has no Play library (`com.google.android.play:app-update` is a `:mobile` dependency only): Play's in-app updates do
+  not exist on Android TV.
+- «Позже» keeps the version code in prefs (`antresol_app_update`, shared by both sources); the offer comes back for a newer one.
+- Tests: `ServerUpdateModelTest` (ui-common), `AppUpdateModelTest`, `PlayAppUpdateSourceTest`, `PhoneUpdatesTest`,
+  `UpdateBannerTest` (mobile), `UpdateCardTest` (TV, D-pad).
 - Not seen on a device: Play's real dialogs (only an internal-testing release with a higher version code shows them).
+
+## «Обновите Антресоль»: the client protocol (18.12)
+
+- Every call to the server says `X-Antresol-Client: android/1.0.0 proto=1` (`androidtv/…` on the TV;
+  `core/api/ClientProtocol`, set in each `Application.onCreate`, added by `AntresolHeadersInterceptor`). `ClientProtocol.LEVEL`
+  is the level this app speaks.
+- The server refuses an app below its platform's `minClientProto` with `426 {"error":"client_too_old"}` on any `/api/` call
+  and lists the levels in `/api/about`. Either one sets `ClientProtocol.tooOld`, and each `MainActivity` shows a full-screen
+  «Обновите Антресоль» (`TooOldScreen`, phone and TV) in place of everything: logo tile, title, one line, one pill «Открыть
+  Google Play» (focused on the TV), or «Открыть GitHub» for an install not from Play. Back on the TV leaves the app.
+- When to raise `LEVEL`: with the server's `minClientProto` (its docs/apps.md), when the server drops something the older
+  apps need.
 

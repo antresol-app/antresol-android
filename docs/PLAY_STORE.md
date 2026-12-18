@@ -74,7 +74,7 @@ The answers cover the phone and TV builds.
   - The developer runs no server, analytics, crash reporting or advertising SDK. The apps contain no third-party
     SDK that sends data (dependencies: AndroidX, Jetpack Compose, Media3/ExoPlayer, CameraX, OkHttp, Coil,
     kotlinx.serialization/coroutines, ZXing core for QR codes; no ML Kit). The one Google library is Play's in-app updates
-    (`com.google.android.play:app-update`, with the Play services tasks/basement it needs): it talks only to the Play Store
+    (`com.google.android.play:app-update`, phone app only, with the Play services tasks/basement it needs): it talks only to the Play Store
     app on the device, and only in an app that Play installed. Google's own data-safety note for it: device metadata, the
     app's version and installed modules go to Google Play to find an update and its size, encrypted, not shared, deleted
     after a fixed period; that is Play's own processing, not collection by the developer.
@@ -167,13 +167,13 @@ app-update broadcasts (both exempt) and otherwise from its own screens.
 
 ## In-app updates («Доступно обновление»)
 
-Phone and TV show a banner on Home when Google Play has a newer version (see NOTES.md "In-app updates"). An update is
+The phone shows a banner on Home when Google Play has a newer version (see NOTES.md "In-app updates"). An update is
 **flexible** (downloads in the background, then «Перезапустить») unless its release has an in-app update priority of 4 or
 5: then the banner has no «Позже» and «Обновить» opens Play's full-screen update. The priority cannot be set in Play
 Console; it is set per release when it is uploaded, through the Publishing API (`inAppUpdatePriority` of the track's
 release) or `fastlane supply --in_app_update_priority 4`. Default 0. Use 4-5 only for a release the older apps must not stay
 on (a broken server API, say).
 
-Play's documentation offers in-app updates on phones, tablets and ChromeOS only, not on Android TV: a TV is expected to get
-no offer (not verified on a device), so the card stays hidden and TVs keep updating through the Play Store's auto-update. The TV code is the same and
-shows the card if Play ever answers there.
+Play offers in-app updates on phones, tablets and ChromeOS only, not on Android TV, so the TV app has no Play library. Both
+apps also learn of a new version from their server (the latest GitHub release, docs/RELEASE.md): the TV's card and the
+phone's banner when Play says nothing open the app's Play page.

@@ -14,7 +14,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import app.antresol.core.session.AuthState
 import app.antresol.mobile.ui.root.AntresolMobileRoot
 import app.antresol.ui.theme.AntresolTheme
-import app.antresol.ui.update.AppUpdateHost
+import app.antresol.mobile.update.AppUpdateHost
+import app.antresol.mobile.ui.update.TooOldScreen
+import app.antresol.core.api.ClientProtocol
+import app.antresol.ui.update.InstallOrigin
+import app.antresol.ui.update.ServerUpdateHost
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : MobileActivity() {
     private val app get() = application as AntresolMobileApp
@@ -29,8 +35,18 @@ class MainActivity : MobileActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             AntresolTheme {
-                AppUpdateHost(app.updates)
-                AntresolMobileRoot(app.session, app.serverFinder)
+                AppUpdateHost(app.updates.play)
+                ServerUpdateHost(app.updates.server)
+                val tooOld by ClientProtocol.tooOld.collectAsStateWithLifecycle()
+                if (tooOld) {
+                    // The server no longer serves this app: «Обновите Антресоль» in place of everything.
+                    TooOldScreen(
+                        fromPlay = InstallOrigin.isFromPlay(this@MainActivity),
+                        onOpen = { InstallOrigin.openUpdatePage(this@MainActivity) },
+                    )
+                } else {
+                    AntresolMobileRoot(app.session, app.serverFinder)
+                }
             }
         }
     }

@@ -384,7 +384,7 @@
     <string name="family_back_to_my_mark">Вернуться к своей отметке %1$s</string>
     <string name="family_stopped_at">%1$s: %2$s — продолжить отсюда</string>
     <string name="family_mark_watched">просмотрено</string>
-    <!-- In-app updates from Google Play (app.antresol.ui.update): the banner on Home, phone and TV -->
+    <!-- «Доступно обновление» (app.antresol.ui.update): the banner on Home, phone (Play's in-app updates or the server's release) and TV (the server's release) -->
     <string name="update_available">Доступно обновление</string>
     <string name="update_available_detail">Новая версия Antresol уже в Google Play.</string>
     <string name="update_required_detail">Это важное обновление: установите его, чтобы продолжить пользоваться Antresol.</string>
@@ -395,4 +395,11 @@
     <string name="update_downloaded">Обновление загружено</string>
     <string name="update_downloaded_detail">Перезапустите Antresol, чтобы завершить обновление.</string>
     <string name="update_restart">Перезапустить</string>
+    <string name="update_available_version">Доступно обновление (%1$s · %2$d)</string>
+    <string name="update_available_detail_github">Новая версия Antresol вышла на GitHub.</string>
+    <!-- «Обновите Антресоль»: the server no longer serves this app's client protocol level (full screen, phone and TV) -->
+    <string name="too_old_title">Обновите Антресоль</string>
+    <string name="too_old_detail">Эта версия приложения слишком старая для вашего сервера. Установите новую, чтобы смотреть дальше.</string>
+    <string name="too_old_open_play">Открыть Google Play</string>
+    <string name="too_old_open_github">Открыть GitHub</string>
 </resources>

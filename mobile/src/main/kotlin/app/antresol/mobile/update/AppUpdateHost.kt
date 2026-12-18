@@ -1,4 +1,4 @@
-package app.antresol.ui.update
+package app.antresol.mobile.update
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts

@@ -1,5 +1,7 @@
-package app.antresol.ui.update
+package app.antresol.mobile.update
 
+import app.antresol.ui.update.DismissedUpdate
+import app.antresol.ui.update.UpdateBanner
 import android.app.Activity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest

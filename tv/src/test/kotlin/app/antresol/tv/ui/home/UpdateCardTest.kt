@@ -19,41 +19,55 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import java.io.File
 
 /** «Доступно обновление» on the TV's Home: its pills work with the D-pad. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "ru-w960dp-h540dp-land-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UpdateCardTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun thePillsAreReachedAndPressedWithTheDpad() {
-        var state: UpdateBanner by mutableStateOf(UpdateBanner.Available(42, required = false))
+        var state: UpdateBanner by mutableStateOf(UpdateBanner.Available(1_000_093, required = false, versionName = "1.0.0"))
         val taps = mutableListOf<String>()
         compose.setContent {
             AntresolTheme {
-                UpdateCard(state, onUpdate = { taps += "update" }, onLater = { taps += "later" }, onRestart = { taps += "restart" })
+                UpdateCard(state, onUpdate = { taps += "update" }, onLater = { taps += "later" })
             }
         }
-        compose.onNodeWithText("Доступно обновление").assertIsDisplayed()
+        // The TV's version code is the phone's plus a million: the build number shown is the release's.
+        compose.onNodeWithText("Доступно обновление (1.0.0 · 93)").assertIsDisplayed()
+        compose.onNodeWithText("Новая версия Antresol уже в Google Play.").assertIsDisplayed()
         compose.onNodeWithTag(UpdateCardTags.UPDATE).requestFocus().assertIsFocused()
+        shot("update-card-tv")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.onNodeWithTag(UpdateCardTags.LATER).assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("update", "later"), taps)
 
-        state = UpdateBanner.Downloading(null)
+        state = UpdateBanner.Available(1_000_093, required = false, versionName = "1.0.0", fromGitHub = true)
         compose.waitForIdle()
-        compose.onNodeWithText("Загружается обновление…").assertIsDisplayed()
-        compose.onNodeWithTag(UpdateCardTags.UPDATE).assertDoesNotExist()
+        compose.onNodeWithText("Новая версия Antresol вышла на GitHub.").assertIsDisplayed()
 
-        state = UpdateBanner.Downloaded
+        state = UpdateBanner.Hidden
         compose.waitForIdle()
-        compose.onNodeWithTag(UpdateCardTags.RESTART).requestFocus().assertIsFocused()
-        key(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("update", "later", "restart"), taps)
+        compose.onNodeWithTag(UpdateCardTags.CARD).assertDoesNotExist()
+    }
+
+    /** `tv/build/screenshots/update-card-tv.png`. */
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        val view = compose.activity.window.decorView
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        File("build/screenshots").apply { mkdirs() }.resolve("$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun key(code: Int) {

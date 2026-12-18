@@ -1,4 +1,4 @@
-package app.antresol.ui.update
+package app.antresol.mobile.update
 
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest

@@ -1,5 +1,6 @@
-package app.antresol.ui.update
+package app.antresol.mobile.update
 
+import app.antresol.ui.update.InstallOrigin
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import kotlinx.coroutines.flow.Flow

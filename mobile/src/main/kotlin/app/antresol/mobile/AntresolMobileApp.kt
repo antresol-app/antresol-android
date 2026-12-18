@@ -17,7 +17,9 @@ import app.antresol.mobile.playback.PlaybackConnection
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.mobile.together.TogetherFollower
 import app.antresol.ui.together.TogetherInvites
-import app.antresol.ui.update.AppUpdateModel
+import app.antresol.mobile.update.AppUpdateModel
+import app.antresol.mobile.update.PhoneUpdates
+import app.antresol.ui.update.ServerUpdateModel
 import app.antresol.ui.data.DataStoreSessionStore
 import app.antresol.ui.discovery.LanDiscovery
 import app.antresol.ui.image.AntresolImageLoader
@@ -58,8 +60,17 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
     /** The invitations to watch together, kept up to date while the app is on screen (see [TogetherFollower]). */
     val togetherInvites = TogetherInvites(appScope)
 
-    /** «Доступно обновление»: Google Play's in-app updates; hidden for an app not installed from Play. */
-    val updates by lazy { AppUpdateModel.forApp(this, appScope) }
+    /**
+     * «Доступно обновление»: Google Play's in-app updates while Play offers one, otherwise the apps' latest release as the
+     * server knows it (Play's page, or the GitHub release for an install not from Play).
+     */
+    val updates by lazy {
+        PhoneUpdates(
+            play = AppUpdateModel.forApp(this, appScope),
+            server = ServerUpdateModel.forApp(this, appScope, BuildConfig.VERSION_CODE, isTv = false) { session.client?.about() },
+            scope = appScope,
+        )
+    }
 
     /** Music and audiobook playback (the Media3 service behind a controller). */
     lateinit var playback: PlaybackConnection
@@ -78,6 +89,8 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // Every call to the server says this app's client protocol level (a server above it answers «Обновите Антресоль»).
+        app.antresol.core.api.ClientProtocol.identify(DeviceInfo.ANDROID, BuildConfig.VERSION_NAME)
         settings = AppSettings(this)
         serverFinder = LanDiscovery(this, unicastHosts = ::lastServerHost)
         session = SessionManager(

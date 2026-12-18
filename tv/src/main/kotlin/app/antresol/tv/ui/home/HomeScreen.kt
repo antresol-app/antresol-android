@@ -49,6 +49,7 @@ import app.antresol.tv.ui.components.cardFocusKey
 import app.antresol.tv.ui.components.canvasHeight
 import app.antresol.tv.ui.components.defaultShape
 import app.antresol.tv.ui.components.rememberFocusMemory
+import app.antresol.ui.update.UpdateBanner
 import app.antresol.tv.ui.components.remembersFocus
 import app.antresol.ui.R
 import kotlinx.coroutines.delay
@@ -77,6 +78,11 @@ fun HomeScreen(
     onPlayWay: (WayPlayback) -> Unit = {},
     /** Says why nothing started (an addon's own words, or the way's failure). */
     onNotice: (String) -> Unit = {},
+    /** «Доступно обновление» (Google Play's in-app updates): a card under the hero while it is not hidden. */
+    update: UpdateBanner = UpdateBanner.Hidden,
+    onUpdate: () -> Unit = {},
+    onUpdateLater: () -> Unit = {},
+    onUpdateRestart: () -> Unit = {},
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val resources = LocalContext.current.resources
@@ -104,7 +110,10 @@ fun HomeScreen(
                 LaunchedEffect(Unit) { onScrolledToTop(true) }
                 MessageView(stringResource(R.string.home_empty))
             } else {
-                HomeContentView(state.value, onOpen, onPlay, play, onScrolledToTop, canTakeFocus, seeAll)
+                HomeContentView(
+                    state.value, onOpen, onPlay, play, onScrolledToTop, canTakeFocus, seeAll,
+                    UpdateActions(update, onUpdate, onUpdateLater, onUpdateRestart),
+                )
             }
     }
 }
@@ -118,6 +127,7 @@ private fun HomeContentView(
     onScrolledToTop: (Boolean) -> Unit,
     canTakeFocus: () -> Boolean,
     seeAll: (shelfId: String) -> (() -> Unit)?,
+    update: UpdateActions,
 ) {
     val focus = rememberFocusMemory()
     val listState = rememberLazyListState()
@@ -181,6 +191,12 @@ private fun HomeContentView(
         }
     }
 
+    // A focused update pill that goes away («Позже», or the download starting) gives the focus back to the hero.
+    LaunchedEffect(update.state) {
+        val key = focus.focusedKey ?: return@LaunchedEffect
+        if (key.startsWith("update/") && key !in UpdateCardTags.buttons(update.state)) focus.restore(homeKey, canTakeFocus)
+    }
+
     Box(Modifier.fillMaxSize()) {
         HeroBackground(heroCard, Modifier.graphicsLayer { alpha = backgroundAlpha })
         VerticalShelfScrolling {
@@ -224,6 +240,18 @@ private fun HomeContentView(
                 } else {
                     item(key = "top") { Spacer(Modifier.height(88.dp)) }
                 }
+                if (update.state != UpdateBanner.Hidden) {
+                    item(key = "update", contentType = "update") {
+                        UpdateCard(
+                            state = update.state,
+                            onUpdate = update.onUpdate,
+                            onLater = update.onLater,
+                            onRestart = update.onRestart,
+                            modifier = Modifier.padding(horizontal = ScreenPaddingH),
+                            buttonModifier = { key -> Modifier.remembersFocus(focus, key) },
+                        )
+                    }
+                }
                 items(content.shelves, key = { it.id }, contentType = { "shelf" }) { shelf ->
                     ShelfRow(
                         shelfId = shelf.id,
@@ -242,6 +270,10 @@ private fun HomeContentView(
         }
     }
 }
+
+/** The update card's state and actions on the TV's Home. */
+@androidx.compose.runtime.Immutable
+private class UpdateActions(val state: UpdateBanner, val onUpdate: () -> Unit, val onLater: () -> Unit, val onRestart: () -> Unit)
 
 private fun HomeContent.hasCardKey(key: String): Boolean =
     shelves.any { shelf -> shelf.cards.any { cardFocusKey(shelf.id, it) == key } }

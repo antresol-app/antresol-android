@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
+import app.antresol.ui.update.AppUpdateHost
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -95,6 +96,7 @@ class MainActivity : LocalizedActivity() {
         }
         setContent {
             AntresolTvTheme {
+                AppUpdateHost(app.updates)
                 if (deciding.value) BrandSplash() else AntresolTvRoot(app.session, app.serverFinder, app.pairingTicket)
             }
         }

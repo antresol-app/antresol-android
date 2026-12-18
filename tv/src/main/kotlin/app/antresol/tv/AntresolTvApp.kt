@@ -83,6 +83,9 @@ class AntresolTvApp : Application(), ImageLoaderFactory {
     /** The view of each series' episode guide («Как в релизах» or «Как в TMDB»), kept on this device. */
     val episodeViews: app.antresol.core.library.EpisodeViewMemory by lazy { app.antresol.ui.format.DeviceEpisodeViewMemory(this) }
 
+    /** «Доступно обновление»: Google Play's in-app updates; hidden for an app not installed from Play. */
+    val updates by lazy { app.antresol.ui.update.AppUpdateModel.forApp(this, appScope) }
+
     /** Set when the system asks to show the now-playing screen (tap on the media session). */
     val nowPlayingRequested = MutableStateFlow(false)
 

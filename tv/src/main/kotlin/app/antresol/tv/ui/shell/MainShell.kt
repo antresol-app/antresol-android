@@ -235,6 +235,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     val client = session.requireClient()
     val app = LocalContext.current.applicationContext as AntresolTvApp
+    val update by app.updates.state.collectAsStateWithLifecycle()
     val audio = app.audio
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -593,6 +594,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         seeAll = seeAll,
                         onPlayWay = playWay,
                         onNotice = { notice = it },
+                        update = update,
+                        onUpdate = app.updates::update,
+                        onUpdateLater = app.updates::later,
+                        onUpdateRestart = app.updates::restart,
                     )
                 }
                 page<MoviesRoute>(contentFocus) {

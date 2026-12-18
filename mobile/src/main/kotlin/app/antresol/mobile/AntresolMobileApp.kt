@@ -17,6 +17,7 @@ import app.antresol.mobile.playback.PlaybackConnection
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.mobile.together.TogetherFollower
 import app.antresol.ui.together.TogetherInvites
+import app.antresol.ui.update.AppUpdateModel
 import app.antresol.ui.data.DataStoreSessionStore
 import app.antresol.ui.discovery.LanDiscovery
 import app.antresol.ui.image.AntresolImageLoader
@@ -56,6 +57,9 @@ class AntresolMobileApp : Application(), ImageLoaderFactory {
 
     /** The invitations to watch together, kept up to date while the app is on screen (see [TogetherFollower]). */
     val togetherInvites = TogetherInvites(appScope)
+
+    /** «Доступно обновление»: Google Play's in-app updates; hidden for an app not installed from Play. */
+    val updates by lazy { AppUpdateModel.forApp(this, appScope) }
 
     /** Music and audiobook playback (the Media3 service behind a controller). */
     lateinit var playback: PlaybackConnection

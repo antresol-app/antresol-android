@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import app.antresol.core.session.AuthState
 import app.antresol.mobile.ui.root.AntresolMobileRoot
 import app.antresol.ui.theme.AntresolTheme
+import app.antresol.ui.update.AppUpdateHost
 
 class MainActivity : MobileActivity() {
     private val app get() = application as AntresolMobileApp
@@ -28,6 +29,7 @@ class MainActivity : MobileActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             AntresolTheme {
+                AppUpdateHost(app.updates)
                 AntresolMobileRoot(app.session, app.serverFinder)
             }
         }

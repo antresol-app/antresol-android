@@ -55,6 +55,8 @@ fun HomeScreen(
     onPullRefresh: () -> Unit = {},
     /** Plays what an addon's way answered with, for a title off the library started from Continue Watching. */
     onPlayWay: (WayPlayback) -> Unit = {},
+    /** «Доступно обновление» (Google Play's in-app updates), under the header; null while there is none. */
+    updateBanner: (@Composable () -> Unit)? = null,
     /** Says why an online card started nothing, or what it left behind: the shell shows it over whichever page is open then (a failed start opens the title's page). */
     onNotice: (String) -> Unit,
 ) {
@@ -90,10 +92,12 @@ fun HomeScreen(
                 when (val state = viewModel.state) {
                     LoadState.Loading -> {
                         item("top") { TabHeader() }
+                        updateBanner?.let { banner -> item("update") { banner() } }
                         item("loading") { LoadingView() }
                     }
                     is LoadState.Failed -> {
                         item("top") { TabHeader() }
+                        updateBanner?.let { banner -> item("update") { banner() } }
                         item("error") { ErrorView(state.error, onRetry = viewModel::reload) }
                     }
                     is LoadState.Ready -> {
@@ -110,6 +114,7 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        updateBanner?.let { banner -> item("update") { banner() } }
                         if (content.isEmpty) item("empty") { EmptyView(stringResource(R.string.home_empty)) }
                         if (content.shelves.isEmpty()) item("on-air") { onAir() }
                         content.shelves.forEachIndexed { index, shelf ->

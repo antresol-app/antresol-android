@@ -156,6 +156,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import app.antresol.ui.update.UpdateBanner
+import app.antresol.mobile.ui.home.UpdateBannerCard
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * The signed-in app: a NavHost of tab roots and pushed pages under the floating tab bar. Each tab
@@ -227,6 +230,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
 
     val app = context.applicationContext as AntresolMobileApp
     val playback = app.playback
+    val update by app.updates.state.collectAsStateWithLifecycle()
     // Session changes run in the app scope: a rotation must not cancel a sign-out halfway.
     val switchProfile: () -> Unit = { app.appScope.launch { session.switchProfile() } }
     val signOut: () -> Unit = { app.appScope.launch { session.signOut() } }
@@ -346,6 +350,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 onPullRefresh = app.ways::invalidate,
                                 onPlayWay = playWay,
                                 onNotice = shellNotices::show,
+                                updateBanner = if (update == UpdateBanner.Hidden) null else {
+                                    { UpdateBannerCard(update, onUpdate = app.updates::update, onLater = app.updates::later, onRestart = app.updates::restart) }
+                                },
                                 onAir = {
                                     OnAirShelf(
                                         viewModel = channels,

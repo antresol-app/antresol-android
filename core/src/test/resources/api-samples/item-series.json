@@ -5,7 +5,7 @@
     "subtitle": "",
     "poster": "/api/images/local/2/poster",
     "backdrop": "",
-    "logo": "",
+    "logo": "/api/images/local/2/logo",
     "progress": 0,
     "onServer": true,
     "overview": "",

@@ -404,6 +404,11 @@ data class TitleInfo(
     val title: String = "",
     val year: Int = 0,
     val poster: String = "",
+    /**
+     * The title's logo, an image whose text is in the viewer's language or that has none; `""` when the server
+     * has no such logo (the page draws the title as text).
+     */
+    val logo: String = "",
     val overview: String = "",
     val inLibrary: Boolean = false,
     val libraryItemId: Long? = null,
@@ -427,6 +432,7 @@ data class TitleInfo(
         year = year.takeIf { it > 0 },
         poster = poster,
         backdrop = backdrop,
+        logo = logo,
         originalTitle = originalTitle,
         overview = overview,
         genres = genres,

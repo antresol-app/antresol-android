@@ -263,6 +263,10 @@ class SampleDecodingTest {
         val item = title.asItem()
         assertEquals(0L, item.id)
         assertEquals(1399L, item.tmdbId)
+        // A title off the library has its logo too (TMDB's, in the viewer's language).
+        assertEquals("https://image.example/got-logo-w500.png", title.logo)
+        assertEquals(title.logo, item.logo)
+        assertEquals(title.logo, item.toCard().logo)
         assertEquals(57, item.runtime)
         assertEquals("Emilia Clarke", item.cast.single().name)
     }
@@ -412,6 +416,9 @@ class SampleDecodingTest {
         assertTrue(movie.inWatchlist)
         assertTrue(movie.actions.play)
         assertEquals(movie.id, movie.toCard().id)
+        // No logo in the viewer's language: "", the page draws the title as text.
+        assertEquals("", movie.logo)
+        assertEquals("", movie.toCard().logo)
     }
 
     @Test
@@ -427,6 +434,9 @@ class SampleDecodingTest {
         assertFalse(episode.watched)
         assertEquals(4L, series.next?.id)
         assertTrue(series.files.isEmpty())
+        // The title's logo reaches the card the page is opened from too.
+        assertEquals("/api/images/local/2/logo", series.logo)
+        assertEquals("/api/images/local/2/logo", series.toCard().logo)
     }
 
     @Test

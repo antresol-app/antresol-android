@@ -384,11 +384,19 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     // run again, while the focused element of the page that was opening goes away with it. Checked
     // a few times: that element can take focus with it as it is detached after the transition.
     val focusManager = LocalFocusManager.current
+    // Only while this shell is the screen shown. «Switch Profile» puts the picker over it, and the shell stays composed
+    // through the root's cross-fade: a page losing focus to the picker's tile would otherwise take it straight back,
+    // then leave with it, and the picker would be left with nothing focused.
+    val onScreen = {
+        (session.state.value as? AuthState.SignedIn)?.session?.let {
+            it.serverId == state.session.serverId && it.userId == state.session.userId
+        } == true
+    }
     LaunchedEffect(backStack?.id) {
         delay(AntresolMotion.FAST_MS.toLong())
         repeat(SETTLE_CHECKS) {
             delay(SETTLE_STEP_MS)
-            if (!navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
+            if (onScreen() && !navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
         }
     }
     // And whenever the current page loses focus later on without the nav or a panel taking it
@@ -396,7 +404,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     LaunchedEffect(contentFocus) {
         snapshotFlow { contentFocus.focusLost }.collect {
             delay(SETTLE_STEP_MS)
-            if (!navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
+            if (onScreen() && !navFocused && !panelOpen && !offerFocused) contentFocus.ensureFocus(focusManager)
         }
     }
     val onScrolledToTop: (Boolean) -> Unit = { contentAtTop = it }

@@ -3,16 +3,22 @@ package app.antresol.mobile.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -50,11 +56,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val NOTE_MS = 4_000L
+private const val FACES = "together-faces"
+
+// The sheet's measures (the same on every platform): everything stands on the sheet's centre axis.
 private val FACE = 56.dp
+private val TILE = 72.dp
+private val MARGIN = 16.dp
+private val BOTTOM = 16.dp
+private val ROW_GAP = 16.dp
+private val TITLE_TO_ITEM = 4.dp
+private val BLOCK_GAP = 20.dp
+private val NOTE_GAP = 8.dp
 
 /**
- * «Смотреть вместе»: whom to ask (the owner's variant B), in a sheet over the player. A row of the server's profiles as
- * faces: a tap marks one with a blue tick, «Позвать (N)» asks the marked. A grey face is somebody who may not watch this
+ * «Смотреть вместе»: whom to ask, in a sheet over the player. A centred column: the title, what plays and from where, the
+ * server's profiles as faces (they wrap to the next row when they do not fit), «Позвать». A tap on a face marks it with a blue
+ * tick (nobody is marked when the sheet opens), «Позвать (N)» asks the marked. A grey face is somebody who may not watch this
  * title (or a fourth one): a tap on it says why. The sheet only chooses; [onCalled] gets the session that was made.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,15 +80,20 @@ internal fun InviteSheet(model: TogetherInviteModel, onDismiss: () -> Unit, onCa
     LaunchedEffect(model) { model.load() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("together-sheet"),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
         shape = AntresolShapes.sheet,
     ) {
-        InviteRow(model, onCalled, Modifier.padding(bottom = 16.dp))
+        InviteRow(model, onCalled, Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }
 }
 
-/** The sheet's content: the title, the faces and the call. Apart from the sheet so a test can show it on its own. */
+/**
+ * The sheet's content: the title, the item, the faces and the call, centred. Apart from the sheet so a test can show it on its
+ * own. The sheet is as high as this is (a drag handle above it); taller than the screen, it scrolls.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InviteRow(model: TogetherInviteModel, onCalled: () -> Unit, modifier: Modifier = Modifier) {
     val resources = LocalContext.current.resources
@@ -82,15 +104,59 @@ internal fun InviteRow(model: TogetherInviteModel, onCalled: () -> Unit, modifie
         delay(NOTE_MS)
         if (model.reason == shown) model.clearReason()
     }
-    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp).testTag("together-invite-sheet"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text(stringResource(R.string.together_sheet_title), style = Antresol.typography.sectionTitle)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = MARGIN, end = MARGIN, bottom = BOTTOM)
+            .testTag("together-invite-sheet"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(R.string.together_sheet_title),
+            style = Antresol.typography.sectionTitle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().testTag("together-title"),
+        )
+        Spacer(Modifier.height(TITLE_TO_ITEM))
+        if (model.itemLine.isNotBlank()) {
+            Text(
+                model.itemLine,
+                style = Antresol.typography.body,
+                color = AntresolColors.Label,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag("together-item"),
+            )
+        }
+        Text(
+            stringResource(R.string.together_sheet_from, model.fromClock),
+            style = Antresol.typography.body,
+            color = AntresolColors.LabelSecondary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().testTag("together-from"),
+        )
+        Spacer(Modifier.height(BLOCK_GAP))
         when {
             model.loading -> Spinner()
-            model.failed != null -> Text(stringResource(R.string.together_sheet_load_failed), style = Antresol.typography.body, color = AntresolColors.Red)
-            model.people.isEmpty() -> Text(stringResource(R.string.together_sheet_nobody), style = Antresol.typography.body, color = AntresolColors.LabelSecondary)
-            else -> Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("together-faces"),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            model.failed != null -> Text(
+                stringResource(R.string.together_sheet_load_failed),
+                style = Antresol.typography.body,
+                color = AntresolColors.Red,
+                textAlign = TextAlign.Center,
+            )
+            model.people.isEmpty() -> Text(
+                stringResource(R.string.together_sheet_nobody),
+                style = Antresol.typography.body,
+                color = AntresolColors.LabelSecondary,
+                textAlign = TextAlign.Center,
+            )
+            // Fixed tiles, centred as a group; when they do not fit in a row they wrap to the next one (centred as well).
+            else -> FlowRow(
+                Modifier.fillMaxWidth().testTag(FACES),
+                horizontalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 for (person in model.people) Face(person, picked = person.id in model.selected, onClick = { model.toggle(person) })
             }
@@ -104,33 +170,43 @@ internal fun InviteRow(model: TogetherInviteModel, onCalled: () -> Unit, modifie
                 )
                 TogetherInviteModel.Reason.Full -> stringResource(R.string.together_person_full)
             }
-            Text(text, style = Antresol.typography.caption, color = AntresolColors.Orange, modifier = Modifier.testTag("together-reason"))
+            Spacer(Modifier.height(NOTE_GAP))
+            Text(
+                text,
+                style = Antresol.typography.caption,
+                color = AntresolColors.Orange,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag("together-reason"),
+            )
         }
         model.refusal?.let { error ->
+            Spacer(Modifier.height(NOTE_GAP))
             Text(
                 stringResource(R.string.together_sheet_failed, error.userMessage(resources)),
                 style = Antresol.typography.caption,
                 color = AntresolColors.Red,
-                modifier = Modifier.testTag("together-refusal"),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag("together-refusal"),
             )
         }
+        Spacer(Modifier.height(BLOCK_GAP))
         AccentPillButton(
             text = if (model.count > 0) stringResource(R.string.together_sheet_invite, model.count) else stringResource(R.string.together_sheet_invite_none),
             onClick = { scope.launch { if (model.call() != null) onCalled() } },
-            enabled = model.count > 0 && !model.calling,
+            enabled = model.canCall,
             modifier = Modifier.fillMaxWidth().testTag("together-call"),
         )
     }
 }
 
-/** One profile as a face: a blue tick when marked, grey when it may not watch the title. */
+/** One profile as a face (56 dp) over its name (two lines at most), in a tile 72 dp wide: a blue tick when marked, grey when it may not watch the title. */
 @Composable
 private fun Face(person: TogetherPerson, picked: Boolean, onClick: () -> Unit) {
     val urls = LocalMediaUrls.current
     val label = if (person.ok) stringResource(R.string.together_person_ask, person.name) else stringResource(R.string.together_person_cannot, person.name, person.reason ?: stringResource(R.string.together_person_no_reason))
     Column(
         Modifier
-            .width(FACE + 12.dp)
+            .width(TILE)
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = label
@@ -159,10 +235,10 @@ private fun Face(person: TogetherPerson, picked: Boolean, onClick: () -> Unit) {
         Text(
             person.name,
             style = Antresol.typography.caption,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.alpha(if (person.ok) 1f else 0.4f),
+            modifier = Modifier.fillMaxWidth().alpha(if (person.ok) 1f else 0.4f),
         )
     }
 }

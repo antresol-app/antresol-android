@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -183,6 +185,60 @@ class TogetherUiTest {
         compose.onNodeWithTag("together-call").performClick()
         compose.waitUntil(5_000) { done == 1 }
         assertEquals(listOf(listOf(2L, 4L)), called)
+    }
+
+    // M3: nobody is picked when the sheet opens: «Позвать» without a count, off; after one tap «Позвать (1)», on; untick: off again.
+    @Test
+    fun theInviteSheetOpensWithNobodyPickedAndTheButtonOff() {
+        val api = object : TogetherApi {
+            override suspend fun config() = TogetherConfig(available = true)
+            override suspend fun people(itemId: Long) = listOf(
+                TogetherPerson(2, "Папа", "grad-2"),
+                TogetherPerson(3, "Саша", "grad-3", ok = false, reason = "детский профиль, фильм 18+"),
+                TogetherPerson(4, "Тётя", "grad-4"),
+            )
+            override suspend fun create(itemId: Long, invite: List<Long>) = TogetherSessionView(id = 5)
+            override suspend fun mine() = emptyList<TogetherSessionView>()
+            override suspend fun session(id: Long): TogetherSessionView = error("n/a")
+            override suspend fun join(id: Long): TogetherJoin = error("n/a")
+            override suspend fun leave(id: Long) = Unit
+            override suspend fun decline(id: Long) = Unit
+            override suspend fun invite(id: Long, users: List<Long>) = Unit
+            override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("n/a")
+            override suspend fun clock() = 0L
+        }
+        val called = ArrayList<List<Long>>()
+        val model = TogetherInviteModel(api, itemId = 42, positionSec = 307.0, itemLine = "Сезон 1, серия 5 · Хорошая жизнь · Миллиарды") { users ->
+            called += users
+            api.create(42, users)
+        }
+        runBlocking { model.load() }
+        var done = 0
+        show { InviteRow(model, onCalled = { done++ }, modifier = Modifier.align(Alignment.BottomCenter)) }
+
+        // open: nothing ticked, the button says «Позвать» and is off (a tap on it does nothing)
+        compose.onAllNodesWithTag("together-tick", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText("Позвать").assertIsDisplayed()
+        compose.onNodeWithTag("together-call").assertIsNotEnabled()
+        compose.onNodeWithTag("together-call").performClick()
+        compose.waitForIdle()
+        assertEquals(0, called.size)
+        assertEquals(0, done)
+        // what plays and from where
+        compose.onNodeWithText("Сезон 1, серия 5 · Хорошая жизнь · Миллиарды").assertIsDisplayed()
+        compose.onNodeWithText("С 5:07").assertIsDisplayed()
+
+        // one tap: «Позвать (1)», on
+        compose.onNodeWithTag("together-face-2").performClick()
+        compose.onNodeWithText("Позвать (1)").assertIsDisplayed()
+        compose.onNodeWithTag("together-call").assertIsEnabled()
+
+        // a grey face does not count; untick: back to «Позвать», off
+        compose.onNodeWithTag("together-face-3").performClick()
+        compose.onNodeWithText("Позвать (1)").assertIsDisplayed()
+        compose.onNodeWithTag("together-face-2").performClick()
+        compose.onNodeWithText("Позвать").assertIsDisplayed()
+        compose.onNodeWithTag("together-call").assertIsNotEnabled()
     }
 
     // The banner of an invitation: who asks, which title, and the two answers.

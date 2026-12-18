@@ -2355,3 +2355,30 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
   `FakeServer(logos = true)` (the series has a 4 : 1 wordmark; `logosBroken`, `logoHold`). `scripts/fake-server.py` serves a
   wordmark logo for the same (series) cards. Screenshots: `{mobile,tv}/build/screenshots/logo-*.png`.
 
+## In-app updates (18.12)
+
+- «Доступно обновление» [Обновить] [Позже] on Home: the phone shows a glass banner under the header (`UpdateBannerCard`,
+  `mobile/ui/home/UpdateBanner.kt`, the palette's `AccentPillButton` / `GlassPillButton` / `ProgressBar`); the TV a glass card
+  under the hero, in the style of the «Продолжить на TV» banner (`UpdateCard`, `tv/ui/home/UpdateCard.kt`), its pills reached
+  with Down from the hero. A focused TV pill that goes away («Позже», the download starting) gives the focus back to the hero.
+- `:ui-common` `update/`: `AppUpdateModel` (the state machine: Hidden / Available / Downloading / Downloaded), `AppUpdateSource`
+  (Play behind an interface; `PlayAppUpdateSource` over `AppUpdateManager`), `InstallOrigin`, `AppUpdateHost` (put once in each
+  `MainActivity`'s content: registers the launcher of Play's screens and asks Play on each resume). Each app has `updates`.
+- Flow: asked on start and on each return to the app, at most every 4 hours (always while a download runs). «Обновить» starts
+  Play's FLEXIBLE flow; the download's progress fills the bar; «Перезапустить» = `completeUpdate()`. A release with in-app update
+  priority ≥ 4 is required: no «Позже», «Обновить» starts IMMEDIATE, and coming back in the middle of it
+  (`DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS`) starts Play's screen again. «Позже» keeps the version code in prefs
+  (`antresol_app_update`); the banner comes back for a newer one. A failed or canceled download offers the update again.
+  When Play cannot show its screen (start false, `RESULT_IN_APP_UPDATE_FAILED`, a failed install, or a type it does not
+  allow) the app's Play page opens (`market://details?id=…`, else the https page).
+- Only for an app that Google Play installed (`getInstallSourceInfo().installingPackageName == com.android.vending`). A
+  GitHub APK, another store or `adb install` gets no banner and no `AppUpdateManager` is made. Play missing or not answering:
+  no banner. No new permissions; the library brings its own consumer R8 rules (nothing added to proguard-rules.pro).
+- Play has in-app updates on phones, tablets and ChromeOS only, not on Android TV (see docs/PLAY_STORE.md): the TV card is
+  wired but Play is expected to say "no update" there.
+- Tests: `AppUpdateModelTest` (a scripted source: available → downloading → downloaded → restart, failed download, «Позже» per
+  version code, the 4-hour throttle, priority 4 → IMMEDIATE and its resume, store fallbacks, no Play, not from Play),
+  `PlayAppUpdateSourceTest` (the model over Play's `FakeAppUpdateManager`; the install-source check), `UpdateBannerTest`
+  (phone), `UpdateCardTest` (TV, D-pad).
+- Not seen on a device: Play's real dialogs (only an internal-testing release with a higher version code shows them).
+

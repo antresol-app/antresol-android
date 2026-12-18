@@ -73,7 +73,11 @@ The answers cover the phone and TV builds.
 - **Does your app collect or share any of the required user data types?** No.
   - The developer runs no server, analytics, crash reporting or advertising SDK. The apps contain no third-party
     SDK that sends data (dependencies: AndroidX, Jetpack Compose, Media3/ExoPlayer, CameraX, OkHttp, Coil,
-    kotlinx.serialization/coroutines, ZXing core for QR codes; no Google Play services or ML Kit).
+    kotlinx.serialization/coroutines, ZXing core for QR codes; no ML Kit). The one Google library is Play's in-app updates
+    (`com.google.android.play:app-update`, with the Play services tasks/basement it needs): it talks only to the Play Store
+    app on the device, and only in an app that Play installed. Google's own data-safety note for it: device metadata, the
+    app's version and installed modules go to Google Play to find an update and its size, encrypted, not shared, deleted
+    after a fixed period; that is Play's own processing, not collection by the developer.
   - All network traffic goes only to the server address the user enters (their own Antresol server on their own
     hardware). Play's definition of "collection" covers data sent off the device to the developer or third
     parties; data sent to a server the user controls is not collected by the developer.
@@ -160,3 +164,16 @@ services of the types data sync, camera, media playback, phone call, media proje
 fine), and an app that holds `SYSTEM_ALERT_WINDOW` needs a visible overlay to start a foreground service from the
 background but not to start an activity. The app starts the service from the background only in the boot and
 app-update broadcasts (both exempt) and otherwise from its own screens.
+
+## In-app updates («Доступно обновление»)
+
+Phone and TV show a banner on Home when Google Play has a newer version (see NOTES.md "In-app updates"). An update is
+**flexible** (downloads in the background, then «Перезапустить») unless its release has an in-app update priority of 4 or
+5: then the banner has no «Позже» and «Обновить» opens Play's full-screen update. The priority cannot be set in Play
+Console; it is set per release when it is uploaded, through the Publishing API (`inAppUpdatePriority` of the track's
+release) or `fastlane supply --in_app_update_priority 4`. Default 0. Use 4-5 only for a release the older apps must not stay
+on (a broken server API, say).
+
+Play's documentation offers in-app updates on phones, tablets and ChromeOS only, not on Android TV: a TV is expected to get
+no offer (not verified on a device), so the card stays hidden and TVs keep updating through the Play Store's auto-update. The TV code is the same and
+shows the card if Play ever answers there.

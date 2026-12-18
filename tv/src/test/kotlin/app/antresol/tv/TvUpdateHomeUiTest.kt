@@ -21,6 +21,7 @@ import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.home.UpdateCardTags
+import app.antresol.ui.update.UpdateBanner
 import app.antresol.tv.ui.shell.MainShell
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -55,7 +56,9 @@ class TvUpdateHomeUiTest {
 
     @Test
     fun theCardSitsUnderTheHeroAndDownReachesUpdate() {
-        fake.appRelease = """{"version":"1.1.0","versionCode":93,"tvVersionCode":1000093,"page":"https://github.com/o/r/releases/tag/v1.1.0"}"""
+        // One build newer than this one, whatever its version code (CI builds it from the run number: a fixed 93 was older there).
+        val build = BuildConfig.VERSION_CODE % 1_000_000 + 1
+        fake.appRelease = """{"version":"1.1.0","versionCode":$build,"tvVersionCode":${1_000_000 + build},"page":"https://github.com/o/r/releases/tag/v1.1.0"}"""
         fake.start()
         val session = app.session
         runBlocking {
@@ -66,6 +69,11 @@ class TvUpdateHomeUiTest {
         }
         coil.Coil.setImageLoader(app.newImageLoader().newBuilder().crossfade(false).build())
         app.updates.onForeground()
+        // The server's answer first (the model's state), then the screen: a miss says which side it was.
+        compose.waitUntil(10_000) {
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            app.updates.state.value is UpdateBanner.Available
+        }
         compose.setContent {
             val state by session.state.collectAsState()
             (state as? AuthState.SignedIn)?.let { AntresolTvTheme { MainShell(session, it) } }

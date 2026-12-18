@@ -19,6 +19,7 @@ import app.antresol.fixtures.FakeServer
 import app.antresol.mobile.ui.components.LocalPosterZoom
 import app.antresol.mobile.ui.components.PageGutter
 import app.antresol.mobile.ui.home.UpdateBannerTags
+import app.antresol.ui.update.UpdateBanner
 import app.antresol.mobile.ui.shell.MainShell
 import app.antresol.ui.theme.AntresolTheme
 import kotlinx.coroutines.runBlocking
@@ -52,7 +53,9 @@ class PhoneUpdateHomeUiTest {
 
     @Test
     fun theBannerSitsUnderTheHeaderOnThePageGutters() {
-        fake.appRelease = """{"version":"1.1.0","versionCode":93,"tvVersionCode":1000093,"page":"https://github.com/o/r/releases/tag/v1.1.0"}"""
+        // One build newer than this one, whatever its version code (CI builds it from the run number: a fixed 93 was older there).
+        val build = BuildConfig.VERSION_CODE % 1_000_000 + 1
+        fake.appRelease = """{"version":"1.1.0","versionCode":$build,"tvVersionCode":${1_000_000 + build},"page":"https://github.com/o/r/releases/tag/v1.1.0"}"""
         fake.start()
         val session = app.session
         runBlocking {
@@ -64,6 +67,11 @@ class PhoneUpdateHomeUiTest {
         val state = session.state.value as AuthState.SignedIn
         coil.Coil.setImageLoader(app.newImageLoader().newBuilder().crossfade(false).build())
         app.updates.server.onForeground()
+        // The server's answer first (the model's state), then the screen: a miss says which side it was.
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            app.updates.server.state.value is UpdateBanner.Available
+        }
         compose.setContent { CompositionLocalProvider(LocalPosterZoom provides false) { AntresolTheme { MainShell(session, state) } } }
         waitFor(hasTestTag(UpdateBannerTags.BANNER))
         repeat(3) { settle() } // the posters

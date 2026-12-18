@@ -72,16 +72,17 @@ private fun PillButton(
     Row(
         modifier = modifier
             .heightIn(min = 50.dp)
-            .clip(AntresolShapes.pill)
-            .background(fill)
-            .then(if (border != null) Modifier.border(1.dp, border, AntresolShapes.pill) else Modifier)
-            .focusClickable(AntresolShapes.pill, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
             // A layer that is always there: `alpha(1f)` is no modifier at all, and when a disabled pill
             // became enabled (the first letter of a password) the chain changed and the fill was not drawn.
+            // It comes first so that the whole pill (fill, border and text) dims when it is off, not the text alone.
             .graphicsLayer {
                 alpha = if (enabled) 1f else 0.5f
                 clip = true
             }
+            .clip(AntresolShapes.pill)
+            .background(fill)
+            .then(if (border != null) Modifier.border(1.dp, border, AntresolShapes.pill) else Modifier)
+            .focusClickable(AntresolShapes.pill, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
             // 14 dp keeps "Перемешать" whole in a half-width pill on a 360 dp phone.
             .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

@@ -10,6 +10,27 @@ data class Health(
     val version: String = "",
 )
 
+/**
+ * `GET /api/about` (no auth), what the apps read of it: the lowest client protocol level of each platform
+ * ([app.antresol.core.api.ClientProtocol]) and the Android apps' latest release (null while the server knows none, and on
+ * servers before both).
+ */
+@Serializable
+data class About(
+    val version: String = "",
+    val minClientProto: Map<String, Int> = emptyMap(),
+    val androidApp: AndroidAppRelease? = null,
+)
+
+/** The Android apps' latest public release: the phone's and the TV's version code, and its GitHub page. */
+@Serializable
+data class AndroidAppRelease(
+    val version: String = "",
+    val versionCode: Int = 0,
+    val tvVersionCode: Int = 0,
+    val page: String = "",
+)
+
 /** `GET /api/setup` (no auth). */
 @Serializable
 data class SetupStatus(

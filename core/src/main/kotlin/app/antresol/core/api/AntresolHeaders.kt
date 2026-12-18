@@ -6,8 +6,9 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Adds `Authorization: Bearer`, `Accept-Language`, `X-Vault-Caps` and strips `Origin` on requests to the
- * Antresol server only, so the same OkHttpClient can serve Coil and ExoPlayer safely.
+ * Adds `Authorization: Bearer`, `Accept-Language`, `X-Vault-Caps`, `X-Antresol-Client` ([ClientProtocol]) and strips
+ * `Origin` on requests to the Antresol server only, so the same OkHttpClient can serve Coil and ExoPlayer safely. A `426`
+ * of the server marks the app too old ([ClientProtocol.tooOld]).
  *
  * The providers are read on every request, so a sign-in or language change applies at once.
  */
@@ -25,13 +26,19 @@ class AntresolHeadersInterceptor(
         if (request.header("Accept-Language") == null) builder.header("Accept-Language", language())
         // This client lists external voice-over files and cleaned tracks (index 2000+, `src`, «Очищено»).
         if (request.header(CAPS_HEADER) == null) builder.header(CAPS_HEADER, CAPS)
+        ClientProtocol.header?.let { if (request.header(ClientProtocol.HEADER) == null) builder.header(ClientProtocol.HEADER, it) }
         val bearer = token()
         if (bearer != null && request.header("Authorization") == null && request.url.queryParameter("mk") == null) {
             builder.header("Authorization", "Bearer $bearer")
         }
-        return chain.proceed(builder.build())
+        val response = chain.proceed(builder.build())
+        if (response.code == HTTP_UPGRADE_REQUIRED) ClientProtocol.reportTooOld()
+        return response
     }
 }
+
+/** The server's answer to an app below its platform's client protocol level. */
+private const val HTTP_UPGRADE_REQUIRED = 426
 
 /** What the app understands beyond the first builds; without it the server hides external audio. */
 const val CAPS_HEADER = "X-Vault-Caps"

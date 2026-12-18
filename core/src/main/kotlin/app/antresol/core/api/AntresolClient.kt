@@ -1,5 +1,6 @@
 package app.antresol.core.api
 
+import app.antresol.core.model.About
 import app.antresol.core.model.AcceptedOffer
 import app.antresol.core.model.AddonOwnAnswer
 import app.antresol.core.model.AddonOwnBody
@@ -217,6 +218,9 @@ class AntresolClient(
     // region Auth and profiles
 
     suspend fun health(): Health = get("api/health")
+
+    /** `GET /api/about`: the client protocol levels and the Android apps' latest release ([About]). */
+    suspend fun about(): About = get("api/about")
 
     suspend fun setup(): SetupStatus = get("api/setup")
 

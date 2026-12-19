@@ -22,7 +22,9 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -47,7 +49,7 @@ import java.io.File
 /**
  * The «Звук» panel of the capsule (the owner's proposal A), laid out in the window itself (Robolectric does not draw a popup's window):
  * the capsule, 8 dp under it the panel, as wide as the capsule, rounded by half its height; its title row, the slider with its ticks,
- * the labels under the ticks. Renders go to `mobile/build/screenshots/together-balance-*.png`, on the 844 x 390 dp of the owner's mock.
+ * no row of labels. Renders go to `mobile/build/screenshots/together-balance-*.png`, on the 844 x 390 dp of the owner's mock.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "ru-w844dp-h390dp-land-xxhdpi")
@@ -101,9 +103,9 @@ class TogetherSoundPanelTest {
     private fun near(expected: Float, actual: Float, what: String, tolerance: Float = 0.6f) =
         assertTrue("$what: expected $expected dp, got $actual dp", kotlin.math.abs(expected - actual) <= tolerance)
 
-    // The panel is exactly as wide as the capsule, 8 dp under it and centred; the labels stand under the ticks, the end ones on the track's ends.
+    // The panel is exactly as wide as the capsule, 8 dp under it and centred; no labels under the slider.
     @Test
-    fun thePanelIsAsWideAsTheCapsuleAndTheLabelsStandUnderTheirTicks() {
+    fun thePanelIsAsWideAsTheCapsuleAndHasNoRowOfLabels() {
         show(0.5)
         val capsule = compose.onNodeWithTag("together-capsule").getBoundsInRoot()
         val panel = compose.onNodeWithTag("together-sound-panel").getBoundsInRoot()
@@ -112,20 +114,10 @@ class TogetherSoundPanelTest {
         near(capsule.bottom.value + 8f, panel.top.value, "gap under the capsule")
 
         // the slider's track runs from the thumb's half-width inside its left edge to the same inside its right edge
-        // the slider sits between the icons (20 dp + 12 dp gap each side), its track over its whole width; the thumb's centre (and so the ticks) runs from the thumb's half-width (19 dp) inside it
-        val row = compose.onNodeWithTag("together-balance-row").getBoundsInRoot()
-        val trackStart = row.left.value + 32f + 19f
-        val trackEnd = row.right.value - 32f - 19f
-        // the thumb never covers an icon: at the ends its edge is the 12 dp gap from the icon; the stops are half a thumb in
-        near(panel.left.value + 16f + 20f + 12f + 19f, trackStart, "first stop: half a thumb after the icon and the gap")
-        near(panel.right.value - 16f - 20f - 12f - 19f, trackEnd, "last stop: half a thumb before the gap and the icon")
-
-        val labels = compose.onNodeWithTag("together-balance-ticks", useUnmergedTree = true).onChildren()
-        assertEquals(5, labels.fetchSemanticsNodes().size)
-        for ((i, fraction) in listOf(0f, 0.25f, 0.5f, 0.75f, 1f).withIndex()) {
-            val b = labels[i].getBoundsInRoot()
-            near(trackStart + (trackEnd - trackStart) * fraction, (b.left.value + b.right.value) / 2, "label ${(fraction * 100).toInt()} % centre")
-        }
+        // no row of percentages under the slider: the value is only at the right of the title
+        compose.onAllNodesWithTag("together-balance-ticks", useUnmergedTree = true).assertCountEquals(0)
+        for (label in listOf("0 %", "25 %", "75 %", "100 %")) compose.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("together-balance-value").assertTextEquals("50 %")
 
         // the title row: «Баланс» on the left padding, the value on the right one
         val title = compose.onNodeWithText("Баланс").getBoundsInRoot()

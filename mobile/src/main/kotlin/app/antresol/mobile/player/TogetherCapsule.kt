@@ -28,13 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -55,7 +50,6 @@ import app.antresol.core.together.TogetherMember
 import app.antresol.mobile.R
 import app.antresol.mobile.ui.components.RoundIconButton
 import app.antresol.mobile.ui.components.StepSlider
-import app.antresol.mobile.ui.components.StepSliderThumbWidth
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.mobile.ui.LocalMediaUrls
@@ -264,8 +258,8 @@ private fun percent(context: Context, share: Double): String = context.getString
 /**
  * «Звук»: the one slider of the film (the film strip at its left end) and the voices (the person with sound waves at its
  * right), as the owner approved it (proposal A). The panel is as wide as the capsule ([capsule], measured) and rounded by half
- * its height, on the capsule's own glass; a title row («Баланс», the value live), the slider with a tick at 0/25/50/75/100 %,
- * and each of those under its tick. It applies as it moves.
+ * its height, on the capsule's own glass; a title row («Баланс», the value live), the slider with a short stroke across its track at 0/25/50/75/100 %
+ * (no row of percentages: the value is only above, at the right). It applies as it moves.
  */
 @Composable
 internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (Double) -> Unit, modifier: Modifier = Modifier) {
@@ -276,10 +270,8 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
     val label = stringResource(R.string.together_balance_label)
     val value = percent(context, balance)
     val tabular = Antresol.typography.title.copy(fontWeight = FontWeight.Normal, color = AntresolColors.LabelSecondary, fontFeatureSettings = "tnum")
-    // the icon, a gap, the slider: its track runs the whole way between the gaps, the thumb stays inside it; the ticks (and the
-    // labels' row) are where the thumb's centre stops, half a thumb in from the track's ends
+    // the icon, a gap, the slider: its track runs the whole way between the gaps, the thumb stays inside it
     val sliderInset = SOUND_ICON + SOUND_GAP
-    val trackInset = sliderInset + StepSliderThumbWidth / 2
     Column(
         modifier = modifier
             .testTag("together-sound-panel")
@@ -293,7 +285,7 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
             Text(value, style = tabular, modifier = Modifier.testTag("together-balance-value"))
         }
         // the icons sit at the ends, the slider between them
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp).testTag("together-balance-row"), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp).testTag("together-balance-row"), contentAlignment = Alignment.CenterStart) {
             Icon(AntresolIcons.Film, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterStart))
             Icon(AntresolIcons.Voices, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterEnd))
             StepSlider(
@@ -305,31 +297,11 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
                 modifier = Modifier.padding(horizontal = sliderInset).testTag("together-balance"),
             )
         }
-        // the labels: each is centred on its tick, the first and the last on the track's ends
-        Layout(
-            content = {
-                for (stop in BALANCE_STEPS) {
-                    Text(percent(context, stop), style = Antresol.typography.caption.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, start = trackInset, end = trackInset)
-                // the percentages are read out once, by the slider's state: not again, one by one
-                .clearAndSetSemantics { testTag = "together-balance-ticks" },
-        ) { measurables, constraints ->
-            val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity)) }
-            val track = constraints.maxWidth
-            val height = placeables.maxOf { it.height }
-            layout(track, height) {
-                placeables.forEachIndexed { i, p -> p.place((track * BALANCE_STEPS[i]).roundToInt() - p.width / 2, 0) }
-            }
-        }
     }
 }
 
 private val SOUND_ICON = 20.dp
 private val SOUND_GAP = 12.dp
 
-/** The stops of the balance slider: 0, 25, 50, 75 and 100 %. */
+/** The stops of the balance slider: 0, 25, 50, 75 and 100 % (its strokes; the value is told above, by the title). */
 private val BALANCE_STEPS = listOf(0.0, 0.25, 0.5, 0.75, 1.0)

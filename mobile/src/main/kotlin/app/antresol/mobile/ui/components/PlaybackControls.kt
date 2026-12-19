@@ -115,14 +115,14 @@ fun TimeSlider(
 val StepSliderThumbWidth = 38.dp
 private val StepSliderThumbHeight = 24.dp
 private val StepSliderTrackHeight = 6.dp
-private val StepSliderTick = 4.dp
+private val StepSliderTickWidth = 2.dp
+private val StepSliderTickHeight = 12.dp
 
 /**
  * The Material 3 slider for a value in 0..1 that snaps to [steps] + 1 evenly spaced stops, each with a tick on the track (the
- * balance of the film and the voices: 0, 25, 50, 75, 100 %): a 6 dp track over the slider's whole width, a white pill thumb
+ * balance of the film and the voices: 0, 25, 50, 75, 100 %): a 6 dp track over the slider's whole width with a 2 × 12 dp stroke across it at each stop, a white pill thumb
  * ([StepSliderThumbWidth] wide) kept inside it, the app's colours. As in the system slider the thumb's centre runs from half the
- * thumb to the width less half the thumb, and the ticks stand where the centre stops, so what is put under them
- * ([StepSliderThumbWidth] / 2 in from each end) is under the stops. [onValueChange] fires on every move. [label] is what a
+ * thumb to the width less half the thumb, and the strokes stand where the centre stops. [onValueChange] fires on every move. [label] is what a
  * screen reader calls it, [spoken] what it says of the value.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,11 +176,17 @@ fun StepSlider(
                 val centre = half + run * fraction
                 drawRoundRect(AntresolColors.Label.copy(alpha = 0.25f), size = size, cornerRadius = corner)
                 drawRoundRect(AntresolColors.Label, size = Size(centre, size.height), cornerRadius = corner)
-                val radius = StepSliderTick.toPx() / 2
+                // the stops: short strokes across the track (the thumb, drawn after the track, is over them), bright on the filled part
+                val tick = Size(StepSliderTickWidth.toPx(), StepSliderTickHeight.toPx())
                 for (i in 0..steps + 1) {
                     val x = half + run * i / (steps + 1)
-                    val color = if (x <= centre) Color.Black.copy(alpha = 0.35f) else AntresolColors.Label.copy(alpha = 0.6f)
-                    drawCircle(color, radius, Offset(x, size.height / 2))
+                    val color = if (x <= centre) AntresolColors.Label.copy(alpha = 0.95f) else AntresolColors.Label.copy(alpha = 0.45f)
+                    drawRoundRect(
+                        color,
+                        topLeft = Offset(x - tick.width / 2, (size.height - tick.height) / 2),
+                        size = tick,
+                        cornerRadius = CornerRadius(1.dp.toPx()),
+                    )
                 }
             }
         },

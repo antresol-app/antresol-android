@@ -92,7 +92,7 @@ internal fun TogetherCapsule(
     var picking by remember { mutableStateOf(false) }
     var sounding by remember { mutableStateOf(false) }
     // a tap on the button while the panel is open first lands outside the panel (closing it): the button's own click must not open it again
-    val closedAt = remember { LongArray(1) }
+    val closedAt = remember { longArrayOf(-OUTSIDE_TAP_MS) }
     // the capsule goes with the controls: the panel with it, and the player is told
     DisposableEffect(Unit) { onDispose { if (sounding) onSounding(false) } }
     val urls = LocalMediaUrls.current

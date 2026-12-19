@@ -112,12 +112,13 @@ class TogetherSoundPanelTest {
         near(capsule.bottom.value + 8f, panel.top.value, "gap under the capsule")
 
         // the slider's track runs from the thumb's half-width inside its left edge to the same inside its right edge
-        val slider = compose.onNodeWithTag("together-balance").getBoundsInRoot()
-        val trackStart = slider.left.value + 19f
-        val trackEnd = slider.right.value - 19f
-        // 20 dp icon + 12 dp gap, from the panel's 16 dp padding
-        near(panel.left.value + 16f + 20f + 12f, trackStart, "track starts after the film icon and the gap")
-        near(panel.right.value - 16f - 20f - 12f, trackEnd, "track ends before the gap and the voices icon")
+        // the slider sits between the icons (20 dp + 12 dp gap each side); its track starts the thumb's half-width (19 dp) inside it
+        val row = compose.onNodeWithTag("together-balance-row").getBoundsInRoot()
+        val trackStart = row.left.value + 32f + 19f
+        val trackEnd = row.right.value - 32f - 19f
+        // the thumb never covers an icon: at the ends its edge is the 12 dp gap from the icon
+        near(panel.left.value + 16f + 20f + 12f + 19f, trackStart, "track starts the thumb's half-width after the icon and the gap")
+        near(panel.right.value - 16f - 20f - 12f - 19f, trackEnd, "track ends the thumb's half-width before the gap and the icon")
 
         val labels = compose.onNodeWithTag("together-balance-ticks", useUnmergedTree = true).onChildren()
         assertEquals(5, labels.fetchSemanticsNodes().size)

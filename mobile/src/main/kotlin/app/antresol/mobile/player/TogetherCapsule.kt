@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
@@ -275,22 +276,24 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
     val label = stringResource(R.string.together_balance_label)
     val value = percent(context, balance)
     val tabular = Antresol.typography.title.copy(fontWeight = FontWeight.Normal, color = AntresolColors.LabelSecondary, fontFeatureSettings = "tnum")
-    // the icon, a gap, the slider's track: the track's ends are where the labels' row starts and stops
-    val trackInset = SOUND_ICON + SOUND_GAP
+    // the icon, a gap, the slider; its track starts the thumb's half-width inside it, so that the thumb never covers an icon:
+    // the track's ends are where the labels' row starts and stops
+    val sliderInset = SOUND_ICON + SOUND_GAP
+    val trackInset = sliderInset + StepSliderThumbWidth / 2
     Column(
         modifier = modifier
+            .testTag("together-sound-panel")
             .width(width)
             .background(AntresolColors.Glass.copy(alpha = 0.7f), shape)
             .border(1.dp, AntresolColors.GlassBorder, shape)
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
-            .testTag("together-sound-panel"),
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Text(stringResource(R.string.together_balance_title), style = Antresol.typography.title)
             Text(value, style = tabular, modifier = Modifier.testTag("together-balance-value"))
         }
-        // the icons sit at the ends; the slider is laid over the whole row, the thumb's half-width short of the track's ends
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.CenterStart) {
+        // the icons sit at the ends, the slider between them
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp).testTag("together-balance-row"), contentAlignment = Alignment.CenterStart) {
             Icon(AntresolIcons.Film, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterStart))
             Icon(AntresolIcons.Voices, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterEnd))
             StepSlider(
@@ -299,7 +302,7 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
                 steps = BALANCE_STEPS.size - 2,
                 label = label,
                 spoken = value,
-                modifier = Modifier.padding(horizontal = trackInset - StepSliderThumbWidth / 2).testTag("together-balance"),
+                modifier = Modifier.padding(horizontal = sliderInset).testTag("together-balance"),
             )
         }
         // the labels: each is centred on its tick, the first and the last on the track's ends
@@ -312,8 +315,8 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp, start = trackInset, end = trackInset)
-                .clearAndSetSemantics {}
-                .testTag("together-balance-ticks"),
+                // the percentages are read out once, by the slider's state: not again, one by one
+                .clearAndSetSemantics { testTag = "together-balance-ticks" },
         ) { measurables, constraints ->
             val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity)) }
             val track = constraints.maxWidth

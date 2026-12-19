@@ -1,5 +1,6 @@
 package app.antresol.mobile.player
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,6 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -44,7 +53,8 @@ import app.antresol.core.together.REACTIONS
 import app.antresol.core.together.TogetherMember
 import app.antresol.mobile.R
 import app.antresol.mobile.ui.components.RoundIconButton
-import app.antresol.mobile.ui.components.ThinSlider
+import app.antresol.mobile.ui.components.StepSlider
+import app.antresol.mobile.ui.components.StepSliderThumbWidth
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.mobile.ui.LocalMediaUrls
@@ -55,9 +65,9 @@ import app.antresol.ui.theme.AntresolShapes
 
 private val AVATAR = 32.dp
 private val BUTTON = 36.dp
-private val PANEL_GAP = 6.dp
+/** The space between the capsule and the sound panel under it. */
+internal val PANEL_GAP = 8.dp
 private const val OUTSIDE_TAP_MS = 300L
-private val PANEL_WIDTH = 280.dp
 
 /**
  * The capsule over the picture, top centre (the owner's variant A): the avatars of those in the session (the one who is
@@ -91,6 +101,8 @@ internal fun TogetherCapsule(
 ) {
     var picking by remember { mutableStateOf(false) }
     var sounding by remember { mutableStateOf(false) }
+    // the sound panel is as wide as the capsule and rounded the same: it takes the capsule's measured size
+    var capsuleSize by remember { mutableStateOf(IntSize.Zero) }
     // a tap on the button while the panel is open first lands outside the panel (closing it): the button's own click must not open it again
     val closedAt = remember { longArrayOf(-OUTSIDE_TAP_MS) }
     // the capsule goes with the controls: the panel with it, and the player is told
@@ -102,6 +114,7 @@ internal fun TogetherCapsule(
         Box {
             Row(
                 modifier = Modifier
+                    .onSizeChanged { capsuleSize = it }
                     .background(AntresolColors.Glass.copy(alpha = 0.7f), AntresolShapes.pill)
                     .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.pill)
                     .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
@@ -184,7 +197,7 @@ internal fun TogetherCapsule(
                     },
                     properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
                 ) {
-                    TogetherSoundPanel(balance, onBalance)
+                    TogetherSoundPanel(capsuleSize, balance, onBalance)
                 }
             }
         }
@@ -237,41 +250,83 @@ private fun Modifier.speakingRing(): Modifier = this
     .padding(2.dp)
 
 /** The popup sits under the capsule, centred on it, and stays inside the window. */
-private class BelowCapsule(private val gapPx: Int) : PopupPositionProvider {
+internal class BelowCapsule(private val gapPx: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = (anchorBounds.center.x - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
         return IntOffset(x, anchorBounds.bottom + gapPx)
     }
 }
 
+/** What the sound panel says of a balance (0..1): «50 %». The same words stand in the title row, under the track and in the spoken state. */
+private fun percent(context: Context, share: Double): String = context.getString(R.string.together_balance_percent, (share * 100).roundToInt())
+
 /**
- * «Звук»: the one slider of the film and the voices («Фильм» at its left end, «Голоса» at its right), under a title, with what moving
- * it does in a footnote. It applies as it moves; the capsule's own glass, no colours of its own.
+ * «Звук»: the one slider of the film (the film strip at its left end) and the voices (the person with sound waves at its
+ * right), as the owner approved it (proposal A). The panel is as wide as the capsule ([capsule], measured) and rounded by half
+ * its height, on the capsule's own glass; a title row («Баланс», the value live), the slider with a tick at 0/25/50/75/100 %,
+ * and each of those under its tick. It applies as it moves.
  */
 @Composable
-internal fun TogetherSoundPanel(balance: Double, onBalance: (Double) -> Unit, modifier: Modifier = Modifier) {
+internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (Double) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val width = with(density) { capsule.width.toDp() }
+    val shape = RoundedCornerShape(with(density) { (capsule.height / 2f).toDp() })
     val label = stringResource(R.string.together_balance_label)
+    val value = percent(context, balance)
+    val tabular = Antresol.typography.title.copy(fontWeight = FontWeight.Normal, color = AntresolColors.LabelSecondary, fontFeatureSettings = "tnum")
+    // the icon, a gap, the slider's track: the track's ends are where the labels' row starts and stops
+    val trackInset = SOUND_ICON + SOUND_GAP
     Column(
         modifier = modifier
-            .width(PANEL_WIDTH)
-            .background(AntresolColors.Glass.copy(alpha = 0.7f), AntresolShapes.sheet)
-            .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.sheet)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .width(width)
+            .background(AntresolColors.Glass.copy(alpha = 0.7f), shape)
+            .border(1.dp, AntresolColors.GlassBorder, shape)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
             .testTag("together-sound-panel"),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(stringResource(R.string.together_balance_title), style = Antresol.typography.title)
-        ThinSlider(
-            value = balance.toFloat(),
-            onValueChange = { onBalance(it.toDouble()) },
-            label = label,
-            spoken = "${(balance * 100).roundToInt()} %",
-            modifier = Modifier.testTag("together-balance"),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.together_balance_film), style = Antresol.typography.caption)
-            Text(stringResource(R.string.together_balance_voices), style = Antresol.typography.caption)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            Text(stringResource(R.string.together_balance_title), style = Antresol.typography.title)
+            Text(value, style = tabular, modifier = Modifier.testTag("together-balance-value"))
         }
-        Text(stringResource(R.string.together_balance_hint), style = Antresol.typography.caption)
+        // the icons sit at the ends; the slider is laid over the whole row, the thumb's half-width short of the track's ends
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp), contentAlignment = Alignment.CenterStart) {
+            Icon(AntresolIcons.Film, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterStart))
+            Icon(AntresolIcons.Voices, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(SOUND_ICON).align(Alignment.CenterEnd))
+            StepSlider(
+                value = balance.toFloat(),
+                onValueChange = { onBalance(it.toDouble()) },
+                steps = BALANCE_STEPS.size - 2,
+                label = label,
+                spoken = value,
+                modifier = Modifier.padding(horizontal = trackInset - StepSliderThumbWidth / 2).testTag("together-balance"),
+            )
+        }
+        // the labels: each is centred on its tick, the first and the last on the track's ends
+        Layout(
+            content = {
+                for (stop in BALANCE_STEPS) {
+                    Text(percent(context, stop), style = Antresol.typography.caption.copy(fontSize = 11.sp, fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, start = trackInset, end = trackInset)
+                .clearAndSetSemantics {}
+                .testTag("together-balance-ticks"),
+        ) { measurables, constraints ->
+            val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity)) }
+            val track = constraints.maxWidth
+            val height = placeables.maxOf { it.height }
+            layout(track, height) {
+                placeables.forEachIndexed { i, p -> p.place((track * BALANCE_STEPS[i]).roundToInt() - p.width / 2, 0) }
+            }
+        }
     }
 }
+
+private val SOUND_ICON = 20.dp
+private val SOUND_GAP = 12.dp
+
+/** The stops of the balance slider: 0, 25, 50, 75 and 100 %. */
+private val BALANCE_STEPS = listOf(0.0, 0.25, 0.5, 0.75, 1.0)

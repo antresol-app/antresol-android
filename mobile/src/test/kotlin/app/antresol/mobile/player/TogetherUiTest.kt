@@ -20,6 +20,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -53,6 +55,7 @@ import app.antresol.ui.together.TogetherView
 import app.antresol.ui.together.TogetherWaiting
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -160,14 +163,21 @@ class TogetherUiTest {
         // the panel is a popup window: it is found, but Robolectric does not lay a popup's window out on the screen
         compose.onNodeWithTag("together-sound-panel").assertExists()
         compose.onNodeWithText(string(R.string.together_balance_title)).assertExists()
-        compose.onNodeWithText(string(R.string.together_balance_film)).assertExists()
-        compose.onNodeWithText(string(R.string.together_balance_voices)).assertExists()
-        compose.onNodeWithText(string(R.string.together_balance_hint)).assertExists()
         compose.onNodeWithContentDescription(string(R.string.together_balance_label)).assertExists()
+        // no «Фильм»/«Голоса» words and no footnote: the ends are told by the icons
+        compose.onAllNodesWithText("Фильм").assertCountEquals(0)
+        compose.onAllNodesWithText("Голоса").assertCountEquals(0)
+        compose.onNodeWithTag("together-balance-value").assertTextEquals("50 %")
+        // the panel is as wide as the capsule
+        val capsule = compose.onNodeWithTag("together-capsule").getBoundsInRoot()
+        val panel = compose.onNodeWithTag("together-sound-panel").getBoundsInRoot()
+        assertEquals("the panel is as wide as the capsule", capsule.width.value, panel.width.value, 0.5f)
 
+        // the slider has stops at every quarter: the nearest one is taken, and the value above follows
         compose.onNodeWithTag("together-balance").performSemanticsAction(SemanticsActions.SetProgress) { it(0.8f) }
-        assertEquals(0.8, moved.last(), 1e-6)
-        compose.onNodeWithTag("together-balance").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "80 %"))
+        assertEquals(0.75, moved.last(), 1e-6)
+        compose.onNodeWithTag("together-balance").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "75 %"))
+        compose.onNodeWithTag("together-balance-value").assertTextEquals("75 %")
 
         compose.onNodeWithContentDescription(string(R.string.together_sound)).performClick()
         compose.onAllNodesWithTag("together-sound-panel").assertCountEquals(0)

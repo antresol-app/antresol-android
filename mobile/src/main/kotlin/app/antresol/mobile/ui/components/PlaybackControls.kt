@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -105,48 +106,55 @@ fun TimeSlider(
     }
 }
 
+/** The size of the pill thumb of [StepSlider]: the track starts and ends half of its width inside the slider. */
+val StepSliderThumbWidth = 38.dp
+private val StepSliderThumbHeight = 24.dp
+
 /**
- * A thin white slider for a value in 0..1 (the same look as [TimeSlider]'s, without its times): [onValueChange] fires on every move.
- * [label] is what a screen reader calls it, [spoken] what it says of the value.
+ * The Material 3 slider for a value in 0..1 that snaps to [steps] + 1 evenly spaced stops, each with a tick on the track (the
+ * balance of the film and the voices: 0, 25, 50, 75, 100 %): a 6 dp track, a white pill thumb ([StepSliderThumbWidth] wide),
+ * the app's colours. [onValueChange] fires on every move. [label] is what a screen reader calls it, [spoken] what it says
+ * of the value. Its track begins and ends [StepSliderThumbWidth] / 2 inside it, where the thumb's centre stops.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ThinSlider(
+fun StepSlider(
     value: Float,
     onValueChange: (Float) -> Unit,
+    steps: Int,
     label: String,
     spoken: String,
     modifier: Modifier = Modifier,
     onFinished: () -> Unit = {},
 ) {
-    var dragging by remember { mutableStateOf(false) }
+    val colors = SliderDefaults.colors(
+        thumbColor = AntresolColors.Label,
+        activeTrackColor = AntresolColors.Label,
+        inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+        activeTickColor = Color.Black.copy(alpha = 0.35f),
+        inactiveTickColor = AntresolColors.Label.copy(alpha = 0.6f),
+    )
     Slider(
         value = value.coerceIn(0f, 1f),
-        onValueChange = {
-            dragging = true
-            onValueChange(it)
-        },
-        onValueChangeFinished = {
-            dragging = false
-            onFinished()
-        },
-        colors = SliderDefaults.colors(
-            thumbColor = AntresolColors.Label,
-            activeTrackColor = AntresolColors.Label,
-            inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
-        ),
+        onValueChange = onValueChange,
+        onValueChangeFinished = onFinished,
+        steps = steps,
+        colors = colors,
         thumb = {
-            Box(Modifier.size(if (dragging) 18.dp else 12.dp).background(AntresolColors.Label, CircleShape))
+            Box(
+                Modifier
+                    .size(StepSliderThumbWidth, StepSliderThumbHeight)
+                    .shadow(4.dp, CircleShape)
+                    .background(AntresolColors.Label, CircleShape),
+            )
         },
         track = { state ->
             SliderDefaults.Track(
                 sliderState = state,
-                modifier = Modifier.height(4.dp),
-                colors = SliderDefaults.colors(
-                    activeTrackColor = AntresolColors.Label,
-                    inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
-                ),
+                modifier = Modifier.height(6.dp),
+                colors = colors,
                 thumbTrackGapSize = 0.dp,
+                trackInsideCornerSize = 3.dp,
                 drawStopIndicator = null,
             )
         },

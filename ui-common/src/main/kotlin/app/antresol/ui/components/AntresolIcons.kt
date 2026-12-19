@@ -77,6 +77,51 @@ object AntresolIcons {
         arcTo(7.8f, 7.8f, 0f, false, true, 18f, 17.5f)
     }
 
+    /** A film strip: a frame with the sprocket holes down both sides (the film's end of the balance slider). */
+    val Film: ImageVector = lineIcon("Film") {
+        // The frame (rounded rectangle, 17 x 14)
+        moveTo(5.5f, 5f)
+        lineTo(18.5f, 5f)
+        arcToRelative(2f, 2f, 0f, false, true, 2f, 2f)
+        lineTo(20.5f, 17f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, 2f)
+        lineTo(5.5f, 19f)
+        arcToRelative(2f, 2f, 0f, false, true, -2f, -2f)
+        lineTo(3.5f, 7f)
+        arcToRelative(2f, 2f, 0f, false, true, 2f, -2f)
+        close()
+        // The two rails and the holes
+        moveTo(7.5f, 5f)
+        lineTo(7.5f, 19f)
+        moveTo(16.5f, 5f)
+        lineTo(16.5f, 19f)
+        moveTo(3.5f, 9.5f)
+        lineTo(7.5f, 9.5f)
+        moveTo(3.5f, 14.5f)
+        lineTo(7.5f, 14.5f)
+        moveTo(16.5f, 9.5f)
+        lineTo(20.5f, 9.5f)
+        moveTo(16.5f, 14.5f)
+        lineTo(20.5f, 14.5f)
+    }
+
+    /** A head and shoulders with two sound waves beside them: the voices (the voices' end of the balance slider). */
+    val Voices: ImageVector = lineIcon("Voices") {
+        // The head
+        moveTo(9f, 5.3f)
+        arcToRelative(3.2f, 3.2f, 0f, true, true, 0f, 6.4f)
+        arcToRelative(3.2f, 3.2f, 0f, true, true, 0f, -6.4f)
+        close()
+        // The shoulders
+        moveTo(3.5f, 19f)
+        arcToRelative(5.5f, 5.5f, 0f, false, true, 11f, 0f)
+        // The waves
+        moveTo(17f, 7.5f)
+        arcToRelative(3.5f, 3.5f, 0f, false, true, 0f, 5f)
+        moveTo(19.6f, 5.2f)
+        arcToRelative(7f, 7f, 0f, false, true, 0f, 9.6f)
+    }
+
     /** A smiling face: reactions. */
     val Smile: ImageVector = lineIcon("Smile") {
         moveTo(12f, 3f)

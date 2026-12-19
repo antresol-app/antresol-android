@@ -276,8 +276,8 @@ internal fun TogetherSoundPanel(capsule: IntSize, balance: Double, onBalance: (D
     val label = stringResource(R.string.together_balance_label)
     val value = percent(context, balance)
     val tabular = Antresol.typography.title.copy(fontWeight = FontWeight.Normal, color = AntresolColors.LabelSecondary, fontFeatureSettings = "tnum")
-    // the icon, a gap, the slider; its track starts the thumb's half-width inside it, so that the thumb never covers an icon:
-    // the track's ends are where the labels' row starts and stops
+    // the icon, a gap, the slider: its track runs the whole way between the gaps, the thumb stays inside it; the ticks (and the
+    // labels' row) are where the thumb's centre stops, half a thumb in from the track's ends
     val sliderInset = SOUND_ICON + SOUND_GAP
     val trackInset = sliderInset + StepSliderThumbWidth / 2
     Column(

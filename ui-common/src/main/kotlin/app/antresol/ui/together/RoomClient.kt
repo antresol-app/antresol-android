@@ -1,6 +1,7 @@
 package app.antresol.ui.together
 
 import app.antresol.core.together.TogetherMessage
+import app.antresol.core.together.VoiceDiag
 
 /**
  * The voice room of a watch-together session as the session sees it: one connection that carries the data channel's
@@ -60,6 +61,19 @@ interface RoomConnection {
 
     /** Lets the others' voices be heard ([on]) or holds them (the app is away; a voice that comes meanwhile is held too). */
     fun setVoices(on: Boolean)
+
+    /**
+     * The others' voices at [gain] (linear, 1.0 = as they arrive, up to 10): the viewer's balance, applied live, to the voices
+     * that are there and to those that come after. Above 1 the voice is boosted, so the platform's limiter, if there is one,
+     * matters; the room says in its own words what it gives.
+     */
+    fun setVoiceGain(gain: Double)
+
+    /**
+     * What this device's voice looks like now (the audio route, the jitter buffer, the playout, the loss, the round trip) for
+     * the session's report, or null when it cannot be read (the room is gone, nothing to say). Never throws for a room that went away.
+     */
+    suspend fun diagnose(): VoiceDiag?
 
     fun disconnect()
 }

@@ -60,6 +60,23 @@ object AntresolIcons {
         lineTo(20f, 20f)
     }
 
+    /** A speaker with two waves, drawn as a line like [Mic] and [Smile]: the sound's balance of the film and the voices. */
+    val Sound: ImageVector = lineIcon("Sound") {
+        // The speaker
+        moveTo(4f, 9.5f)
+        lineTo(7.5f, 9.5f)
+        lineTo(12f, 5.5f)
+        lineTo(12f, 18.5f)
+        lineTo(7.5f, 14.5f)
+        lineTo(4f, 14.5f)
+        close()
+        // The two waves
+        moveTo(15.5f, 9f)
+        arcTo(4.2f, 4.2f, 0f, false, true, 15.5f, 15f)
+        moveTo(18f, 6.5f)
+        arcTo(7.8f, 7.8f, 0f, false, true, 18f, 17.5f)
+    }
+
     /** A smiling face: reactions. */
     val Smile: ImageVector = lineIcon("Smile") {
         moveTo(12f, 3f)

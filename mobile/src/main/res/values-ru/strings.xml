@@ -154,6 +154,12 @@
     <string name="together_mic_settings">Настройки</string>
     <string name="together_react">Реакции</string>
     <string name="together_react_send">Реакция %1$s</string>
+    <string name="together_sound">Звук</string>
+    <string name="together_balance_title">Баланс</string>
+    <string name="together_balance_label">Баланс фильма и голосов</string>
+    <string name="together_balance_film">Фильм</string>
+    <string name="together_balance_voices">Голоса</string>
+    <string name="together_balance_hint">Вправо — голоса громче и фильм тише, пока говорят</string>
     <string name="together_leave">Выйти</string>
     <string name="together_wait">Ждём: %1$s…</string>
     <string name="together_start_without">Начать без них</string>

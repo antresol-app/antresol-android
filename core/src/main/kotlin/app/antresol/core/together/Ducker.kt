@@ -15,19 +15,13 @@ const val DUCK_HOLD_MS = 200L
  */
 const val DUCK_REMOTE_SUSTAIN_MS = 200L
 
-/** The film's gain while another member speaks (−12 dB). */
-const val DUCK_GAIN = 0.251
-
-/** The film's gain while this device's own voice speaks (−6 dB). */
-const val DUCK_SELF_GAIN = 0.5
-
-/** The film goes from full to [DUCK_GAIN] in this time (milliseconds). */
+/** The film goes from full to [duckGain] in this time (milliseconds); the ramp is as steep for a shallower dip. */
 const val DUCK_ATTACK_MS = 150L
 
 /** The film comes back this long (milliseconds) after speech ended… */
 const val DUCK_SILENCE_MS = 800L
 
-/** …and goes from [DUCK_GAIN] to full in this time (milliseconds). */
+/** …and goes from [duckGain] to full in this time (milliseconds). */
 const val DUCK_RELEASE_MS = 600L
 
 /**
@@ -39,8 +33,8 @@ const val DUCK_RELEASE_MS = 600L
  * - A reading at [DUCK_LEVEL_THRESHOLD] or more is speech, kept for [DUCK_HOLD_MS] after it. With a [remoteSustainMs] above 0
  *   another member's voice starts to count only after it has been at the threshold, without a gap, for that long (a voice that is
  *   already counted goes on with every reading at the threshold); this device's own voice never waits.
- * - Another member's speech: gain goes to [DUCK_GAIN] in [DUCK_ATTACK_MS]; this device's own: to [DUCK_SELF_GAIN];
- *   both: the lower one.
+ * - Another member's speech: gain goes to [duckGain] of the [balance] in [DUCK_ATTACK_MS]; this device's own: to [selfDuckGain];
+ *   both: the lower one. The balance can be moved at any time with [setBalance]; the ramp runs on to the new target.
  * - After [DUCK_SILENCE_MS] without speech (counted from the end of the hold) the gain goes back to 1.0 in
  *   [DUCK_RELEASE_MS]; before that it stays where it is.
  * - A ramp is as steep as the full one, so a short step takes proportionally less; time is in milliseconds on any
@@ -50,8 +44,20 @@ const val DUCK_RELEASE_MS = 600L
  */
 class Ducker(
     private val remoteSustainMs: Long = 0,
+    balance: Double = BALANCE_DEFAULT,
     private val apply: (gain: Double) -> Unit,
 ) {
+    /** The viewer's balance of the film and the voices (0..1) the dips are taken from. */
+    var balance: Double = clampBalance(balance)
+        private set
+
+    /** Moves the balance at [nowMs]: what ran till now ran by the old one, the ramp heads for the new target from here. */
+    fun setBalance(balance: Double, nowMs: Long) {
+        advance(nowMs)
+        this.balance = clampBalance(balance)
+        publish()
+    }
+
     /** The gain now, as of the last call. */
     var gain: Double = 1.0
         private set
@@ -120,8 +126,8 @@ class Ducker(
 
     /** Where the gain heads at [t]; the gain itself while it waits out the silence. */
     private fun targetAt(t: Long): Double = when {
-        speaking(remoteLoudAt, t) -> DUCK_GAIN
-        speaking(selfLoudAt, t) -> DUCK_SELF_GAIN
+        speaking(remoteLoudAt, t) -> duckGain(balance)
+        speaking(selfLoudAt, t) -> selfDuckGain(balance)
         else -> {
             val since = silentSince()
             if (since == null || t >= since + DUCK_SILENCE_MS) 1.0 else gain
@@ -139,7 +145,7 @@ class Ducker(
     }
 
     private fun approach(from: Double, to: Double, dtMs: Long): Double {
-        val swing = 1.0 - DUCK_GAIN
+        val swing = 1.0 - duckGain(balance)
         return if (to < from) {
             max(to, from - swing / DUCK_ATTACK_MS * dtMs)
         } else {

@@ -34,6 +34,7 @@ class TogetherFollowerTest {
         override suspend fun decline(id: Long) = error("not asked")
         override suspend fun invite(id: Long, users: List<Long>) = error("not asked")
         override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("not asked")
+        override suspend fun diag(id: Long, report: app.antresol.core.together.VoiceDiag) = Unit
         override suspend fun clock(): Long = error("not asked")
     }
 

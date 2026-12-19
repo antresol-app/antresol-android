@@ -54,6 +54,12 @@ interface TogetherApi {
      */
     suspend fun putState(id: Long, state: TogetherState): TogetherStateResult
 
+    /**
+     * One report of this device's voice ([VoiceDiag]; the server logs it as one line, keeps nothing), every [VOICE_DIAG_EVERY_MS]
+     * while in the room. A joined member only (403 otherwise), 429 when sooner than the server's 4 s, 400 for a report that is not one.
+     */
+    suspend fun diag(id: Long, report: VoiceDiag)
+
     /** The server's clock in milliseconds. */
     suspend fun clock(): Long
 }
@@ -121,6 +127,10 @@ private class HttpTogetherApi(private val client: AntresolClient) : TogetherApi 
             if (current != null) return TogetherStateResult.Stale(current)
         }
         return TogetherStateResult.Accepted(decode(ok(response), TogetherState.serializer()))
+    }
+
+    override suspend fun diag(id: Long, report: VoiceDiag) {
+        ok(raw("POST", url(id.toString(), "diag"), body(VoiceDiag.serializer(), report)))
     }
 
     override suspend fun clock(): Long = get("clock", TogetherClock.serializer()).serverMs

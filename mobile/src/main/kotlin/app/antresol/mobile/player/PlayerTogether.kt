@@ -14,6 +14,7 @@ import app.antresol.core.together.TogetherProfile
 import app.antresol.core.together.togetherApi
 import app.antresol.mobile.AntresolMobileApp
 import app.antresol.mobile.together.LiveKitRoomClient
+import app.antresol.mobile.together.TogetherBalancePrefs
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.together.TogetherController
 import app.antresol.ui.together.TogetherInvites
@@ -71,6 +72,7 @@ internal class PlayerTogether private constructor(
                 now = SystemClock::elapsedRealtime,
                 micAllowed = { micAllowed(app) },
                 requestMic = { mic.ask?.invoke() ?: false },
+                balanceStore = TogetherBalancePrefs(app),
             )
             return PlayerTogether(controller, mic, app.togetherInvites)
         }

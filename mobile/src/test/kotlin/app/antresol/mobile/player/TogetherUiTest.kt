@@ -15,6 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.together.REACTIONS
 import app.antresol.core.together.TogetherApi
@@ -121,6 +126,58 @@ class TogetherUiTest {
         assertEquals(1, left)
     }
 
+    // «Звук»: the button before the microphone opens the panel with the one slider; moving it says the balance, in the words of the owner's pick.
+    @Test
+    fun theSoundButtonOpensThePanelWithTheBalanceSlider() {
+        var balance by mutableStateOf(0.5)
+        val moved = ArrayList<Double>()
+        val sounding = ArrayList<Boolean>()
+        show {
+            TogetherCapsule(
+                people = listOf(mama, dad),
+                speaking = emptyList(),
+                micOn = true,
+                micDenied = false,
+                onMic = {},
+                onReact = {},
+                onLeave = {},
+                balance = balance,
+                onBalance = {
+                    moved += it
+                    balance = it
+                },
+                onSounding = { sounding += it },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+        compose.onAllNodesWithTag("together-sound-panel").assertCountEquals(0)
+        // the button is before the microphone
+        val sound = compose.onNodeWithTag("together-sound").getBoundsInRoot()
+        val mic = compose.onNodeWithTag("together-mic").getBoundsInRoot()
+        assertTrue("the sound button is left of the microphone", sound.right <= mic.left)
+
+        compose.onNodeWithContentDescription(string(R.string.together_sound)).performClick()
+        compose.onNodeWithTag("together-sound-panel").assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.together_balance_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.together_balance_film)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.together_balance_voices)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.together_balance_hint)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(string(R.string.together_balance_label)).assertIsDisplayed()
+        // under the capsule
+        val panel = compose.onNodeWithTag("together-sound-panel").getBoundsInRoot()
+        val capsule = compose.onNodeWithTag("together-capsule").getBoundsInRoot()
+        assertTrue("the panel is under the capsule", panel.top >= capsule.bottom - 1.dp)
+        shot("together-sound")
+
+        compose.onNodeWithTag("together-balance").performSemanticsAction(SemanticsActions.SetProgress) { it(0.8f) }
+        assertEquals(0.8, moved.last(), 1e-6)
+        compose.onNodeWithTag("together-balance").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "80 %"))
+
+        compose.onNodeWithContentDescription(string(R.string.together_sound)).performClick()
+        compose.onAllNodesWithTag("together-sound-panel").assertCountEquals(0)
+        assertEquals(listOf(true, false), sounding)
+    }
+
     // A microphone that is not allowed says so in its label.
     @Test
     fun aDeniedMicrophoneSaysSo() {
@@ -161,6 +218,7 @@ class TogetherUiTest {
             override suspend fun decline(id: Long) = Unit
             override suspend fun invite(id: Long, users: List<Long>) = Unit
             override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("n/a")
+            override suspend fun diag(id: Long, report: app.antresol.core.together.VoiceDiag) = Unit
             override suspend fun clock() = 0L
         }
         val called = ArrayList<List<Long>>()
@@ -205,6 +263,7 @@ class TogetherUiTest {
             override suspend fun decline(id: Long) = Unit
             override suspend fun invite(id: Long, users: List<Long>) = Unit
             override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("n/a")
+            override suspend fun diag(id: Long, report: app.antresol.core.together.VoiceDiag) = Unit
             override suspend fun clock() = 0L
         }
         val called = ArrayList<List<Long>>()

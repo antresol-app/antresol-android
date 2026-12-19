@@ -130,6 +130,7 @@ abstract class InviteSheetShotsBase(private val lang: String) {
         override suspend fun decline(id: Long) = Unit
         override suspend fun invite(id: Long, users: List<Long>) = Unit
         override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("n/a")
+        override suspend fun diag(id: Long, report: app.antresol.core.together.VoiceDiag) = Unit
         override suspend fun clock() = 0L
     }
 

@@ -4,7 +4,11 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import app.antresol.core.together.TogetherMessage
+import app.antresol.core.together.InboundTotals
+import app.antresol.core.together.StatEntry
 import app.antresol.core.together.TogetherProtocol
+import app.antresol.core.together.VoiceDiag
+import app.antresol.core.together.buildVoiceDiag
 import app.antresol.ui.together.RoomClient
 import app.antresol.ui.together.RoomConnection
 import app.antresol.ui.together.RoomLink
@@ -23,6 +27,7 @@ import io.livekit.android.room.track.RemoteAudioTrack
 import io.livekit.android.room.track.Track
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.resume
 import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,8 +38,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import livekit.org.webrtc.AudioTrackSink
 import livekit.org.webrtc.RTCStats
+import livekit.org.webrtc.RTCStatsCollectorCallback
 
 /**
  * The phone's voice room: the voice library behind [RoomClient] (it is the only file that knows it besides the room's own
@@ -55,6 +63,11 @@ import livekit.org.webrtc.RTCStats
  * the server's active-speaker news lags by 300 ms and the film's ducking has to start with the voice. This device's own level is
  * what the library says it sends (the sender's `media-source` `audioLevel`, taken after the echo cancelling and noise suppression),
  * never the raw microphone, which carries the film.
+ *
+ * The others' voices are boosted or cut by the viewer's balance with `RemoteAudioTrack.setVolume` (a gain of 0..10 in libwebrtc,
+ * 1 = as it arrives). libwebrtc applies it per voice with a saturating scale (`ChannelReceive`, `ScaleWithSat`: a hard clip at full
+ * scale), before the mixer, whose limiter only works on the mix and cannot undo that clip; there is no per-voice limiter on this
+ * path. A voice that peaks above `1 / gain` (−4 dBFS at the middle balance, −10 dBFS at the far end) therefore clips.
  */
 class LiveKitRoomClient(context: Context) : RoomClient {
     private val appContext = context.applicationContext
@@ -72,7 +85,7 @@ class LiveKitRoomClient(context: Context) : RoomClient {
             route.release()
             throw e
         }
-        val connection = LiveKitConnection(room, listener, route)
+        val connection = LiveKitConnection(room, listener, route, AndroidAudioDiag(appContext))
         try {
             room.connect(url, token)
         } catch (e: Throwable) {
@@ -112,6 +125,7 @@ private class LiveKitConnection(
     private val room: Room,
     private val listener: RoomListener,
     private val route: AudioRoute,
+    private val deviceDiag: AndroidAudioDiag,
 ) : RoomConnection {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -126,6 +140,13 @@ private class LiveKitConnection(
     private var selfPoll: Job? = null
     private var voicesOn = true
     private var closed = false
+
+    /** The gain of each remote voice (the viewer's balance), put on the voices that are there and on those that come. */
+    @Volatile
+    private var voiceGain = 1.0
+
+    /** The receivers' running counters at the last report, to take the next window's means from. */
+    private var diagTotals: Map<String, InboundTotals> = emptyMap()
 
     override val withHeadset: Boolean = route.headset
 
@@ -191,8 +212,42 @@ private class LiveKitConnection(
         sinks[sid] = track to sink
         owners[sid] = identity
         track.addSink(sink)
+        runCatching { track.setVolume(voiceGain) }
         // held while the app is away: a voice that comes meanwhile is held too
         if (!voicesOn) track.enabled = false
+    }
+
+    override fun setVoiceGain(gain: Double) {
+        if (closed) return
+        voiceGain = gain.coerceIn(0.0, MAX_VOICE_GAIN)
+        for ((_, entry) in sinks) runCatching { entry.first.setVolume(voiceGain) }
+    }
+
+    override suspend fun diagnose(): VoiceDiag? {
+        if (closed || room.state != Room.State.CONNECTED) return null
+        val subscriber = statistics { room.getSubscriberRTCStats(it) }
+        val publisher = statistics { room.getPublisherRTCStats(it) }
+        if (closed) return null
+        val reading = buildVoiceDiag(deviceDiag.read(), subscriber, publisher, diagTotals, System.currentTimeMillis().toDouble())
+        diagTotals = reading.totals
+        return reading.report
+    }
+
+    /** One report of the library's statistics as entries; none when it does not come in [STATS_TIMEOUT_MS] or cannot be had. */
+    private suspend fun statistics(request: (RTCStatsCollectorCallback) -> Unit): List<StatEntry> = try {
+        withTimeoutOrNull(STATS_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                request(
+                    RTCStatsCollectorCallback { report ->
+                        if (continuation.isActive) continuation.resume(report.statsMap.values.map { StatEntry(it.id, it.type, it.members) })
+                    },
+                )
+            }
+        } ?: emptyList()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     override fun setVoices(on: Boolean) {
@@ -296,6 +351,12 @@ private class LiveKitConnection(
 
         /** How often this device's own level is read from the sender's statistics (milliseconds). */
         const val SELF_LEVEL_EVERY_MS = 100L
+
+        /** The most gain `setVolume` takes (libwebrtc: a gain in 0..10). */
+        const val MAX_VOICE_GAIN = 10.0
+
+        /** How long a statistics report is waited for (milliseconds). */
+        const val STATS_TIMEOUT_MS = 2_000L
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import app.antresol.core.api.ApiException
 import app.antresol.core.together.ClockSample
 import app.antresol.core.together.Correction
+import app.antresol.core.together.BALANCE_DEFAULT
 import app.antresol.core.together.DUCK_LEVEL_THRESHOLD
 import app.antresol.core.together.DUCK_REMOTE_SUSTAIN_MS
 import app.antresol.core.together.Ducker
@@ -24,10 +25,13 @@ import app.antresol.core.together.TogetherSessionView
 import app.antresol.core.together.TogetherState
 import app.antresol.core.together.TogetherStateResult
 import app.antresol.core.together.TogetherStatus
+import app.antresol.core.together.VOICE_DIAG_EVERY_MS
+import app.antresol.core.together.clampBalance
 import app.antresol.core.together.correction
 import app.antresol.core.together.estimateOffset
 import app.antresol.core.together.expectedPosition
 import app.antresol.core.together.sampleClock
+import app.antresol.core.together.voiceGain
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -113,6 +117,8 @@ class TogetherModel(
     private val now: () -> Long,
     /** The microphone is allowed to the app (RECORD_AUDIO). */
     private val micAllowed: () -> Boolean = { true },
+    /** Where this device keeps the film/voices balance (`together.balance`). */
+    private val balanceStore: TogetherBalanceStore = TogetherBalanceStore.Memory(),
     /** When ([now]) the join's answer came in: its `serverMs` was the server's clock then. */
     joinedAt: Long = now(),
 ) {
@@ -200,7 +206,15 @@ class TogetherModel(
     /** The title this model sent the player to, until the player has it. */
     private var movingTo = 0L
 
-    private val ducker = Ducker(DUCK_REMOTE_SUSTAIN_MS) { gain -> player.setGain(gain) }
+    /**
+     * The viewer's balance of the film and the voices (0..1, [BALANCE_DEFAULT] until moved): how loud the others are and how far
+     * the film goes down while somebody speaks. This device's own; the others never hear of it.
+     */
+    var balance: Double by mutableStateOf(clampBalance(balanceStore.load() ?: BALANCE_DEFAULT))
+        private set
+
+    private val ducker = Ducker(DUCK_REMOTE_SUSTAIN_MS, balance) { gain -> player.setGain(gain) }
+    private var diagJob: Job? = null
 
     /** Room identity → profile id (learned from the messages that carry `by`) and → the name in the pass. */
     private val ids = HashMap<String, Long>()
@@ -265,6 +279,8 @@ class TogetherModel(
         loop = null
         rejoinJob?.cancel()
         rejoinJob = null
+        diagJob?.cancel()
+        diagJob = null
         connection?.disconnect()
         connection = null
         player.setGain(1.0)
@@ -299,6 +315,8 @@ class TogetherModel(
             connection = joined
             roomOn = true
             joined.setVoices(voicesOn)
+            joined.setVoiceGain(voiceGain(balance))
+            reportVoice(joined)
             patch { copy(link = TogetherLink.Connected) }
             // the film comes out of the phone's speaker and into its microphone: said once, as the session begins
             if (!joined.withHeadset && !hintGiven) {
@@ -317,6 +335,38 @@ class TogetherModel(
         } catch (_: Exception) {
             if (!stopped) patch { copy(link = TogetherLink.Lost) }
             return false
+        }
+    }
+
+    /**
+     * Moves the balance: kept on this device, the voices' gain and the film's dip follow at once, no reconnect. A value outside
+     * 0..1 is kept to it.
+     */
+    fun setBalance(value: Double) {
+        if (stopped) return
+        val next = clampBalance(value)
+        if (next == balance) return
+        balance = next
+        balanceStore.save(next)
+        ducker.setBalance(next, now())
+        connection?.setVoiceGain(voiceGain(next))
+    }
+
+    /** Reports the voice to the server every [VOICE_DIAG_EVERY_MS] for as long as [joined] is the room this device is in. */
+    private fun reportVoice(joined: RoomConnection) {
+        diagJob?.cancel()
+        diagJob = scope.launch {
+            while (isActive && !stopped && connection === joined && roomOn) {
+                delay(VOICE_DIAG_EVERY_MS)
+                if (stopped || connection !== joined || !roomOn) return@launch
+                try {
+                    joined.diagnose()?.let { api.diag(sessionId, it) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // a report that did not go (too soon, not in, offline) is not worth a word: the next one follows
+                }
+            }
         }
     }
 

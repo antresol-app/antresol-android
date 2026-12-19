@@ -14,6 +14,7 @@ import app.antresol.core.together.TogetherSessionView
 import app.antresol.core.together.TogetherState
 import app.antresol.core.together.TogetherStateResult
 import app.antresol.core.together.TogetherStatus
+import app.antresol.core.together.VoiceDiag
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -68,6 +69,7 @@ class TogetherInvitesTest {
         }
         override suspend fun invite(id: Long, users: List<Long>) = Unit
         override suspend fun putState(id: Long, state: TogetherState): TogetherStateResult = error("not here")
+        override suspend fun diag(id: Long, report: VoiceDiag) = Unit
         override suspend fun clock(): Long = 0
     }
 

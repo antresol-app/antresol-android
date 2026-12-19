@@ -213,8 +213,10 @@ private fun PlayingLayer(
     val choosingTv = sendToTv?.picking == true
     // The capsule's reactions are open: the controls stay until one is chosen.
     var reacting by remember { mutableStateOf(false) }
-    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource, choosingTv, reacting) {
-        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource && !choosingTv && !reacting) {
+    // The capsule's sound panel (the film/voices balance) is open: the controls stay while it is.
+    var sounding by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, viewModel.isPlaying, menu, touches, scrubbing, choosingSource, choosingTv, reacting, sounding) {
+        if (visible && viewModel.isPlaying && menu == null && !scrubbing && !choosingSource && !choosingTv && !reacting && !sounding) {
             delay(CONTROLS_HIDE_MS)
             visible = false
         }
@@ -271,6 +273,7 @@ private fun PlayingLayer(
                 sendToTv = sendToTv,
                 together = together,
                 onReacting = { reacting = it },
+                onSounding = { sounding = it },
                 onMenu = { menu = it },
                 onTouch = touched,
                 onScrubbing = { active ->
@@ -320,6 +323,7 @@ private fun Controls(
     sendToTv: SendToTvModel?,
     together: TogetherController?,
     onReacting: (Boolean) -> Unit,
+    onSounding: (Boolean) -> Unit,
     onMenu: (PlayerMenu) -> Unit,
     onTouch: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
@@ -361,6 +365,9 @@ private fun Controls(
                 onReact = { emoji -> onTouch(); session.react(emoji) },
                 onLeave = { onTouch(); together.leave() },
                 onPicking = { onReacting(it); onTouch() },
+                balance = session.balance,
+                onBalance = { onTouch(); session.setBalance(it) },
+                onSounding = { onSounding(it); onTouch() },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.safeDrawing)

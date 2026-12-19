@@ -6,6 +6,7 @@ import app.antresol.core.api.ServerLanguage
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
@@ -128,6 +129,48 @@ class TogetherApiTest {
         assertTrue(config.available)
         assertEquals("", config.admin?.reason)
         assertTrue(config.admin!!.block.contains("VAULT_TOGETHER_RTC_URL: http://host.docker.internal:7880"))
+    }
+
+    // The voice's report goes as the server's validator takes it: its field names, nothing unread, no unknown field.
+    @Test
+    fun theVoiceDiagIsPostedWithOnlyWhatWasRead() = runTest {
+        enqueue("", 204)
+        api.diag(
+            9,
+            VoiceDiag(
+                input = "builtin_mic",
+                out = "builtin_speaker",
+                mode = "in_communication",
+                vp = "hw",
+                echoIn = true,
+                rate = 48_000.0,
+                voices = listOf(VoiceDiagIn(jbMs = 40.5, e2eMs = 150.0)),
+            ),
+        )
+        val request = server.takeRequest()
+        assertAsksAs(request, "POST", "/api/me/together/9/diag")
+        val body = json(request)
+        assertEquals("android", body["platform"]!!.jsonPrimitive.content)
+        assertEquals("builtin_mic", body["in"]!!.jsonPrimitive.content)
+        assertEquals("builtin_speaker", body["out"]!!.jsonPrimitive.content)
+        assertEquals("true", body["echoIn"]!!.jsonPrimitive.content)
+        val voice = Json.decodeFromJsonElement<List<JsonObject>>(body.getValue("voices")).single()
+        assertEquals(setOf("jbMs", "e2eMs"), voice.keys)
+        assertEquals(
+            setOf("platform", "in", "out", "mode", "vp", "echoIn", "rate", "voices"),
+            body.keys,
+        )
+    }
+
+    @Test
+    fun aTooFrequentVoiceDiagIsRefusedWithTheServersWait() = runTest {
+        enqueue("""{"error":"Слишком часто"}""", 429)
+        try {
+            api.diag(9, VoiceDiag())
+            fail("a 429 is an error")
+        } catch (e: ApiException) {
+            assertEquals(429, e.status)
+        }
     }
 
     @Test

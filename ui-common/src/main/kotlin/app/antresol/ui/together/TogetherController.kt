@@ -35,6 +35,8 @@ class TogetherController(
     private val micAllowed: () -> Boolean,
     /** Asks the system for the microphone; the answer. Called when a session starts, and when the viewer taps the crossed microphone. */
     private val requestMic: suspend () -> Boolean,
+    /** Where the device keeps the film/voices balance. */
+    private val balanceStore: TogetherBalanceStore = TogetherBalanceStore.Memory(),
 ) {
     private val watcher = VideoTogetherPlayer(viewModel)
 
@@ -119,6 +121,7 @@ class TogetherController(
             scope = scope,
             now = now,
             micAllowed = micAllowed,
+            balanceStore = balanceStore,
         )
         model.onMicNeeded = { scope.launch { model.micPermissionAnswered(requestMic()) } }
         // the room's pass was refused as over: the session is gone, the film plays on alone

@@ -105,6 +105,58 @@ fun TimeSlider(
     }
 }
 
+/**
+ * A thin white slider for a value in 0..1 (the same look as [TimeSlider]'s, without its times): [onValueChange] fires on every move.
+ * [label] is what a screen reader calls it, [spoken] what it says of the value.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThinSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    label: String,
+    spoken: String,
+    modifier: Modifier = Modifier,
+    onFinished: () -> Unit = {},
+) {
+    var dragging by remember { mutableStateOf(false) }
+    Slider(
+        value = value.coerceIn(0f, 1f),
+        onValueChange = {
+            dragging = true
+            onValueChange(it)
+        },
+        onValueChangeFinished = {
+            dragging = false
+            onFinished()
+        },
+        colors = SliderDefaults.colors(
+            thumbColor = AntresolColors.Label,
+            activeTrackColor = AntresolColors.Label,
+            inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+        ),
+        thumb = {
+            Box(Modifier.size(if (dragging) 18.dp else 12.dp).background(AntresolColors.Label, CircleShape))
+        },
+        track = { state ->
+            SliderDefaults.Track(
+                sliderState = state,
+                modifier = Modifier.height(4.dp),
+                colors = SliderDefaults.colors(
+                    activeTrackColor = AntresolColors.Label,
+                    inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+                ),
+                thumbTrackGapSize = 0.dp,
+                drawStopIndicator = null,
+            )
+        },
+        modifier = modifier.fillMaxWidth().height(28.dp).semantics {
+            contentDescription = label
+            stateDescription = spoken
+        },
+    )
+}
+
 /** A round icon button; [filled] draws the white primary variant (play/pause). */
 @Composable
 fun RoundIconButton(

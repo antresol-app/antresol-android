@@ -14,6 +14,9 @@ import app.antresol.core.together.TogetherSessionView
 import app.antresol.core.together.TogetherState
 import app.antresol.core.together.TogetherStateResult
 import app.antresol.core.together.TogetherStatus
+import app.antresol.core.together.VoiceDiag
+import app.antresol.core.together.duckGain
+import app.antresol.core.together.voiceGain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -107,6 +110,14 @@ class TogetherModelTest {
             override fun setVoices(on: Boolean) {
                 voices += on
             }
+
+            /** The gains the voices were set to, in the order it was said. */
+            val gains = ArrayList<Double>()
+            var diagnosis: VoiceDiag? = VoiceDiag(mode = "in_communication")
+            override fun setVoiceGain(gain: Double) {
+                gains += gain
+            }
+            override suspend fun diagnose(): VoiceDiag? = diagnosis
             override fun send(message: TogetherMessage): Boolean {
                 sent += message
                 return true
@@ -155,6 +166,15 @@ class TogetherModelTest {
             puts += state
             return putAnswer(state)
         }
+        val diags = ArrayList<VoiceDiag>()
+        var diagRefusals = 0
+        override suspend fun diag(id: Long, report: VoiceDiag) {
+            if (diagRefusals > 0) {
+                diagRefusals--
+                throw ApiException(status = 429, message = "too often")
+            }
+            diags += report
+        }
         override suspend fun clock(): Long {
             clockCalls++
             return serverBase + t
@@ -190,6 +210,7 @@ class TogetherModelTest {
         /** The player shows its first frame at once (false: it is still loading). */
         loaded: Boolean = true,
         hostId: Long = 1,
+        balanceStore: TogetherBalanceStore = TogetherBalanceStore.Memory(),
     ): Rig {
         val api = FakeApi()
         val model = TogetherModel(
@@ -201,6 +222,7 @@ class TogetherModelTest {
             scope = backgroundScope,
             now = { t },
             micAllowed = micAllowed,
+            balanceStore = balanceStore,
         )
         // where the others are, as a player that has loaded would be
         if (loaded) player.position = initial.position else player.isLoading = true
@@ -314,7 +336,7 @@ class TogetherModelTest {
         assertTrue(r.room.sent.none { it is TogetherMessage.StateChanged })
     }
 
-    // A voice of somebody else ducks the film (-12 dB, about 0.25) within 150 ms, and it comes back after the silence.
+    // A voice of somebody else ducks the film (-20 dB at the middle balance, 0.1) within 150 ms, and it comes back after the silence.
     @Test
     fun aVoiceDucksTheFilmAndItComesBack() = runTest {
         val r = rig()
@@ -337,7 +359,7 @@ class TogetherModelTest {
         assertTrue(r.model.view.micOn)
         r.room.listener.onLevels(0.3, emptyMap())
         r.step(120)
-        assertTrue("the microphone is on: ${r.player.currentGain}", r.player.currentGain < 1.0 && r.player.currentGain > 0.4)
+        assertTrue("the microphone is on: ${r.player.currentGain}", r.player.currentGain < 1.0 && r.player.currentGain > 0.3)
         assertEquals(listOf(1L), r.model.view.speaking)
     }
 
@@ -1063,5 +1085,93 @@ class TogetherModelTest {
         r.room.listener.onPeers(listOf(RoomPeer("x-2", "Папа"), RoomPeer("x-4", "Папа")))
         r.voice("x-4", 0.3, 100)
         assertEquals(listOf(4L), r.model.view.speaking)
+    }
+
+    // The balance starts in the middle (+4 dB for the voices) and is what the device kept.
+    @Test
+    fun theBalanceStartsAtTheMiddleOrWhereTheDeviceKeptIt() = runTest {
+        val r = rig()
+        assertEquals(0.5, r.model.balance, 0.0)
+        assertEquals(voiceGain(0.5), r.room.last!!.gains.last(), 1e-12)
+
+        val kept = rig(balanceStore = TogetherBalanceStore.Memory(0.0))
+        assertEquals(0.0, kept.model.balance, 0.0)
+        assertEquals(voiceGain(0.0), kept.room.last!!.gains.last(), 1e-12)
+    }
+
+    // The slider is live: the voices' gain changes at once on the connection, the choice is kept, no reconnect.
+    @Test
+    fun movingTheBalanceSetsTheVoiceGainAtOnceAndKeepsIt() = runTest {
+        val store = TogetherBalanceStore.Memory()
+        val r = rig(balanceStore = store)
+        val connects = r.room.connects
+        r.model.setBalance(1.0)
+        assertEquals(1.0, r.model.balance, 0.0)
+        assertEquals(voiceGain(1.0), r.room.last!!.gains.last(), 1e-12)
+        assertEquals(1.0, store.load()!!, 0.0)
+        r.model.setBalance(7.0)
+        assertEquals(1.0, r.model.balance, 0.0)
+        r.model.setBalance(-1.0)
+        assertEquals(0.0, r.model.balance, 0.0)
+        assertEquals(voiceGain(0.0), r.room.last!!.gains.last(), 1e-12)
+        assertEquals(connects, r.room.connects)
+    }
+
+    // The film's dip follows the balance: -6 dB at the left end, -34 dB at the right, while another member speaks.
+    @Test
+    fun theBalanceSetsHowFarTheFilmGoesWhileSomebodySpeaks() = runTest {
+        val low = rig(balanceStore = TogetherBalanceStore.Memory(0.0))
+        low.voice("u2", 0.3, 600)
+        low.step(200)
+        assertEquals(duckGain(0.0), low.player.currentGain, 1e-9)
+
+        val high = rig(balanceStore = TogetherBalanceStore.Memory(1.0))
+        high.voice("u2", 0.3, 600)
+        high.step(200)
+        assertEquals(duckGain(1.0), high.player.currentGain, 1e-9)
+    }
+
+    // Moved while somebody speaks, the film follows to the new dip.
+    @Test
+    fun theFilmFollowsTheSliderWhileSomebodySpeaks() = runTest {
+        val r = rig()
+        r.voice("u2", 0.3, 600)
+        assertEquals(duckGain(0.5), r.player.currentGain, 1e-9)
+        r.model.setBalance(1.0)
+        r.voice("u2", 0.3, 300)
+        assertEquals(duckGain(1.0), r.player.currentGain, 1e-9)
+    }
+
+    // The voice's diagnostics go every 5 s while in the room, and only then.
+    @Test
+    fun theVoiceIsReportedEveryFiveSecondsWhileInTheRoom() = runTest {
+        val r = rig()
+        assertTrue(r.api.diags.isEmpty())
+        advanceTimeBy(4_900)
+        assertTrue(r.api.diags.isEmpty())
+        advanceTimeBy(200)
+        assertEquals(1, r.api.diags.size)
+        assertEquals("in_communication", r.api.diags.single().mode)
+        advanceTimeBy(5_000)
+        assertEquals(2, r.api.diags.size)
+
+        r.model.stop()
+        advanceTimeBy(20_000)
+        assertEquals(2, r.api.diags.size)
+    }
+
+    // Nothing to say (the room cannot be read) is no report; a refused one does not end the reports.
+    @Test
+    fun anUnreadVoiceIsNotReportedAndARefusalDoesNotStopTheReports() = runTest {
+        val r = rig()
+        r.room.last!!.diagnosis = null
+        advanceTimeBy(5_100)
+        assertTrue(r.api.diags.isEmpty())
+        r.room.last!!.diagnosis = VoiceDiag(vp = "hw")
+        r.api.diagRefusals = 1
+        advanceTimeBy(5_000)
+        assertTrue(r.api.diags.isEmpty())
+        advanceTimeBy(5_000)
+        assertEquals(1, r.api.diags.size)
     }
 }

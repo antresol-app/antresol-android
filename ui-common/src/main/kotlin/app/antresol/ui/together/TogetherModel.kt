@@ -342,7 +342,7 @@ class TogetherModel(
      * Moves the balance: kept on this device, the voices' gain and the film's dip follow at once, no reconnect. A value outside
      * 0..1 is kept to it.
      */
-    fun setBalance(value: Double) {
+    fun changeBalance(value: Double) {
         if (stopped) return
         val next = clampBalance(value)
         if (next == balance) return

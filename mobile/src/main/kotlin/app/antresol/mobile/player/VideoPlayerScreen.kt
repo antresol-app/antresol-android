@@ -366,7 +366,7 @@ private fun Controls(
                 onLeave = { onTouch(); together.leave() },
                 onPicking = { onReacting(it); onTouch() },
                 balance = session.balance,
-                onBalance = { onTouch(); session.setBalance(it) },
+                onBalance = { onTouch(); session.changeBalance(it) },
                 onSounding = { onSounding(it); onTouch() },
                 modifier = Modifier
                     .align(Alignment.TopCenter)

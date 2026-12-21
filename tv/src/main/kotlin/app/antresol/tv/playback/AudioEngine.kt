@@ -69,12 +69,24 @@ class AudioEngine(
     private val clientProvider: () -> AntresolClient?,
     private val scope: CoroutineScope,
 ) {
-    private val exo: ExoPlayer = buildAudioPlayer(context, BACK_STEP_MS, FORWARD_STEP_MS) { clientProvider()?.httpClient }
+    /**
+     * The player and its offset-aware face, made on first use: the engine exists from the first screen on (it says what
+     * plays), and most starts of the app play no music.
+     */
+    private val created = lazy {
+        val exo = buildAudioPlayer(context, BACK_STEP_MS, FORWARD_STEP_MS) { clientProvider()?.httpClient }
+        val seeking = TranscodeSeekingPlayer(exo, { knownDurations[it.mediaId] }, ::startingAt)
+        exo.addListener(listener)
+        exo to seeking
+    }
+    private val exo: ExoPlayer get() = created.value.first
+
+    internal val playerCreated: Boolean get() = created.isInitialized()
 
     private val knownDurations = HashMap<String, Long>()
 
     /** The player to control and to hand to a MediaSession. Positions include transcode offsets. */
-    val player: Player = TranscodeSeekingPlayer(exo, { knownDurations[it.mediaId] }, ::startingAt)
+    val player: Player get() = created.value.second
 
     var content: AudioContent? by mutableStateOf(null)
         private set
@@ -132,55 +144,53 @@ class AudioEngine(
     private var sleepUntilBookMs: Long? = null
     private var ticker: Job? = null
 
-    init {
-        exo.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-                lastTickAt = SystemClock.elapsedRealtime()
-            }
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(playing: Boolean) {
+            isPlaying = playing
+            lastTickAt = SystemClock.elapsedRealtime()
+        }
 
-            override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) {
-                playWhenReady = ready
-                if (!ready) scope.launch { reporter?.reporter?.flush() }
-                if (!ready && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) clearSleepTimer()
-                updatePosition()
-                updateTicker()
-            }
+        override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) {
+            playWhenReady = ready
+            if (!ready) scope.launch { reporter?.reporter?.flush() }
+            if (!ready && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) clearSleepTimer()
+            updatePosition()
+            updateTicker()
+        }
 
-            // The ticker is off while paused: a seek then shows its position from here.
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                updatePosition()
-            }
+        // The ticker is off while paused: a seek then shows its position from here.
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            updatePosition()
+        }
 
-            override fun onPlaybackStateChanged(state: Int) {
-                isBuffering = state == Player.STATE_BUFFERING
-                if (state == Player.STATE_READY) error = null
-                if (state == Player.STATE_ENDED) scope.launch { reporter?.reporter?.flush() }
-                updatePosition()
-                updateTicker()
-            }
+        override fun onPlaybackStateChanged(state: Int) {
+            isBuffering = state == Player.STATE_BUFFERING
+            if (state == Player.STATE_READY) error = null
+            if (state == Player.STATE_ENDED) scope.launch { reporter?.reporter?.flush() }
+            updatePosition()
+            updateTicker()
+        }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                index = exo.currentMediaItemIndex
-                // A transcoded seek replaces the item with the same track at `&t=`: keep the played time.
-                val sameItem = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && mediaItem?.mediaId == scrobbledMediaId
-                if (!sameItem) startScrobble()
-                updatePosition()
-            }
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            index = exo.currentMediaItemIndex
+            // A transcoded seek replaces the item with the same track at `&t=`: keep the played time.
+            val sameItem = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && mediaItem?.mediaId == scrobbledMediaId
+            if (!sameItem) startScrobble()
+            updatePosition()
+        }
 
-            override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-                shuffle = enabled
-            }
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) {
+            shuffle = enabled
+        }
 
-            override fun onRepeatModeChanged(mode: Int) {
-                repeatMode = mode
-            }
+        override fun onRepeatModeChanged(mode: Int) {
+            repeatMode = mode
+        }
 
-            override fun onPlayerError(e: PlaybackException) {
-                error = e
-                if (e.isUnauthorized) scope.launch { attempt { clientProvider()?.me() } }
-            }
-        })
+        override fun onPlayerError(e: PlaybackException) {
+            error = e
+            if (e.isUnauthorized) scope.launch { attempt { clientProvider()?.me() } }
+        }
     }
 
     // region Starting
@@ -302,7 +312,7 @@ class AudioEngine(
     // region Control
 
     fun togglePlayPause() {
-        if (exo.mediaItemCount == 0) return
+        if (!playerCreated || exo.mediaItemCount == 0) return
         if (exo.playbackState == Player.STATE_ENDED) {
             player.seekTo(0, 0)
             exo.play()
@@ -313,7 +323,8 @@ class AudioEngine(
     }
 
     fun pause() {
-        exo.pause()
+        // Video starting pauses the music: with none ever played there is nothing to make a player for.
+        if (playerCreated) exo.pause()
     }
 
     /** Seeks within the current track, or to a whole-book position of an audiobook. */

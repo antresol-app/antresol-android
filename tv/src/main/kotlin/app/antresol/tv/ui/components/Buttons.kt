@@ -31,12 +31,12 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
-/** Visual styles of [PillButton]: the white "Play" pill and the dark glass pill. */
+/** Visual styles of [PillButton]: the outlined "Play" pill and the dark glass pill. Solid white is focus alone. */
 enum class PillStyle { Primary, Glass }
 
 /**
- * A pill button as on the web hero: white with black text ([PillStyle.Primary]) or dark glass
- * ([PillStyle.Glass]) that turns white when focused. Focus scales it by 1.07 with a soft glow.
+ * A pill button: dark glass, outlined in white for the main action of a screen ([PillStyle.Primary]); either turns white
+ * with black text when focused, so at rest none looks focused. Focus scales it by 1.07 with a soft glow.
  */
 @Composable
 fun PillButton(
@@ -70,7 +70,7 @@ fun PillButton(
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = pillColors(style),
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-        border = ClickableSurfaceDefaults.border(),
+        border = pillBorder(style, glass = Border.None),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.35f), elevation = 12.dp),
         ),
@@ -97,23 +97,32 @@ fun PillButton(
     }
 }
 
-/** The colours of a pill: [PillStyle.Primary] white with black text, [PillStyle.Glass] dark, and both white with black text when focused. */
+/** The colours of a pill: dark at rest, white with black text when focused. */
 @Composable
 private fun pillColors(style: PillStyle) = ClickableSurfaceDefaults.colors(
     containerColor = when (style) {
-        PillStyle.Primary -> AntresolColors.Label.copy(alpha = 0.9f)
+        PillStyle.Primary -> AntresolColors.FillPrimary
         PillStyle.Glass -> AntresolColors.Glass
     },
-    contentColor = when (style) {
-        PillStyle.Primary -> AntresolColors.LabelInverse
-        PillStyle.Glass -> AntresolColors.Label
-    },
+    contentColor = AntresolColors.Label,
     focusedContainerColor = AntresolColors.Label,
     focusedContentColor = AntresolColors.LabelInverse,
     pressedContainerColor = AntresolColors.LabelSecondary,
     pressedContentColor = AntresolColors.LabelInverse,
     disabledContainerColor = AntresolColors.FillTertiary,
     disabledContentColor = AntresolColors.LabelTertiary,
+)
+
+/** The outline of a pill at rest: the main action's is white, [glass] is the others'. A focused pill has none. */
+@Composable
+private fun pillBorder(style: PillStyle, glass: Border) = ClickableSurfaceDefaults.border(
+    border = when (style) {
+        PillStyle.Primary -> Border(BorderStroke(2.dp, AntresolColors.LabelSecondary), shape = AntresolShapes.pill)
+        PillStyle.Glass -> glass
+    },
+    focusedBorder = Border.None,
+    pressedBorder = Border.None,
+    disabledBorder = Border.None,
 )
 
 /** Height of a [ChoiceRow]. */
@@ -141,10 +150,7 @@ fun ChoiceRow(
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = pillColors(style),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
-        border = ClickableSurfaceDefaults.border(
-            border = if (style == PillStyle.Glass) Border(BorderStroke(1.dp, AntresolColors.GlassBorder)) else Border.None,
-            focusedBorder = Border.None,
-        ),
+        border = pillBorder(style, glass = Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = AntresolShapes.pill)),
         glow = ClickableSurfaceDefaults.glow(
             focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.35f), elevation = 12.dp),
         ),

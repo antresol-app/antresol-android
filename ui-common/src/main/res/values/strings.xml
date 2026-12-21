@@ -147,6 +147,9 @@
     <string name="player_resume_from">Resume from %1$s</string>
     <string name="player_from_beginning">From Beginning</string>
     <string name="player_pause">Pause</string>
+    <string name="state_selected">Selected</string>
+    <string name="player_position">Playback position</string>
+    <string name="player_position_of">%1$s of %2$s</string>
     <string name="player_up_next">Up Next</string>
     <string name="player_next_in">Starts in %1$d s</string>
     <string name="player_play_now">Play Now</string>

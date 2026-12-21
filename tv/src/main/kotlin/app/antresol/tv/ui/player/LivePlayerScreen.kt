@@ -1,6 +1,9 @@
 package app.antresol.tv.ui.player
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import app.antresol.core.channels.liveAudioEntries
+import app.antresol.tv.ui.components.announces
 import app.antresol.ui.channels.ChannelLogo
 import app.antresol.ui.channels.channelNumberWidth
 import androidx.compose.foundation.layout.height
@@ -646,7 +649,7 @@ internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, channel
             Modifier.fillMaxHeight().width(CategoryColumnWidth + ScreenPaddingH).padding(start = ScreenPaddingH - 12.dp, top = 36.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(app.antresol.tv.R.string.tv_categories), style = Antresol.typography.sectionTitle, modifier = Modifier.padding(start = 12.dp))
+            Text(stringResource(app.antresol.tv.R.string.tv_categories), style = Antresol.typography.sectionTitle, modifier = Modifier.padding(start = 12.dp).announces(options.getOrNull(selected)?.let { "${it.label}, ${it.count}" }))
             LazyColumn(state = listState, userScrollEnabled = false, verticalArrangement = Arrangement.spacedBy(PanelRowGap), modifier = Modifier.testTag("category-column")) {
                 itemsIndexed(options) { index, option ->
                     val isSelected = index == selected
@@ -656,7 +659,8 @@ internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, channel
                             .fillMaxWidth()
                             .height(48.dp)
                             .background(if (isSelected) AntresolColors.Label else if (option.current) AntresolColors.FillTertiary else Color.Transparent, AntresolShapes.control)
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 12.dp)
+                            .semantics(mergeDescendants = true) { this.selected = isSelected },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -799,8 +803,7 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
                     )
                 }
                 actions.getOrNull(selected)?.let { action ->
-                    Text(
-                        when (action) {
+                    val label = when (action) {
                             LiveAction.PlayPause -> stringResource(if (viewModel.paused) R.string.action_play else R.string.player_pause)
                             LiveAction.GoLive -> stringResource(R.string.tv_go_live)
                             LiveAction.Favorite -> stringResource(if (channel.favorite) R.string.tv_favorite_remove else R.string.tv_favorite_add)
@@ -812,11 +815,14 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
                             LiveAction.Quality -> stringResource(R.string.detail_quality) +
                                 (liveQualityMenu(viewModel)?.options?.firstOrNull { it.selected }?.let { " · " + it.label } ?: "")
                             LiveAction.Channels -> stringResource(R.string.tv_channel_list)
-                        },
+                        }
+                    Text(
+                        label,
                         style = Antresol.typography.bodyEmphasis,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 6.dp),
+                        // The buttons have no focus of their own: the one picked is said.
+                        modifier = Modifier.padding(start = 6.dp).announces(label),
                     )
                 }
             }
@@ -908,7 +914,10 @@ internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, 
             .padding(start = startPadding, top = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(start = 12.dp))
+        val spoken = guide.channels.getOrNull(selected)?.let { channel ->
+            listOfNotNull("${channel.number} ${channel.name}", Channels.showing(channel, nowMs)?.let(Channels::programLine)).joinToString(", ")
+        }
+        Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(start = 12.dp).announces(spoken))
         // Rows have one height and the list shows a whole number of them, so every scroll position
         // (the end included) starts on a row: no sliver of the previous row under the title. A strip
         // under the list is kept for the «more below» chevron.
@@ -943,7 +952,8 @@ internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, 
                             alpha = if (edge && !isSelected) PanelEdgeAlpha else 1f
                         }
                         .background(if (isSelected) AntresolColors.Label else Color.Transparent, AntresolShapes.control)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .semantics(mergeDescendants = true) { this.selected = isSelected },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

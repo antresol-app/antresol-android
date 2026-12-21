@@ -27,12 +27,18 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import app.antresol.tv.ui.components.announces
 import app.antresol.tv.ui.components.ScreenPaddingH
+import app.antresol.ui.R
+import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
@@ -62,6 +68,9 @@ fun KeyPanel(
             .background(Color.Black.copy(alpha = 0.55f)),
         contentAlignment = Alignment.CenterEnd,
     ) {
+        // The tick has no words: the choice in force is said as selected.
+        val chosen = stringResource(R.string.state_selected)
+        val spoken = actions.getOrNull(selected)?.let { if (it.icon == AntresolIcons.Check) "${it.label}, $chosen" else it.label }
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -71,7 +80,7 @@ fun KeyPanel(
                 .padding(start = 20.dp, end = ScreenPaddingH, top = 32.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp).announces(spoken), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
             val list = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
             LaunchedEffect(selected, actions.size) {
@@ -104,6 +113,7 @@ private fun PanelRow(action: PanelAction, selected: Boolean) {
     val content = if (selected) AntresolColors.LabelInverse else AntresolColors.Label
     Row(
         modifier = Modifier
+            .semantics(mergeDescendants = true) { this.selected = selected }
             .fillMaxWidth()
             .background(if (selected) AntresolColors.Label else Color.Transparent, AntresolShapes.control)
             .padding(horizontal = 12.dp, vertical = 10.dp),

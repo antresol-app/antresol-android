@@ -630,8 +630,8 @@ private fun TransportControls(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
-                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 64.dp, bottom = 14.dp),
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.92f)))
+                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 96.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SeekBar(

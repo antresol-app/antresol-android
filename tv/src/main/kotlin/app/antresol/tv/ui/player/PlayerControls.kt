@@ -121,10 +121,10 @@ fun SeekBar(
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Text(Durations.clock(positionMs), style = Antresol.typography.caption)
+            Text(Durations.clock(positionMs), style = Antresol.typography.body)
             Spacer(Modifier.weight(1f))
             // What is left is shown once the length is known; "-0:00" would say the video is over.
-            if (durationMs > 0) Text("-" + Durations.clock((durationMs - positionMs).coerceAtLeast(0)), style = Antresol.typography.caption)
+            if (durationMs > 0) Text("-" + Durations.clock((durationMs - positionMs).coerceAtLeast(0)), style = Antresol.typography.body)
         }
     }
 }

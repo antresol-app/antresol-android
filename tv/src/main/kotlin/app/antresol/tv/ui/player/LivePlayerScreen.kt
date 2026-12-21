@@ -688,8 +688,8 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.3f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.92f)))
-            .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 80.dp, bottom = 32.dp),
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black.copy(alpha = 0.95f)))
+            .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 112.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -732,16 +732,16 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onAir != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(programClock(context, onAir.start), style = Antresol.typography.caption)
+                    Text(programClock(context, onAir.start), style = Antresol.typography.body)
                     ProgressBar(fraction = Channels.progress(onAir, nowMs), modifier = Modifier.weight(1f))
-                    Text(programClock(context, onAir.end), style = Antresol.typography.caption)
+                    Text(programClock(context, onAir.end), style = Antresol.typography.body)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (next != null) {
                     Text(
                         stringResource(R.string.tv_next_short, programClock(context, next.start), Channels.programLine(next)),
-                        style = Antresol.typography.caption,
+                        style = Antresol.typography.body,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -773,8 +773,8 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
             viewModel.playbackPath?.let { path ->
                 Text(
                     playbackPathText(path),
-                    style = Antresol.typography.caption,
-                    color = AntresolColors.LabelSecondary,
+                    style = Antresol.typography.body,
+                    color = AntresolColors.Label,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("live-path"),

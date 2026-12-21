@@ -188,8 +188,11 @@ fun HeroInfo(
 
 @Composable
 fun HeroPlayButton(card: Card, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(if (card.progress > 0.0) R.string.action_resume else R.string.action_play)
     PillButton(
-        text = stringResource(if (card.progress > 0.0) R.string.action_resume else R.string.action_play),
+        text = label,
+        // Spoken with the title it plays.
+        contentDescription = "$label, ${card.title}",
         onClick = onClick,
         icon = AntresolIcons.Play,
         style = PillStyle.Primary,

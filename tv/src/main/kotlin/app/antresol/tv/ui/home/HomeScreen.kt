@@ -26,6 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -172,9 +175,11 @@ private fun HomeContentView(
         focus.restore(content.neighbourKey(before, key) ?: homeKey, canTakeFocus)
     }
 
-    // Rotate through the hero cards while the user rests on the hero buttons.
-    LaunchedEffect(heroFocused, heroIndex, content.hero.size) {
-        if (heroFocused && content.hero.size > 1) {
+    // Rotate through the hero cards while the user rests on the hero buttons, until the remote is touched: from then on
+    // the card under «Play» changes only when the user steps to another.
+    var heroHeld by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(heroFocused, heroHeld, heroIndex, content.hero.size) {
+        if (heroFocused && !heroHeld && content.hero.size > 1) {
             delay(HERO_ROTATE_MS)
             heroIndex = (heroIndex + 1) % content.hero.size
         }
@@ -196,7 +201,12 @@ private fun HomeContentView(
         if (key.startsWith("update/") && key !in UpdateCardTags.buttons(update.state)) focus.restore(homeKey, canTakeFocus)
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown) heroHeld = true
+            false
+        },
+    ) {
         HeroBackground(heroCard, Modifier.graphicsLayer { alpha = backgroundAlpha })
         VerticalShelfScrolling {
             LazyColumn(

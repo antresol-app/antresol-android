@@ -191,7 +191,7 @@ private fun CardCaption(card: Card, focused: Boolean, showBadges: Boolean, cente
         // A member's place on the Family's «Продолжить» («Anna · 0:43»), else the context line, else the year.
         val secondary = card.viewerLine ?: card.subtitle.ifBlank { card.year?.toString().orEmpty() }
         if (secondary.isNotEmpty()) {
-            Text(text = secondary, style = typography.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = secondary, style = typography.body, color = AntresolColors.LabelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (showBadges && card.badges.isNotEmpty()) {
             Box(Modifier.padding(top = 4.dp)) { BadgeRow(card.badges, max = 2) }

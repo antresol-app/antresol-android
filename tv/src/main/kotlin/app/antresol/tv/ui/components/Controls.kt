@@ -219,7 +219,7 @@ private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier 
                     overflow = TextOverflow.Ellipsis,
                 )
                 option.detail?.takeIf { it.isNotBlank() }?.let { detail ->
-                    Text(detail, style = Antresol.typography.caption, color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(detail, style = Antresol.typography.body, color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 // What choosing the row does («Смотреть с 17:00»), in the row's own colour.
                 option.action?.let { action ->

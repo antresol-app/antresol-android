@@ -354,7 +354,7 @@ private fun NavPill(
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(if (tab.iconOnly) PaddingValues(horizontal = 12.dp) else PaddingValues(horizontal = 16.dp)),
+                .padding(if (tab.iconOnly) PaddingValues(horizontal = 12.dp) else PaddingValues(horizontal = 13.dp)),
         ) {
             if (tab.iconOnly) {
                 Icon(
@@ -366,7 +366,7 @@ private fun NavPill(
             } else {
                 Text(
                     text = stringResource(tab.label),
-                    style = Antresol.typography.caption.copy(fontSize = 13.sp),
+                    style = Antresol.typography.body,
                     color = LocalContentColor.current,
                     maxLines = 1,
                 )

@@ -17,8 +17,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -68,7 +69,7 @@ fun SegmentedPills(
                 Box(Modifier.align(Alignment.Center).padding(horizontal = 16.dp)) {
                     Text(
                         text = label,
-                        style = Antresol.typography.caption.copy(fontSize = 13.sp),
+                        style = Antresol.typography.body,
                         color = LocalContentColor.current,
                         maxLines = 1,
                     )

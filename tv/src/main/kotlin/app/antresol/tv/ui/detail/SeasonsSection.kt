@@ -164,7 +164,8 @@ fun SeasonsSection(
                     else -> TvR.string.detail_episode_hold_hint
                 },
             ),
-            style = Antresol.typography.caption,
+            style = Antresol.typography.body,
+            color = AntresolColors.LabelSecondary,
             modifier = Modifier.padding(horizontal = ScreenPaddingH),
         )
     }
@@ -295,10 +296,10 @@ private fun EpisodeTile(
             EpisodeMarks(isNew = episode.isNew, state = mark)
         }
         card?.durationMs?.takeIf { it > 0 }?.let {
-            Text(spokenDuration(it), style = Antresol.typography.caption, maxLines = 1)
+            Text(spokenDuration(it), style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 1)
         }
         card?.overview?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

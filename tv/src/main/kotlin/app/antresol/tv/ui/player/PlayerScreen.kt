@@ -109,6 +109,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
     val phase = viewModel.phase
     LaunchedEffect(phase) { if (phase == PlayerPhase.Finished) onExit() }
+    FilmMediaSession(viewModel)
 
     Box(
         Modifier

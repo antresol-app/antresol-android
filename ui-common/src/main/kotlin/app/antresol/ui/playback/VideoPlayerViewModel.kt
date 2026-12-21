@@ -1163,7 +1163,7 @@ open class VideoPlayerViewModel(
     // region Player control
 
     /** Whether seeks are possible now (a stream is loaded and not being reopened). */
-    protected val canSeek: Boolean get() = source != null && !isSwitching
+    val canSeek: Boolean get() = source != null && !isSwitching
 
     fun togglePlayPause() {
         if (player.playbackState == Player.STATE_ENDED) return

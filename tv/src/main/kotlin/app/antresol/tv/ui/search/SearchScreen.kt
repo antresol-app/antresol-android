@@ -143,6 +143,8 @@ fun SearchScreen(
                                 imeAction = ImeAction.Search,
                                 leadingIcon = AntresolIcons.Search,
                                 focusRightAtEnd = speak != null,
+                                // Down from the nav must not cover the page: OK opens the keyboard.
+                                keyboardOnFocus = false,
                                 modifier = Modifier
                                     .weight(1f)
                                     .remembersFocus(focus, FIELD_KEY),

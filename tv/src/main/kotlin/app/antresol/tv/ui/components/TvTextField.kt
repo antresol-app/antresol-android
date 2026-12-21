@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -65,6 +66,7 @@ import app.antresol.ui.theme.AntresolShapes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /**
  * Whether the on-screen keyboard is up, so a screen can move its [TvTextField] above it.
@@ -125,13 +127,18 @@ fun TvTextField(
     leadingIcon: ImageVector? = null,
     suggestions: Boolean = !password && keyboardType == KeyboardType.Text,
     focusRightAtEnd: Boolean = false,
+    /** Taking focus opens the keyboard; false where the field is one control of a page and only OK opens it. */
+    keyboardOnFocus: Boolean = true,
 ) {
+    var editing by remember { mutableStateOf(false) }
     InterceptPlatformTextInput(
         interceptor = { request, nextHandler ->
+            // A field with focus asks for the keyboard at once; a search field holds that back until OK.
+            if (!keyboardOnFocus) snapshotFlow { editing }.first { it }
             nextHandler.startInputMethod(if (suggestions) request else NoSuggestions(request))
         },
     ) {
-        Field(value, onValueChange, placeholder, onSubmit, modifier, password, keyboardType, imeAction, leadingIcon, focusRightAtEnd)
+        Field(value, onValueChange, placeholder, onSubmit, modifier, password, keyboardType, imeAction, leadingIcon, focusRightAtEnd) { editing = it }
     }
 }
 
@@ -159,6 +166,7 @@ private fun Field(
     imeAction: ImeAction,
     leadingIcon: ImageVector?,
     focusRightAtEnd: Boolean,
+    onEditing: (Boolean) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -191,7 +199,10 @@ private fun Field(
         modifier = modifier
             .onFocusChanged {
                 focused = it.isFocused
-                if (!it.isFocused) TvKeyboard.requested = false
+                if (!it.isFocused) {
+                    TvKeyboard.requested = false
+                    onEditing(false)
+                }
             }
             .onPreviewKeyEvent { event ->
                 if (event.key in DpadMoves && event.type == KeyEventType.KeyDown) TvKeyboard.requested = false
@@ -199,6 +210,7 @@ private fun Field(
                     // The remote's OK key opens the keyboard instead of doing nothing.
                     Key.DirectionCenter -> {
                         if (event.type == KeyEventType.KeyUp) {
+                            onEditing(true)
                             keyboard?.show()
                             TvKeyboard.requested = true
                         }

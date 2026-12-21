@@ -1063,6 +1063,8 @@ open class VideoPlayerViewModel(
         reporter = null
         session = null
         source = null
+        // A track still on its way belongs to the stream being replaced.
+        subtitleJob?.cancel()
         resetSkip(null)
         val orphan = oldSession?.detachSession()?.takeIf { it != oldReporter?.hlsSession }
         if (oldReporter == null && orphan == null) return
@@ -1258,22 +1260,50 @@ open class VideoPlayerViewModel(
         reopen(currentFileMs(), quality = value)
     }
 
-    /** Turns on the subtitle language chosen in the settings, if the video has it. */
+    /**
+     * Turns on the subtitle language chosen in the settings, if the video has it. The start waits [SUBTITLE_WAIT_MS] at most
+     * for the text (the server may still be extracting it, which takes minutes): a later one is attached once it arrives.
+     */
     private suspend fun preselectSubtitle(opened: VideoSource) {
         val track = SubtitleLanguages.preferred(opened.play.subtitles, options.subtitleLanguage) ?: return
         val url = track.url ?: return
-        try {
-            val first = firstSubtitles(url)
-            selectedSubtitle = track
-            if (first.partial) {
-                subtitleJob?.cancel()
-                subtitleJob = viewModelScope.launch { followSubtitles(url, first) }
-            }
+        subtitleJob?.cancel()
+        val fetch = viewModelScope.async { runCatching { firstSubtitles(url) } }
+        val early = try {
+            withTimeoutOrNull(SUBTITLE_WAIT_MS) { fetch.await() }
         } catch (e: CancellationException) {
+            fetch.cancel()
             throw e
-        } catch (e: Exception) {
-            notice = R.string.player_subtitles_failed
         }
+        if (early != null) early.onSuccess { selectedSubtitle = track }
+        // Choosing another track (or none) ends this, and the asking with it.
+        subtitleJob = viewModelScope.launch {
+            try {
+                val first = (early ?: fetch.await()).getOrElse {
+                    if (it is CancellationException) throw it
+                    notice = R.string.player_subtitles_failed
+                    return@launch
+                }
+                if (early == null) attachLate(track, url)
+                if (first.partial) followSubtitles(url, first)
+            } finally {
+                fetch.cancel()
+            }
+        }
+    }
+
+    /**
+     * A track whose text came after the video started. ExoPlayer takes a side-loaded track only with the media item, so the
+     * stream is loaded again where it is, once; not while the video is paused, seeking or in the background, where the
+     * viewer would see it happen.
+     */
+    private suspend fun attachLate(track: SubTrack, url: String) {
+        selectedSubtitle = track
+        while (!player.playWhenReady || isSeeking || previewMs != null || backgrounded) delay(LATE_SUBTITLE_POLL_MS)
+        // A load in the meantime (another quality or audio track) took the text with it; an ended video stays ended.
+        if (released || url in loadedSubtitles || player.playbackState == Player.STATE_ENDED) return
+        val current = source ?: return
+        load(current, player.currentPosition, player.playWhenReady)
     }
 
     fun selectSubtitle(track: SubTrack?) {
@@ -1946,6 +1976,10 @@ open class VideoPlayerViewModel(
         const val UP_NEXT_SECONDS = 10
         private const val TICK_MS = 500L
         private const val SEEK_SETTLE_MS = 700L
+
+        /** How long the start waits for the subtitles before it plays without them. */
+        private const val SUBTITLE_WAIT_MS = 1_500L
+        private const val LATE_SUBTITLE_POLL_MS = 250L
         private const val END_GUARD_MS = 1_000L
         private const val MAX_RECOVERIES = 2
         private const val HEALTHY_PLAYBACK_MS = 30_000L

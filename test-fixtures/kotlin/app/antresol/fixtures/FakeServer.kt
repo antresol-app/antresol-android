@@ -240,6 +240,9 @@ class FakeServer {
     /** Library files play: `POST /api/play/{fileId}` answers a direct stream of the 30 s clip (else 404, and nothing plays). */
     @Volatile var playable = false
 
+    /** A playable file has an English subtitle track, answered after this long; null: it has none. */
+    @Volatile var subtitleDelayMs: Long? = null
+
     /** One other profile's place in an item, as the server lists it. [agoMinutes] is how long ago they were there. */
     data class FakeFamilyMember(
         val userId: Long,
@@ -317,9 +320,11 @@ class FakeServer {
                     val fileId = path.substringAfterLast('/')
                     plays += "$fileId ${request.body.readUtf8()}"
                     if (!playable) return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+                    val subtitles = if (subtitleDelayMs == null) "" else
+                        """{"index":0,"lang":"en","label":"English","codec":"webvtt","external":true,"url":"/api/subtitles/$fileId.vtt"}"""
                     return json(
                         """{"mode":"direct","url":"/api/stream/$fileId","startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
-                            "subtitles":[],"quality":{"selected":"auto","applied":"auto"}}""",
+                            "subtitles":[$subtitles],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
                 }
                 // A kid has no addons; the title page is the one thing it gets of them (with its `kidRequest`).
@@ -357,6 +362,9 @@ class FakeServer {
         if (path.startsWith("/api/images/")) return image(path)
         if (path.startsWith("/api/trailers/")) return trailer(method, path, query)
         return when {
+            path.startsWith("/api/subtitles/") -> MockResponse().setHeader("Content-Type", "text/vtt")
+                .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:29.000\nA line\n")
+                .setHeadersDelay(subtitleDelayMs ?: 0, TimeUnit.MILLISECONDS)
             path == "/api/health" -> json("""{"ok":true,"serverId":"$SERVER_ID","version":"1.5.0"}""")
             path == "/api/about" -> json(
                 """{"version":"1.5.0","commit":"x","license":"AGPL-3.0-or-later","minClientProto":{"android":1,"androidtv":1}""" +

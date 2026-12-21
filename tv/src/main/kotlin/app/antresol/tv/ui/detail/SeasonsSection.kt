@@ -1,5 +1,6 @@
 package app.antresol.tv.ui.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,17 +13,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
@@ -66,6 +71,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlinx.coroutines.launch
 
 /** Focus key of an episode card on a series page. */
 fun episodeFocusKey(episode: GuideEpisode) = "episode/${episode.key}"
@@ -82,7 +88,7 @@ fun episodeFocusKey(episode: GuideEpisode) = "episode/${episode.key}"
  * An anime whose seasons TMDB lacks ([EpisodeGuide.hasReleasedView]) has «Вид» above the season pills: «Как в релизах»
  * (the anime's own seasons, each episode numbered inside its season, TMDB's number small beside it) or «Как в TMDB».
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun SeasonsSection(
     guide: EpisodeGuide,
@@ -113,7 +119,10 @@ fun SeasonsSection(
     val titles = seasons.map { seasonLabel(it) }
     // The state of the focused card when it cannot play: the hint under the row explains it.
     var focusedUnavailable by remember { mutableStateOf<EpisodeState?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = modifier.fillMaxWidth()) {
+    // With an episode focused the whole section is on screen: what is said under the tile, and the hint under the row.
+    val whole = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = modifier.fillMaxWidth().bringIntoViewRequester(whole)) {
         if (guide.hasReleasedView) {
             Box(Modifier.padding(horizontal = ScreenPaddingH)) {
                 // Chosen with OK (not on focus): passing over it with the D-pad must not regroup the page.
@@ -144,6 +153,7 @@ fun SeasonsSection(
             SeasonRow(
                 season, guide.fromServer, initialEpisodeId, focus, onPlayEpisode, onOpenEpisode, episodeWays, onPlayEpisodeWay, onEpisodeWays, episodeBusy,
                 onFocusUnavailable = { focusedUnavailable = it },
+                onEpisodeFocused = { scope.launch { whole.bringIntoView() } },
             )
         }
         Text(
@@ -174,19 +184,26 @@ private fun SeasonRow(
     onEpisodeWays: (GuideEpisode, List<AddonWay>) -> Unit,
     episodeBusy: (GuideEpisode) -> Boolean,
     onFocusUnavailable: (EpisodeState?) -> Unit,
+    onEpisodeFocused: () -> Unit,
 ) {
     val episodes = season.episodes
     val start = episodes.indexOfFirst { it.card?.id == initialEpisodeId && initialEpisodeId != null }.takeIf { it >= 0 }
         ?: episodes.indexOfFirst { it.isPlayable && it.progress > 0.0 && !it.watched }.takeIf { it >= 0 }
         ?: episodes.indexOfFirst { it.isPlayable }.coerceAtLeast(0)
+    val rowState = rememberLazyListState(initialFirstVisibleItemIndex = start)
     HorizontalRowScrolling {
         LazyRow(
-            state = rememberLazyListState(initialFirstVisibleItemIndex = start),
+            state = rowState,
             contentPadding = PaddingValues(horizontal = ScreenPaddingH, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier
                 .trapHorizontalFocus()
-                .focusRestorer(),
+                // Entered for the first time (Down from the season pills), the row takes the episode to watch, not the card
+                // that happens to be under the pill.
+                .focusRestorer {
+                    val onScreen = rowState.layoutInfo.visibleItemsInfo.any { it.index == start }
+                    if (onScreen) focus.requester(episodeFocusKey(episodes[start])) else FocusRequester.Default
+                },
         ) {
             items(episodes, key = { it.key }) { episode ->
                 val card = episode.card?.takeIf { episode.isPlayable }
@@ -204,7 +221,11 @@ private fun SeasonRow(
                     surfaceModifier = Modifier
                         .testTag("episode-${episode.season}-${episode.number}")
                         .remembersFocus(focus, episodeFocusKey(episode))
-                        .onFocusChanged { if (it.isFocused) onFocusUnavailable(if (card == null && ways.isEmpty()) episode.state else null) },
+                        .onFocusChanged {
+                            if (!it.isFocused) return@onFocusChanged
+                            onFocusUnavailable(if (card == null && ways.isEmpty()) episode.state else null)
+                            onEpisodeFocused()
+                        },
                 )
             }
         }

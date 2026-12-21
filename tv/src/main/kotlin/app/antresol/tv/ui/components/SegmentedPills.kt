@@ -61,6 +61,7 @@ fun SegmentedPills(
                 modifier = Modifier
                     .focusRequester(requesters[index])
                     .height(32.dp)
+                    .semantics { this.selected = selected }
                     .onFocusChanged { if (selectOnFocus && it.isFocused && !selected) onSelect(index) },
                 shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
                 colors = choicePillColors(selected),

@@ -26,13 +26,17 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -42,6 +46,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.tv.ui.components.OptionsPanel
+import app.antresol.ui.R
 import app.antresol.ui.components.opticalOffset
 import app.antresol.ui.format.Durations
 import app.antresol.tv.ui.detail.FAMILY_PANEL_WIDTH
@@ -72,8 +77,15 @@ fun SeekBar(
     val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     val buffered = if (durationMs > 0) (bufferedMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val name = stringResource(R.string.player_position)
+        val place = if (durationMs > 0) stringResource(R.string.player_position_of, Durations.clock(positionMs), Durations.clock(durationMs)) else Durations.clock(positionMs)
         BoxWithConstraints(
             modifier = modifier
+                .semantics {
+                    contentDescription = name
+                    stateDescription = place
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                }
                 .fillMaxWidth()
                 .height(22.dp)
                 .onFocusChanged { focused = it.isFocused }

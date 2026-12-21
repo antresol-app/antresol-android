@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -346,7 +347,7 @@ private fun NavPill(
     // that tab, keep the grey fill, so the user sees where they are and never mistakes it for focus.
     Surface(
         onClick = onClick,
-        modifier = modifier.height(32.dp),
+        modifier = modifier.height(32.dp).semantics { this.selected = selected || context },
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = choicePillColors(selected || context),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),

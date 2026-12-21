@@ -39,6 +39,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,7 +194,8 @@ private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier 
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.fillMaxWidth(),
+        // The tick has no words: the choice in force is said as selected.
+        modifier = modifier.fillMaxWidth().then(if (option.selected) Modifier.semantics { selected = true } else Modifier),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
         colors = listRowColors(),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
@@ -290,7 +293,8 @@ fun RoundIconButton(
         Surface(
             onClick = onClick,
             enabled = enabled,
-            modifier = modifier.size(size),
+            // The dot under a mode that is on has no words.
+            modifier = modifier.size(size).then(if (active) Modifier.semantics { selected = true } else Modifier),
             shape = ClickableSurfaceDefaults.shape(CircleShape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = if (primary) AntresolColors.Label.copy(alpha = 0.9f) else AntresolColors.Glass,

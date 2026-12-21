@@ -32,6 +32,8 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -71,6 +73,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Focus key of an episode card on a series page. */
@@ -254,11 +257,19 @@ private fun EpisodeTile(
             .alpha(EpisodeLabels.alpha(episode.state, playable)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // What the lines under the still say, on the focusable still (named by the title).
+        val spoken = listOfNotNull(
+            stringResource(R.string.detail_episode_number, episode.shownNumber),
+            mark,
+            card?.durationMs?.takeIf { it > 0 }?.let { spokenDuration(it) },
+            if (episode.watched) stringResource(R.string.detail_watched) else episode.progress.takeIf { it > 0.0 }?.let { stringResource(R.string.family_percent, (it * 100).roundToInt()) },
+        ).joinToString()
         CardSurface(
             onClick = onClick,
             onLongClick = onLongClick,
             outline = outline,
             modifier = surfaceModifier
+                .semantics { stateDescription = spoken }
                 .fillMaxWidth()
                 .aspectRatio(AntresolMotion.BACKDROP_ASPECT)
                 .onFocusChanged { focused = it.hasFocus },

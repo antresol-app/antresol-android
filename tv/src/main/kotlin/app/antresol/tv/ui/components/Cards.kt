@@ -23,6 +23,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ import app.antresol.core.api.MediaUrls
 import app.antresol.core.model.Card
 import app.antresol.core.model.Kind
 import app.antresol.tv.ui.LocalMediaUrls
+import app.antresol.ui.R
 import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.components.BadgeRow
 import app.antresol.ui.components.ProgressBar
@@ -44,6 +48,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlin.math.roundToInt
 
 /** Card geometry on the 960 dp TV canvas. */
 object CardSizes {
@@ -99,11 +104,18 @@ fun MediaCard(
         modifier = modifier.width(width),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // The caption is outside the focusable artwork (which is named by the title): the rest of it goes with it.
+        val spoken = listOfNotNull(
+            (card.viewerLine ?: card.subtitle.ifBlank { card.year?.toString().orEmpty() }).ifBlank { null },
+            if (card.watched) stringResource(R.string.detail_watched) else card.progress.takeIf { it > 0.0 }?.let { stringResource(R.string.family_percent, (it * 100).roundToInt()) },
+            card.badges.take(2).takeIf { showBadges && it.isNotEmpty() }?.joinToString(),
+        ).joinToString()
         CardSurface(
             onClick = onClick,
             onLongClick = onLongClick,
             outline = outline,
             modifier = surfaceModifier
+                .semantics { if (spoken.isNotEmpty()) stateDescription = spoken }
                 .fillMaxWidth()
                 .aspectRatio(aspect)
                 .onFocusChanged { focused = it.hasFocus },

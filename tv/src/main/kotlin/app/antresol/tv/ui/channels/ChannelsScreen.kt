@@ -95,6 +95,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The channel list's share of the page's width; the card of the focused channel's programme takes the rest. */
@@ -603,6 +604,9 @@ private fun TvChannelRow(
     }
 }
 
+/** How long focus rests on a channel before its programme picture is loaded. */
+private const val STILL_REST_MS = 200L
+
 /**
  * The focused channel's programme as a card: its still across the whole card, «N · name» and LIVE on
  * top, and over a scrim on the lower part the facts, title, episode, time and progress, overview,
@@ -615,7 +619,15 @@ private fun ProgrammeCard(channel: Channel, nowMs: Long, modifier: Modifier = Mo
     val program = Channels.showing(channel, nowMs)
     val next = channel.next?.takeIf { it != program }
     Box(modifier.testTag("tv/channel-card").clip(AntresolShapes.sheet).background(AntresolColors.BackgroundElevated)) {
-        ProgrammeStill(urls?.image(programmeArt(program)), Modifier.fillMaxSize(), shape = RectangleShape)
+        // Holding Down passes a channel a moment each: the picture (which the server may have to make) is asked for
+        // only once focus rests.
+        val art = urls?.image(programmeArt(program))
+        var rested by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(art) {
+            delay(STILL_REST_MS)
+            rested = art
+        }
+        ProgrammeStill(art.takeIf { it == rested }, Modifier.fillMaxSize(), shape = RectangleShape)
         // Clear over the picture's upper part, dark under the text.
         Box(
             Modifier.fillMaxSize().background(

@@ -154,6 +154,22 @@ class TvShellUiTest {
         waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Episode 2") or hasText("Episode 2")))
     }
 
+    /** Back from deep in a grid returns to its first card; only from the top does it go to Home. */
+    @Test
+    fun backFromDeepInAGridReturnsToItsTopFirst() {
+        key(KeyEvent.KEYCODE_DPAD_UP) // Play → nav (Home pill)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movies
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Movie 1"))
+        key(KeyEvent.KEYCODE_DPAD_DOWN) // into the grid: Movie 1
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
+        check(focusedTitle() != "Movie 1") { "did not move into the grid" }
+        key(KeyEvent.KEYCODE_BACK)
+        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Movie 1") or hasText("Movie 1")))
+        key(KeyEvent.KEYCODE_BACK)
+        waitFor(hasText("Continue Watching"))
+    }
+
     /** Item 5: a tab left for less than 5 s keeps its place; after 5 s it is back at its root. */
     @Test
     fun tabsResetFiveSecondsAfterLeavingThem() {

@@ -1,5 +1,6 @@
 package app.antresol.tv.ui.browse
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +54,7 @@ import app.antresol.tv.ui.components.remembersGroupFocus
 import app.antresol.tv.ui.components.trapHorizontalFocus
 import app.antresol.ui.R
 import app.antresol.ui.theme.Antresol
+import kotlinx.coroutines.launch
 
 /** Distance from the end of the loaded cards at which the next page is requested. */
 private const val PREFETCH_DISTANCE = 18
@@ -95,6 +98,23 @@ fun CardGridScreen(
         // Entered later from the nav (it had focus on arrival), the grid starts on its first card.
         focus.prefer(firstKey)
         focus.restore(firstKey, canTakeFocus)
+    }
+
+    // Back from deep in the grid returns to its top first, as on Home; from there it leaves.
+    val scope = rememberCoroutineScope()
+    // The header is the grid's row 0, so a card below the first row of cards is in row 2 or further down.
+    val deep by remember(focus) {
+        derivedStateOf {
+            val focused = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == focus.focusedKey }
+            gridState.firstVisibleItemIndex > 0 || (focused?.row ?: 0) > 1
+        }
+    }
+    BackHandler(enabled = firstKey != null && deep && canTakeFocus()) {
+        scope.launch {
+            gridState.animateScrollToItem(0)
+            // The first card, not the remembered one, which is the place just left.
+            firstKey?.let { focus.requesters.tryRequestFocus(it) }
+        }
     }
 
     VerticalShelfScrolling(leadingFraction = 0.12f, trailingFraction = 0.14f) {

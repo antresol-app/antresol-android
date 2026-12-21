@@ -43,6 +43,9 @@ val ScreenPaddingH = 48.dp
  */
 val TopNavHeight = 76.dp
 
+/** The margin a TV may cut off at the top and bottom edges. */
+val OverscanV = 27.dp
+
 /** Stable focus key of a card inside a shelf (an addon's title by its key: two addons may send the same title). */
 fun cardFocusKey(shelfId: String, card: Card): String =
     if (card.opensTitlePage && card.key.isNotEmpty()) {

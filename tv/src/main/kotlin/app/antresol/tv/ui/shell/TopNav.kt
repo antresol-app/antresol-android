@@ -62,6 +62,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.tv.R as TvR
+import app.antresol.tv.ui.components.OverscanV
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.choicePillColors
 import app.antresol.ui.R
@@ -119,7 +120,8 @@ fun TopNav(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = ScreenPaddingH, vertical = 18.dp)
+            // Clear of the overscan margin at the top; [TopNavHeight] is what the page keeps free for it.
+            .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = OverscanV, bottom = 9.dp)
             .onFocusChanged { onFocusChanged(it.hasFocus) }
             // The page spans the whole screen behind the nav, so geometric search never finds it
             // below: Down enters the page's focus group, which restores its last focused element.

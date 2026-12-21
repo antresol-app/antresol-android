@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
@@ -64,9 +65,10 @@ fun KeyPanel(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(width)
+                // The side at the screen's edge keeps the overscan margin clear.
+                .width(width + (ScreenPaddingH - 20.dp))
                 .background(AntresolColors.BackgroundElevated)
-                .padding(horizontal = 20.dp, vertical = 32.dp),
+                .padding(start = 20.dp, end = ScreenPaddingH, top = 32.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)

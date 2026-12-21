@@ -61,6 +61,9 @@ import app.antresol.ui.theme.AntresolShapes
 /** Frames an [OptionsPanel] keeps asking for focus until it has it. */
 private const val PANEL_FOCUS_FRAMES = 10
 
+/** Between a side panel's rows and its edge away from the screen's. */
+private val PANEL_PADDING = 20.dp
+
 /**
  * An opaque panel on the right, over a dimmed page, with a list of choices; picking one applies it
  * and closes the panel. Focus starts on [focusIndex] (default: the selected choice) and stays in the
@@ -122,9 +125,15 @@ fun OptionsPanel(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(width)
+                // The side at the screen's edge keeps the overscan margin clear.
+                .width(width + (ScreenPaddingH - PANEL_PADDING))
                 .background(AntresolColors.BackgroundElevated)
-                .padding(horizontal = 20.dp, vertical = 36.dp)
+                .padding(
+                    start = if (fromStart) ScreenPaddingH else PANEL_PADDING,
+                    end = if (fromStart) PANEL_PADDING else ScreenPaddingH,
+                    top = 36.dp,
+                    bottom = 36.dp,
+                )
                 .testTag("options-panel")
                 .focusRequester(panelFocus)
                 .onFocusChanged { inPanel = it.hasFocus }
@@ -389,9 +398,10 @@ fun TextFieldPanel(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(width)
+                // The side at the screen's edge keeps the overscan margin clear.
+                .width(width + (ScreenPaddingH - PANEL_PADDING))
                 .background(AntresolColors.BackgroundElevated)
-                .padding(horizontal = 20.dp, vertical = 36.dp)
+                .padding(start = PANEL_PADDING, end = ScreenPaddingH, top = 36.dp, bottom = 36.dp)
                 .testTag("options-panel")
                 .onFocusChanged { inPanel = it.hasFocus }
                 .focusProperties { exit = { FocusRequester.Cancel } }

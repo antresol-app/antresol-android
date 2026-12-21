@@ -113,7 +113,7 @@ class LivePlayerViewModel(
 ) : ViewModel() {
     private val client: AntresolClient = client.pinned()
 
-    val player: ExoPlayer = buildVideoPlayer(context, this.client)
+    val player: ExoPlayer = buildVideoPlayer(context, this.client, live = true)
 
     private val session = LiveTvSession(api, viewModelScope, channelId, filter, platform, quality, sourceMemory)
 

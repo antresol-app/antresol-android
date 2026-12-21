@@ -2019,14 +2019,14 @@ const val PLAYER_LOG = "AntresolPlayer"
  * audio focus, paused when headphones are unplugged, logged under [PLAYER_LOG].
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-fun buildVideoPlayer(context: Context, client: AntresolClient): ExoPlayer {
+fun buildVideoPlayer(context: Context, client: AntresolClient, live: Boolean = false): ExoPlayer {
     // Stream and segment URLs carry ?mk=; the shared client adds Bearer only where there is none.
     val http = OkHttpDataSource.Factory(client.httpClient)
     val dataSources = DefaultDataSource.Factory(context, http)
     return ExoPlayer.Builder(context)
         .setRenderersFactory(VideoRenderersFactory(context))
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
-        .setLoadControl(videoLoadControl(context))
+        .setLoadControl(videoLoadControl(context, live))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true,
@@ -2040,14 +2040,29 @@ fun buildVideoPlayer(context: Context, client: AntresolClient): ExoPlayer {
 /**
  * ExoPlayer's default load control, with the buffer's size bound by the app's heap: the default holds
  * up to about 138 MB of a high-bitrate file in the Java heap, more than most devices give an app.
+ * A [live] channel starts on less media than a film, so that a switch shows its picture sooner.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun videoLoadControl(context: Context): LoadControl {
+internal fun videoLoadControl(context: Context, live: Boolean = false): LoadControl {
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-    val bytes = videoBufferBytes(manager.isLowRamDevice, memory.totalMem, manager.memoryClass) ?: return DefaultLoadControl()
-    return DefaultLoadControl.Builder().setTargetBufferBytes(bytes).setPrioritizeTimeOverSizeThresholds(false).build()
+    val builder = DefaultLoadControl.Builder()
+    if (live) {
+        builder.setBufferDurationsMs(
+            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+            LIVE_START_BUFFER_MS,
+            LIVE_REBUFFER_BUFFER_MS,
+        )
+    }
+    videoBufferBytes(manager.isLowRamDevice, memory.totalMem, manager.memoryClass)?.let {
+        builder.setTargetBufferBytes(it).setPrioritizeTimeOverSizeThresholds(false)
+    }
+    return builder.build()
 }
+
+private const val LIVE_START_BUFFER_MS = 1_000
+private const val LIVE_REBUFFER_BUFFER_MS = 2_000
 
 /**
  * The video buffer's size: a third of the heap [memoryClassMb] on every device, since the buffer is

@@ -85,6 +85,37 @@ class LiveTvSessionTest {
     }
 
     @Test
+    fun aRunOfStepsOpensOnlyWhereItStops() = runTest {
+        val session = session()
+        session.start()
+        runCurrent()
+        // The first step opens at once: a single press is not slowed.
+        session.zap(1)
+        runCurrent()
+        assertEquals(listOf(1L, 3L), api.opens)
+        // The next ones come quickly: the channel changes at once, nothing is asked of the server.
+        advanceTimeBy(100)
+        session.zap(1)
+        advanceTimeBy(100)
+        session.zap(1)
+        runCurrent()
+        assertEquals(1L, session.state.value.channelId)
+        assertTrue(session.state.value.stream is LiveStream.Starting)
+        advanceTimeBy(LiveTvSession.ZAP_SETTLE_MS - 1)
+        assertEquals(listOf(1L, 3L), api.opens)
+        assertEquals(listOf(1L, 3L), api.guides)
+        advanceTimeBy(2)
+        assertEquals(listOf(1L, 3L, 1L), api.opens)
+        assertEquals(listOf(1L, 3L, 1L), api.guides)
+        assertEquals(listOf(1L, 3L, 1L), api.lasts)
+        // After a pause a step is on its own again.
+        advanceTimeBy(LiveTvSession.ZAP_STEP_GAP_MS + 1)
+        session.zap(1)
+        runCurrent()
+        assertEquals(listOf(1L, 3L, 1L, 3L), api.opens)
+    }
+
+    @Test
     fun zapStaysInTheListItWasOpenedFrom() = runTest {
         api.channels[0] = api.channels[0].copy(favorite = true)
         api.channels[1] = api.channels[1].copy(favorite = true)
@@ -164,9 +195,11 @@ class LiveTvSessionTest {
         assertEquals(1L, session.state.value.channelId)
         assertEquals(LiveStream.Ready("live/1", 2), session.state.value.stream)
         assertEquals(listOf(100L), session.state.value.programs.map { it.itemId })
+        advanceTimeBy(LiveTvSession.ZAP_STEP_GAP_MS + 1)
         assertTrue(session.zap(-1))
         runCurrent()
         assertEquals(2L, session.state.value.channelId)
+        advanceTimeBy(LiveTvSession.ZAP_STEP_GAP_MS + 1)
         assertTrue(session.zap(-1))
         runCurrent()
         assertEquals(3L, session.state.value.channelId)

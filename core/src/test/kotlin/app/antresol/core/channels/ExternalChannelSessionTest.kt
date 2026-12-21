@@ -158,6 +158,7 @@ class ExternalChannelSessionTest {
         runCurrent()
         assertEquals(100L, session.state.value.channelId)
         assertEquals("http://a.example.test/1.m3u8", session.ready().url)
+        advanceTimeBy(LiveTvSession.ZAP_STEP_GAP_MS + 1)
         assertTrue(session.zap(-1))
         runCurrent()
         assertEquals(LiveStream.Ready("live/1", session.ready().generation), session.state.value.stream)

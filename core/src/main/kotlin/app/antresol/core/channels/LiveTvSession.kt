@@ -232,6 +232,8 @@ class LiveTvSession(
     private var guideJob: Job? = null
     private var refreshJob: Job? = null
     private var lastMarked: Long? = null
+    /** Active for a moment after a [zap]. */
+    private var stepJob: Job? = null
 
     /** The external channel being played: its playable sources, the one on, and its history. */
     private var externalSources: List<StreamSource> = emptyList()
@@ -281,7 +283,11 @@ class LiveTvSession(
     fun zap(step: Int): Boolean {
         val state = _state.value
         val target = Channels.neighbour(state.listed, state.channelId, step, state.channel?.number) ?: return false
-        return tune(target.id)
+        // A step on its own opens at once; one right after another waits for the zapping to stop.
+        val zapping = stepJob?.isActive == true
+        stepJob?.cancel()
+        stepJob = scope.launch { delay(ZAP_STEP_GAP_MS) }
+        return tune(target.id, settleMs = if (zapping) ZAP_SETTLE_MS else 0)
     }
 
     /**
@@ -304,13 +310,19 @@ class LiveTvSession(
     }
 
     /** Switches to [channelId] (the mini-guide). False when it is already on. */
-    fun tune(channelId: Long): Boolean {
+    fun tune(channelId: Long): Boolean = tune(channelId, settleMs = 0)
+
+    /**
+     * The channel changes at once; its stream is opened and its guide read after [settleMs], unless another channel was
+     * chosen meanwhile.
+     */
+    private fun tune(channelId: Long, settleMs: Long): Boolean {
         val current = _state.value.channelId
         if (channelId == current) return false
         _state.update { it.copy(channelId = channelId, programs = emptyList(), previousChannelId = current, noSupportedAudio = false) }
         failures = 0
-        open()
-        reloadGuide()
+        open(delayMs = settleMs)
+        reloadGuide(delayMs = settleMs)
         return true
     }
 
@@ -550,10 +562,13 @@ class LiveTvSession(
         _state.update { it.copy(prefs = prefs) }
     }
 
-    private fun reloadGuide() {
+    private fun reloadGuide(delayMs: Long = 0) {
         guideJob?.cancel()
         val channelId = _state.value.channelId
-        guideJob = scope.launch { loadGuide(channelId) }
+        guideJob = scope.launch {
+            if (delayMs > 0) delay(delayMs)
+            loadGuide(channelId)
+        }
     }
 
     private suspend fun loadChannels() {
@@ -570,6 +585,12 @@ class LiveTvSession(
     }
 
     companion object {
+        /** A [zap] this soon after another one is part of a run through the channels. */
+        const val ZAP_STEP_GAP_MS = 600L
+
+        /** In such a run the stream opens once no step came for this long. */
+        const val ZAP_SETTLE_MS = 300L
+
         /** A stream that broke while playing is reopened after this pause. */
         const val RETRY_AFTER_PLAYER_ERROR_MS = 1_000L
 

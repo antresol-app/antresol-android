@@ -301,6 +301,9 @@ private fun DetailContent(
         }
     }
     BackHandler(enabled = panel != null) { panel = null }
+    // The position ticks twice a second: the page reads only which chapter it is in.
+    val playingBook = (audio.content as? AudioContent.Audiobook)?.takeIf { it.book.card.id == model.book?.detail?.card?.id }
+    val currentChapter by remember(playingBook) { derivedStateOf { playingBook?.let { Chapters.indexAt(it.chapters, audio.positionMs) } } }
     val listState = rememberLazyListState()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 80 } }
     LaunchedEffect(atTop) { onScrolledToTop(atTop) }
@@ -490,8 +493,6 @@ private fun DetailContent(
                     }
                 }
                 if (book != null && chapters.size > 1) {
-                    val playingBook = (audio.content as? AudioContent.Audiobook)?.takeIf { it.book.card.id == book.detail.card.id }
-                    val current = playingBook?.let { Chapters.indexAt(it.chapters, audio.positionMs) }
                     item(key = "chapters-title") { SectionTitle(stringResource(R.string.detail_chapters)) }
                     itemsIndexed(chapters, key = { _, chapter -> "chapter/${chapter.idx}" }) { index, chapter ->
                         TrackRow(
@@ -499,7 +500,7 @@ private fun DetailContent(
                             title = chapter.title.ifBlank { stringResource(TvR.string.now_playing_chapter_of, index + 1, chapters.size) },
                             subtitle = Durations.clock(chapter.startMs),
                             trailing = Durations.clock((chapter.endMs - chapter.startMs).coerceAtLeast(0)),
-                            playing = current == index,
+                            playing = currentChapter == index,
                             onClick = { viewModel.listen(fromMs = chapter.startMs, onStarted = actions.nowPlaying) },
                             modifier = Modifier
                                 .padding(horizontal = ScreenPaddingH, vertical = 2.dp)

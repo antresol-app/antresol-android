@@ -463,7 +463,8 @@ private fun ChaptersPanel(audio: AudioEngine, content: AudioContent.Audiobook) {
         PanelMessage(Durations.clock(audio.positionMs) + " / " + Durations.clock(content.durationMs))
         return
     }
-    val current = Chapters.indexAt(chapters, audio.positionMs)
+    // The position ticks twice a second: the list reads only which chapter it is in.
+    val current by remember(chapters) { derivedStateOf { Chapters.indexAt(chapters, audio.positionMs) } }
     val listState = rememberLazyListState()
     LaunchedEffect(current) { if (current > 2) listState.animateScrollToItem(current - 2) }
     LazyColumn(

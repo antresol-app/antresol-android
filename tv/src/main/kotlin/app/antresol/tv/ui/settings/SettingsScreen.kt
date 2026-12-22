@@ -142,12 +142,17 @@ fun SettingsScreen(
     val openers = remember { SettingsMenu.entries.associateWith { FocusRequester() } }
     var lastMenu by remember { mutableStateOf<SettingsMenu?>(null) }
     val first = remember { FocusRequester() }
+    val autostartRow = remember { FocusRequester() }
     LaunchedEffect(menu) {
         val current = menu
         if (current != null) {
             lastMenu = current
         } else {
-            lastMenu?.let { if (!openers.getValue(it.opener).tryRequestFocus()) first.tryRequestFocus() }
+            lastMenu?.let {
+                // The permission row is gone once it is granted: its switch above takes the focus.
+                val opener = if (it == SettingsMenu.OverlayGuide && overlayGranted) autostartRow else openers.getValue(it.opener)
+                if (!opener.tryRequestFocus()) first.tryRequestFocus()
+            }
         }
     }
     BackHandler(enabled = menu != null) { menu = null }
@@ -215,7 +220,6 @@ fun SettingsScreen(
                 item {
                     SettingRow(
                         label = stringResource(R.string.settings_data_saver),
-                        detail = stringResource(R.string.settings_data_saver_hint),
                         value = onOffLabel(preferences.dataSaver),
                         chevron = false,
                         onClick = { settings.update { it.copy(dataSaver = !it.dataSaver) } },
@@ -259,15 +263,16 @@ fun SettingsScreen(
                         value = onOffLabel(preferences.autostart),
                         chevron = false,
                         onClick = { setAutostart(!preferences.autostart) },
+                        modifier = Modifier.focusRequester(autostartRow),
                     )
                 }
                 if (preferences.autostart) {
-                    if (AutostartPolicy.needsOverlayPermission()) {
+                    if (AutostartPolicy.needsOverlayPermission() && !overlayGranted) {
                         item {
                             SettingRow(
                                 label = stringResource(TvR.string.settings_autostart_permission),
-                                value = stringResource(if (overlayGranted) TvR.string.settings_permission_allowed else TvR.string.settings_permission_not_allowed),
-                                onClick = { if (!overlayGranted) menu = SettingsMenu.OverlayGuide },
+                                value = stringResource(TvR.string.settings_permission_not_allowed),
+                                onClick = { menu = SettingsMenu.OverlayGuide },
                                 modifier = Modifier.focusRequester(openers.getValue(SettingsMenu.OverlayGuide)),
                             )
                         }

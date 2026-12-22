@@ -260,8 +260,7 @@ private fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onClose: (
         line.ifBlank { null },
         request?.why,
         stringResource(R.string.request_ask_failed).takeIf { request?.failed == true },
-        stringResource(R.string.request_sheet_hint).takeIf { made == null && request?.why == null },
-    ).joinToString("\n")
+    ).joinToString("\n").ifBlank { null }
     OptionsPanel(
         title = candidate.title,
         note = note,

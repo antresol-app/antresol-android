@@ -153,7 +153,7 @@ class PhoneRequestsUiTest {
         assertTrue(fake.requests.contains("GET /api/requests/search?q=far&kind=music"))
         compose.onAllNodes(titled("Test Album"), useUnmergedTree = true).onFirst().performClick()
         waitFor(hasTestTag("ask-sheet"))
-        waitFor(hasText("A parent will see your request and answer it."))
+        waitFor(hasTestTag("request-ask"))
         settle()
         shot("requests-phone-sheet")
         compose.onNode(hasTestTag("request-ask")).performClick()

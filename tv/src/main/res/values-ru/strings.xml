@@ -102,10 +102,9 @@
     <string name="settings_autostart_target_tv">ТВ</string>
     <string name="settings_autostart_target_channel">Последний канал</string>
     <string name="settings_autostart_permission">Поверх других приложений</string>
-    <string name="settings_permission_allowed">Разрешено</string>
     <string name="settings_permission_not_allowed">Не разрешено</string>
     <string name="settings_overlay_title">Разрешите Antresol открываться самому</string>
-    <string name="settings_overlay_note">Android разрешает приложению открываться само только с этим разрешением. Antresol ничего не рисует поверх других приложений. Включите его и нажмите «Назад».</string>
+    <string name="settings_overlay_note">Даёт Antresol открываться самому. Включите и нажмите «Назад».</string>
     <string name="settings_overlay_open">Открыть настройки</string>
     <string name="settings_overlay_later">Не сейчас</string>
     <string name="settings_overlay_manual">На этом телевизоре нет такой страницы настроек. На компьютере, подключённом к телевизору по adb, выполните:\n%1$s</string>
@@ -116,7 +115,7 @@
     <!-- ТВ: категории каналов -->
     <string name="tv_categories">Категории</string>
     <string name="settings_diagnostics">Диагностика</string>
-    <string name="settings_diagnostics_note">Что этот телевизор запомнил о зависаниях и перезапусках. Остаётся на нём: отсканируйте код телефоном, чтобы скопировать.</string>
+    <string name="settings_diagnostics_note">Остаётся на этом телевизоре. Отсканируйте код, чтобы скопировать.</string>
     <string name="settings_diagnostics_qr">Диагностика в QR-коде</string>
     <string name="offer_continue">Продолжить просмотр %1$s с %2$s?</string>
     <string name="offer_from">от %1$s</string>

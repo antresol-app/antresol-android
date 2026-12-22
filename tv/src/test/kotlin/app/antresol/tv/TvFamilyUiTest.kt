@@ -132,9 +132,8 @@ class TvFamilyUiTest {
         shot("family-tv-movie")
         toTheLine()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        // The list: who, where and when, and what continuing says; focus on the row there is somewhere to go from.
+        // The list: who, where and when; focus on the row there is somewhere to go from.
         waitFor(hasText("Play from 34:00"))
-        waitFor(hasText("Pick up where they are — the progress is saved to your profile."))
         assertFocusedText("Sam")
         settle()
         shot("family-tv-panel")

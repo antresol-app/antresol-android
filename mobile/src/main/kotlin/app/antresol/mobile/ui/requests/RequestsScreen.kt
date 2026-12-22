@@ -63,7 +63,7 @@ fun MyRequestsScreen(viewModel: MyRequestsViewModel, onOpen: (KidRequest) -> Uni
         model.load(quiet = true)
         onPauseOrDispose { }
     }
-    RequestsPage(onBack, stringResource(R.string.requests_mine), lead = null, tag = "my-requests") {
+    RequestsPage(onBack, stringResource(R.string.requests_mine), tag = "my-requests") {
         when (val state = model.state) {
             LoadState.Loading -> item("loading") { LoadingView() }
             is LoadState.Failed -> item("error") { ErrorView(state.error, onRetry = { model.load() }) }
@@ -90,7 +90,7 @@ fun RequestsScreen(viewModel: RequestsViewModel, onOpen: (KidRequest) -> Unit, o
         onPauseOrDispose { }
     }
     var declining by remember { mutableStateOf<KidRequest?>(null) }
-    RequestsPage(onBack, stringResource(R.string.requests_title), lead = stringResource(R.string.requests_lead), tag = "requests") {
+    RequestsPage(onBack, stringResource(R.string.requests_title), tag = "requests") {
         when (val state = model.state) {
             LoadState.Loading -> item("loading") { LoadingView() }
             is LoadState.Failed -> item("error") { ErrorView(state.error, onRetry = { model.load() }) }
@@ -151,7 +151,7 @@ private fun whoAndWhen(request: KidRequest): String =
     request.user?.let { stringResource(R.string.requests_from, it.name, relativeTime(request.createdAt)) } ?: relativeTime(request.createdAt)
 
 @Composable
-private fun RequestsPage(onBack: () -> Unit, title: String, lead: String?, tag: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+private fun RequestsPage(onBack: () -> Unit, title: String, tag: String, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     val bottom = LocalBottomBarPadding.current
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(AntresolColors.Background).testTag(tag),
@@ -159,11 +159,6 @@ private fun RequestsPage(onBack: () -> Unit, title: String, lead: String?, tag: 
     ) {
         item("top") { BackBar(onBack) }
         item("title") { PageTitle(title) }
-        if (lead != null) {
-            item("lead") {
-                Text(lead, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
-            }
-        }
         content()
     }
 }

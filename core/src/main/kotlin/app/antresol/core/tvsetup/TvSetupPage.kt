@@ -40,7 +40,7 @@ object TvSetupPage {
     private val en = Strings(
         htmlLang = "en",
         title = "Set up the TV",
-        lead = "Enter the address of your Antresol server. The TV connects to it and shows a sign-in code; this phone then opens the server to approve it.",
+        lead = "Enter your Antresol server's address.",
         label = "Antresol server address",
         submit = "Continue",
         expiredTitle = "This code has expired",
@@ -59,7 +59,7 @@ object TvSetupPage {
     private val ru = Strings(
         htmlLang = "ru",
         title = "Настройка телевизора",
-        lead = "Введите адрес вашего сервера Antresol. Телевизор подключится к нему и покажет код входа, а этот телефон откроет сервер, чтобы его подтвердить.",
+        lead = "Введите адрес вашего сервера Antresol.",
         label = "Адрес сервера Antresol",
         submit = "Продолжить",
         expiredTitle = "Код устарел",

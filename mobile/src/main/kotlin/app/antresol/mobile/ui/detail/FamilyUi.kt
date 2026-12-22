@@ -144,11 +144,6 @@ fun FamilySheet(
                     }
                 }
             }
-            Text(
-                stringResource(UiR.string.family_note),
-                style = Antresol.typography.caption,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            )
         }
     }
 }

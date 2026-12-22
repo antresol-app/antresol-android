@@ -78,8 +78,6 @@ fun AccountSheet(
                         else -> stringResource(R.string.account_profile)
                     }
                     Text(role, style = Antresol.typography.caption)
-                    val host = MediaUrls.hostPort(session.serverUrl)
-                    Text(stringResource(UiR.string.server_connected_to, host), style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             HorizontalDivider(color = AntresolColors.Hairline, modifier = Modifier.padding(vertical = 8.dp))

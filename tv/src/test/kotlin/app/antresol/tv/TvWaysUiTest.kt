@@ -98,9 +98,8 @@ class TvWaysUiTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Play → the chevron beside it
         assertFocusedDescription("More ways to watch")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        // The menu: the way with its short line, the one Play runs checked, and the choice by hand under a line.
+        // The menu: the ways, the one Play runs checked, and the choice by hand under a line.
         assertFocusedText("Watch from a source")
-        waitFor(hasText("Streams from the internet"))
         waitFor(hasText("Audio & quality…"))
         shot("ways-tv-list")
         key(KeyEvent.KEYCODE_DPAD_CENTER) // a quick run: no remembered choice, so the choice opens
@@ -313,7 +312,6 @@ class TvWaysUiTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertFocusedText("Watch from a source")
         waitFor(hasText("Second source"))
-        waitFor(hasText("Plays while it loads"))
         shot("ways-tv-menu-two")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         assertFocusedText("Second source")

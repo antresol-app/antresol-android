@@ -81,7 +81,6 @@ fun FamilyPanel(
     val resources = LocalContext.current.resources
     OptionsPanel(
         title = stringResource(R.string.family_title),
-        note = stringResource(R.string.family_note),
         options = familyMenuOptions(resources, kind, members, chapters, photoUrl = { urls?.image(it.photo) }, onJump = onJump),
         onDismiss = onDismiss,
         width = FAMILY_PANEL_WIDTH,

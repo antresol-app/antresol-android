@@ -17,7 +17,6 @@ import app.antresol.ui.components.WayRing
 import app.antresol.ui.components.wayIcon
 import app.antresol.ui.playback.MenuOption
 import app.antresol.ui.userMessage
-import app.antresol.ui.ways.wayHint
 
 /**
  * The ways to watch a title or an episode, as a panel on the right: a row per way with its short hint, the one
@@ -35,7 +34,7 @@ fun WaysMenuPanel(
     leading: List<MenuOption> = emptyList(),
 ) {
     val rows = ways.map { way ->
-        MenuOption(way.label, selected = way.key == ticked?.key, detail = wayHint(way)) { onRun(way) }
+        MenuOption(way.label, selected = way.key == ticked?.key, detail = way.hint?.takeIf { it.isNotBlank() }) { onRun(way) }
     }
     val choose = ticked?.let { way ->
         MenuOption(stringResource(R.string.way_menu_audio_quality), selected = false, more = true, divider = true) { onChoose(way) }

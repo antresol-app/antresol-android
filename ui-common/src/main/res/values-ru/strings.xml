@@ -100,7 +100,7 @@
     <string name="server_connecting">Подключение…</string>
     <string name="server_invalid_address">Это не похоже на адрес сервера.</string>
     <string name="server_not_antresol">По этому адресу отвечает не сервер Antresol.</string>
-    <string name="server_clear_text_warning">Этот сервер не в домашней сети. Без https:// пароль пойдёт по сети в открытом виде.</string>
+    <string name="server_clear_text_warning">Без https пароль будет передаваться незашифрованным.</string>
     <string name="server_needs_setup">Сервер ещё не настроен. Откройте его в браузере, создайте первую учётную запись и попробуйте снова.</string>
     <string name="server_change">Сменить сервер</string>
     <string name="server_connected_to">Подключено к %1$s</string>
@@ -167,7 +167,7 @@
     <string name="player_auto_credits">Титры</string>
     <string name="player_subtitles_failed">Не удалось загрузить субтитры.</string>
     <string name="player_mode_direct">Прямое воспроизведение</string>
-    <string name="player_quality_data_saver">Экономия трафика: видео до %1$s</string>
+    <string name="player_quality_data_saver">Экономия трафика: до %1$s</string>
     <string name="player_mode_remux">Перепаковка потока</string>
     <string name="player_mode_transcode">Перекодирование</string>
     <string name="player_back">Назад</string>
@@ -264,12 +264,11 @@
     <string name="settings_playback">Воспроизведение</string>
     <string name="settings_favorites_first">Избранные каналы первыми</string>
     <string name="settings_data_saver">Экономия трафика</string>
-    <string name="settings_data_saver_hint">Видео до 480p (около 2 Мбит/с) — для медленного Wi-Fi в поездках</string>
     <string name="settings_cache">Кэш</string>
     <string name="settings_cache_size">%1$s МБ</string>
     <string name="settings_cache_clear">Очистить кэш</string>
     <string name="settings_cache_clear_title">Очистить кэш?</string>
-    <string name="settings_cache_clear_body">Обложки и страницы загрузятся с сервера заново. Вход и настройки останутся.</string>
+    <string name="settings_cache_clear_body">Вход и настройки останутся.</string>
     <string name="settings_quality_data_saver">%1$s · экономия</string>
     <string name="settings_language">Язык</string>
     <string name="search_browse">Обзор</string>
@@ -281,7 +280,7 @@
     <string name="history_off_merge">Перенести в мой профиль</string>
     <string name="history_off_keep">Оставить отдельно</string>
     <string name="history_managed_title">Отдельные истории</string>
-    <string name="history_managed_footer">«Продолжить», просмотренное и «Семья смотрит» не смешиваются с вашими. Доступ и ограничения — как у профиля.</string>
+    <string name="history_managed_footer">История отдельная. Доступ и ограничения — как у профиля.</string>
     <string name="history_managed_new">Новая история…</string>
     <string name="history_managed_name">Название</string>
     <string name="history_managed_name_placeholder">Например, Гостиная</string>
@@ -304,8 +303,6 @@
     <string name="card_open">Открыть</string>
     <string name="way_empty_step">Выбирать не из чего</string>
     <string name="way_menu_audio_quality">Озвучка и качество…</string>
-    <string name="way_hint_globe">Идёт из интернета</string>
-    <string name="way_hint_play">Играет в приложении</string>
     <string name="player_way_source">Озвучка и источник…</string>
     <string name="error_input_not_ready">Видео ещё не готово. Попробуйте через минуту.</string>
     <string name="episode_open_page">Открыть страницу серии</string>
@@ -326,11 +323,9 @@
     <string name="request_ask_failed">Не получилось попросить. Попробуй ещё раз.</string>
     <string name="request_search_failed">Поиск сейчас недоступен</string>
     <string name="request_hidden">Недоступно для этого профиля</string>
-    <string name="request_sheet_hint">Родитель увидит запрос и ответит на него.</string>
     <string name="requests_mine">Мои запросы</string>
     <string name="requests_mine_empty">Здесь будет то, что ты попросишь. Найди фильм, сериал, музыку или книгу в поиске и попроси.</string>
     <string name="requests_title">Запросы</string>
-    <string name="requests_lead">Что дети просят добавить в медиатеку. «Одобрить» подтверждает запрос, а когда название появится в медиатеке, ребёнок увидит это сам. Чтобы название оказалось на сервере, откройте его страницу.</string>
     <string name="requests_waiting">Ждут ответа</string>
     <string name="requests_decided">Отвеченные за 30 дней</string>
     <string name="requests_empty">Новых запросов нет.</string>

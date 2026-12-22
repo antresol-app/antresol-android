@@ -185,7 +185,7 @@ class TvRequestsUiTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN) // the only row: the album
         assertTrue(fake.requests.contains("GET /api/requests/search?q=far&kind=music"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(hasText("A parent will see your request and answer it.", substring = true))
+        waitFor(hasText("Ask a Parent"))
         assertFocusedText("Ask a Parent")
         settle()
         shot("requests-tv-sheet")

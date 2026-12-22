@@ -102,7 +102,7 @@
     <string name="server_connecting">Connecting…</string>
     <string name="server_invalid_address">That doesn’t look like a server address.</string>
     <string name="server_not_antresol">This address answers, but it isn’t an Antresol server.</string>
-    <string name="server_clear_text_warning">This server isn’t on your home network. Without https:// your password would travel unencrypted.</string>
+    <string name="server_clear_text_warning">No https: your password would travel unencrypted.</string>
     <string name="server_needs_setup">The server isn’t set up yet. Open it in a browser to create the first account, then try again.</string>
     <string name="server_change">Change Server</string>
     <string name="server_connected_to">Connected to %1$s</string>
@@ -167,7 +167,7 @@
     <string name="player_auto_credits">Credits</string>
     <string name="player_subtitles_failed">Couldn’t load these subtitles.</string>
     <string name="player_mode_direct">Direct Play</string>
-    <string name="player_quality_data_saver">Data Saver: video up to %1$s</string>
+    <string name="player_quality_data_saver">Data Saver: up to %1$s</string>
     <string name="player_mode_remux">Direct Stream</string>
     <string name="player_mode_transcode">Transcoding</string>
     <string name="player_back">Back</string>
@@ -264,12 +264,11 @@
     <string name="settings_playback">Playback</string>
     <string name="settings_favorites_first">Favorite Channels First</string>
     <string name="settings_data_saver">Data Saver</string>
-    <string name="settings_data_saver_hint">Video up to 480p (about 2 Mbps), for slow Wi-Fi when travelling</string>
     <string name="settings_cache">Cache</string>
     <string name="settings_cache_size">%1$s MB</string>
     <string name="settings_cache_clear">Clear Cache</string>
     <string name="settings_cache_clear_title">Clear the cache?</string>
-    <string name="settings_cache_clear_body">Artwork and pages will load from the server again. Your sign-in and settings stay.</string>
+    <string name="settings_cache_clear_body">Your sign-in and settings stay.</string>
     <string name="settings_quality_data_saver">%1$s · Data Saver</string>
     <string name="settings_language">Language</string>
     <string name="search_browse">Browse</string>
@@ -281,7 +280,7 @@
     <string name="history_off_merge">Move to My Profile</string>
     <string name="history_off_keep">Keep Apart</string>
     <string name="history_managed_title">Separate Histories</string>
-    <string name="history_managed_footer">Continue, watched marks and Family Is Watching stay apart from yours. Access and limits are the profile’s.</string>
+    <string name="history_managed_footer">History stays apart. Access and limits are the profile’s.</string>
     <string name="history_managed_new">New History…</string>
     <string name="history_managed_name">Name</string>
     <string name="history_managed_name_placeholder">For example, Living Room</string>
@@ -304,8 +303,6 @@
     <string name="way_empty_step">Nothing to choose from</string>
     <string name="card_open">Open</string>
     <string name="way_menu_audio_quality">Audio &amp; quality…</string>
-    <string name="way_hint_globe">Streams from the internet</string>
-    <string name="way_hint_play">Plays in the app</string>
     <string name="player_way_source">Audio &amp; source…</string>
     <string name="error_input_not_ready">The video is not ready yet. Try again in a moment.</string>
     <string name="episode_open_page">Open Episode Page</string>
@@ -326,11 +323,9 @@
     <string name="request_ask_failed">Couldn’t send the request. Try again.</string>
     <string name="request_search_failed">Search isn’t available right now</string>
     <string name="request_hidden">Not available for this profile</string>
-    <string name="request_sheet_hint">A parent will see your request and answer it.</string>
     <string name="requests_mine">My Requests</string>
     <string name="requests_mine_empty">What you ask for will show up here. Find a movie, show, music or a book in Search and ask.</string>
     <string name="requests_title">Requests</string>
-    <string name="requests_lead">What the kids ask to add to the library. Approve confirms the request; the kid sees the title when it arrives in the library. To get a title onto the server, open its page.</string>
     <string name="requests_waiting">Waiting for an answer</string>
     <string name="requests_decided">Answered in the last 30 days</string>
     <string name="requests_empty">No new requests.</string>

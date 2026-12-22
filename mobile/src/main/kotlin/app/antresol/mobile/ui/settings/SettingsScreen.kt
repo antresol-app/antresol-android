@@ -233,7 +233,6 @@ fun SettingsScreen(
                     settings.dataSaver,
                     settings::updateDataSaver,
                     "settings-data-saver",
-                    detail = stringResource(UiR.string.settings_data_saver_hint),
                 )
                 Divider()
                 SwitchRow(stringResource(R.string.settings_autoplay), settings.autoplayNext, settings::updateAutoplayNext, "settings-autoplay")
@@ -437,12 +436,9 @@ private fun DeviceRow(device: DeviceSession, onRevoke: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(device.name.ifBlank { device.model }, style = Antresol.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val detail = listOfNotNull(
-                device.model.takeIf { it.isNotBlank() && it != device.name },
-                device.version.takeIf { it.isNotBlank() }?.let { "v$it" },
-                lastSeenDate(LocalContext.current, device.lastSeen),
-            ).joinToString(" · ")
-            if (detail.isNotBlank()) Text(detail, style = Antresol.typography.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            lastSeenDate(LocalContext.current, device.lastSeen)?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = Antresol.typography.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (device.current) {
             Text(stringResource(UiR.string.settings_this_device), style = Antresol.typography.caption.copy(color = AntresolColors.Green))

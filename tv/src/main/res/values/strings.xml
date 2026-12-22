@@ -109,10 +109,9 @@
     <string name="settings_autostart_target_tv">TV</string>
     <string name="settings_autostart_target_channel">Last channel</string>
     <string name="settings_autostart_permission">Display over other apps</string>
-    <string name="settings_permission_allowed">Allowed</string>
     <string name="settings_permission_not_allowed">Not allowed</string>
     <string name="settings_overlay_title">Allow Antresol to open itself</string>
-    <string name="settings_overlay_note">Android needs this permission to open an app by itself. Antresol draws nothing over other apps. Turn it on, then press Back.</string>
+    <string name="settings_overlay_note">Lets Antresol open itself. Turn it on, then press Back.</string>
     <string name="settings_overlay_open">Open settings</string>
     <string name="settings_overlay_later">Not now</string>
     <string name="settings_overlay_manual">This TV has no settings page for it. On a computer connected to the TV with adb, run:\n%1$s</string>
@@ -123,7 +122,7 @@
     <!-- TV channels: categories -->
     <string name="tv_categories">Categories</string>
     <string name="settings_diagnostics">Diagnostics</string>
-    <string name="settings_diagnostics_note">What this TV kept about its freezes and restarts. It stays on this TV: scan the code with a phone to copy it.</string>
+    <string name="settings_diagnostics_note">Stays on this TV. Scan the code to copy it.</string>
     <string name="settings_diagnostics_qr">Diagnostics as a QR code</string>
     <string name="offer_continue">Continue %1$s from %2$s?</string>
     <string name="offer_from">from %1$s</string>

@@ -83,7 +83,6 @@ fun MyRequestsScreen(
     val state = model.state
     RequestsPage(
         title = stringResource(R.string.requests_mine),
-        lead = null,
         state = state,
         groups = listOf(RequestGroup("mine", null, (state as? LoadState.Ready)?.value.orEmpty())),
         emptyText = stringResource(R.string.requests_mine_empty),
@@ -120,7 +119,6 @@ fun RequestsScreen(
     val waiting = model.waiting
     RequestsPage(
         title = stringResource(R.string.requests_title),
-        lead = stringResource(R.string.requests_lead),
         state = model.state,
         groups = listOf(
             RequestGroup("waiting", stringResource(R.string.requests_waiting), waiting, emptyHint = stringResource(R.string.requests_empty)),
@@ -158,7 +156,6 @@ fun RequestsScreen(
 @Composable
 private fun RequestsPage(
     title: String,
-    lead: String?,
     state: LoadState<List<KidRequest>>,
     groups: List<RequestGroup>,
     emptyText: String,
@@ -198,7 +195,6 @@ private fun RequestsPage(
             item(key = "title") {
                 Column(Modifier.padding(horizontal = ScreenPaddingH).padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title, style = Antresol.typography.pageTitle)
-                    if (lead != null) Text(lead, style = Antresol.typography.caption, color = AntresolColors.LabelSecondary, modifier = Modifier.width(LEAD_WIDTH))
                     if (errorNote != null) Text(errorNote, style = Antresol.typography.caption, color = AntresolColors.Red)
                 }
             }
@@ -299,7 +295,6 @@ private fun RequestRow(request: KidRequest, line: String, admin: Boolean, onClic
     }
 }
 
-private val LEAD_WIDTH = 720.dp
 
 /** «3 requests waiting» for the Settings entry of an administrator (nothing when none wait). */
 @Composable

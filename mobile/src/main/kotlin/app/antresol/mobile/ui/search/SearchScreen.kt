@@ -361,7 +361,6 @@ private fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onDismiss:
                 )
                 else -> request?.why?.let { Text(it, style = Antresol.typography.caption, modifier = Modifier.testTag("request-note")) }
             }
-            if (made == null && request?.why == null) Text(stringResource(UiR.string.request_sheet_hint), style = Antresol.typography.caption)
             if (request?.failed == true) Text(stringResource(UiR.string.request_ask_failed), style = Antresol.typography.caption.copy(color = AntresolColors.Red))
         }
     }

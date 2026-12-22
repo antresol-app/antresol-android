@@ -45,7 +45,7 @@ import java.util.Locale
  * Process-wide objects: the session (API client), Coil's image loader with the Bearer header,
  * the TV settings and the audio engine that keeps music and audiobooks playing between screens.
  */
-class AntresolTvApp : Application(), ImageLoaderFactory {
+open class AntresolTvApp : Application(), ImageLoaderFactory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     lateinit var session: SessionManager

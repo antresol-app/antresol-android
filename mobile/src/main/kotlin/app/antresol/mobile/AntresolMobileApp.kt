@@ -36,7 +36,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.Locale
 
 /** Process-wide objects: the session (API client) and Coil's image loader with the Bearer header. */
-class AntresolMobileApp : Application(), ImageLoaderFactory {
+open class AntresolMobileApp : Application(), ImageLoaderFactory {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     lateinit var session: SessionManager

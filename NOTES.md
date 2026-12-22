@@ -1997,6 +1997,18 @@ of the hung worker has `SDK 34 Main Thread` in `BlockingCoroutine.joinBlocking`,
 - **Safety net:** the CI job has 45 minutes, the unit-test step 30 (it still uploads the reports when it times out), each Android module's test task 25 (`-Pantresol.testTimeoutMinutes=N`
   changes it), and the log has a `STARTED` line per test, so the last one names a hung test.
 
+## UI tests that never get idle (22 December)
+
+A CI run of `:tv:testDebugUnitTest` had 14 UI tests in a row fail after 60 s each with `AppNotIdleException`, others between them passing; the same commit passed when run again. Cause: Compose has
+one main-thread dispatcher per process and posts to the looper only when nothing is posted yet. Robolectric empties the looper between tests; a message dropped there (a state write made as a test
+ended, such as a server's late answer) leaves the dispatcher's «posted» flags set, and no state write reaches the UI for the rest of the JVM. The same thing was seen on 10 December and mended in one
+test (`DataSaverSettingTest`). An app's looper is never emptied, so users are not affected.
+
+- **Guard:** `TestAntresolTvApp` and `TestAntresolMobileApp` (Robolectric takes `Test<Application>` by its name, which is why the two application classes are `open`) call `restartComposeDelivery`
+  (test-fixtures) before every test. `ComposeDeliveryTest` makes such a write in its first test; without the guard its second one fails after 60 s with that exception.
+- **Known and not mended:** `QrCodes.decode` does not read about 0.6 % of perfectly drawn setup codes (234 of 40 000), and `TvSetupUiTest.firstRunShowsTheSetupQrAndTheRemoteFallbacks` draws a random
+  one, so it fails with «QR not readable» about once in 170 runs. A camera's frames differ from each other, a test's picture does not.
+
 ## The avatar opens «Who's watching?»; a gear opens Settings (TV)
 
 `TopNav` has two controls at its right end: the gear (`AntresolIcons.Settings`, `nav_settings`) opens `SettingsRoute`, and the avatar

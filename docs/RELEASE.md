@@ -74,7 +74,7 @@ you like, but keep the line; a release replaced by hand (its APKs built in anoth
 To release:
 
 1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (see `docs/PLAY_STORE.md`), push to `main`.
-2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds and tests the tag, and its `github-release` job creates the
+2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds the tag (and tests it, unless the run of `main` for that commit was green), and its `github-release` job creates the
    GitHub Release with the APKs and AABs (unsigned: CI has no signing secrets) and the `versionCode` line of its run.
 3. Sign the release APKs and AABs locally with the upload key, keeping the CI build (same version code), for example
    `apksigner sign --ks antresol-upload.jks --out antresol-mobile-1.0.0.apk antresol-mobile-1.0.0-unsigned.apk` and

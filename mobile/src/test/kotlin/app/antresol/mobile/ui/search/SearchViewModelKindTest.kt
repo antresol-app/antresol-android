@@ -4,8 +4,12 @@ import app.antresol.core.api.AntresolClient
 import app.antresol.core.model.AddonSearch
 import app.antresol.core.ways.AddonWays
 import app.antresol.core.ways.WaysSource
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import okhttp3.mockwebserver.Dispatcher
@@ -26,6 +30,7 @@ import java.util.concurrent.TimeUnit
 class SearchViewModelKindTest {
     private val server = MockWebServer()
     private val main = Executors.newSingleThreadExecutor()
+    private val opened = mutableListOf<SearchViewModel>()
 
     /** The addon searches, as `q|kind` (`-`: no kind). */
     private val asked = CopyOnWriteArrayList<String>()
@@ -56,12 +61,14 @@ class SearchViewModelKindTest {
 
     @After
     fun tearDown() {
+        // A request still being answered resumes on Main: once that is gone, its failure lands in whatever test runs next.
+        runBlocking { opened.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.shutdown()
         Dispatchers.resetMain()
         main.shutdownNow()
     }
 
-    private fun page() = SearchViewModel(AntresolClient(server.url("/").toString()), source)
+    private fun page() = SearchViewModel(AntresolClient(server.url("/").toString()), source).also { opened += it }
 
     private fun onMain(block: () -> Unit) = main.submit(block).get(WAIT_S, TimeUnit.SECONDS)
 

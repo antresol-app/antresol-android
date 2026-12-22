@@ -12,6 +12,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     # A run takes about 15 minutes, 20 with a red module. Without a limit a hung test holds the job for GitHub's six hours (7-11 December).
     timeout-minutes: 45
     env:
@@ -28,11 +31,28 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
 
+      # A tag names a commit of main, whose own run has tested it: a green one is not repeated here. No such run, or a
+      # lookup that failed: the tests run as usual.
+      - name: Has main's run tested this commit
+        id: tested
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          green=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&branch=main&event=push&status=success" --jq .total_count) || green=0
+          echo "green runs of $GITHUB_SHA on main: $green"
+          if [ "$green" -gt 0 ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; fi
+
       # --continue: one failing module does not hide the others' failures (a red TV run once kept the phone's tests from running at all).
       - name: Unit tests and debug builds
+        if: steps.tested.outputs.yes != 'true'
         # Shorter than the job's limit: a hang fails this step, and the step below still uploads the reports (a job that times out does not run it).
         timeout-minutes: 30
         run: ./gradlew --no-daemon --continue :core:test :ui-common:testDebugUnitTest :tv:testDebugUnitTest :mobile:testDebugUnitTest assembleDebug
+
+      - name: Debug builds
+        if: steps.tested.outputs.yes == 'true'
+        run: ./gradlew --no-daemon assembleDebug
 
       # What a red run needs to be diagnosed without a rerun: the test results (messages, stack traces) and the screenshots the UI tests take.
       - uses: actions/upload-artifact@v4

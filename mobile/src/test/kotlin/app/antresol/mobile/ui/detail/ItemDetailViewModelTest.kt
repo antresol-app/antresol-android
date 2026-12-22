@@ -3,8 +3,12 @@ package app.antresol.mobile.ui.detail
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
 import app.antresol.ui.LoadState
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import okhttp3.mockwebserver.Dispatcher
@@ -33,6 +37,7 @@ class ItemDetailViewModelTest {
 
     /** The page's coroutines run on one thread of their own, one after another, as on a device. */
     private val main = Executors.newSingleThreadExecutor()
+    private val opened = mutableListOf<ItemDetailViewModel>()
 
     /** What the server holds. */
     @Volatile private var watched = false
@@ -88,6 +93,8 @@ class ItemDetailViewModelTest {
 
     @After
     fun tearDown() {
+        // A request still being answered resumes on Main: once that is gone, its failure lands in whatever test runs next.
+        runBlocking { opened.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() } }
         server.shutdown()
         Dispatchers.resetMain()
         main.shutdownNow()
@@ -95,6 +102,7 @@ class ItemDetailViewModelTest {
 
     private fun page(): ItemDetailViewModel {
         val vm = ItemDetailViewModel(AntresolClient(server.url("/").toString()), 100, PendingWrites())
+        opened += vm
         await("the page loads") { vm.state is LoadState.Ready }
         offline = true
         return vm

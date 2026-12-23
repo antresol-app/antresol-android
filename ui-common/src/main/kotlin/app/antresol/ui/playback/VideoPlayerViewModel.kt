@@ -1359,8 +1359,11 @@ open class VideoPlayerViewModel(
                 // a track that was only partly there when it was last asked for is asked for again
                 val first = if (url in wholeSubtitles) null else firstSubtitles(url)
                 selectedSubtitle = track
+                val before = source
+                awaitStream()
                 val current = source ?: return@launch
-                load(current, player.currentPosition, player.playWhenReady)
+                // a stream opened again meanwhile took the track with it
+                if (current === before) load(current, player.currentPosition, player.playWhenReady)
                 if (first != null) followSubtitles(url, first)
             } catch (e: CancellationException) {
                 throw e
@@ -1382,7 +1385,8 @@ open class VideoPlayerViewModel(
      * A track the server has extracted only in part (the first extraction of a file reads all of it,
      * minutes) is asked for again until it is whole. The stream is loaded again with the new text when
      * the current position has cues in it and the text the player holds has none there
-     * ([loadedSubtitles], not the answer before), and with the whole track. Runs in [subtitleJob]:
+     * ([loadedSubtitles], not the answer before), and with the whole track; not in the background or while it is being
+     * opened again ([awaitStream]), which takes the newest text itself. Runs in [subtitleJob]:
      * choosing another track ends it, and what is shown stays when asking fails.
      */
     private suspend fun followSubtitles(url: String, first: SubtitlePart) {
@@ -1390,10 +1394,12 @@ open class VideoPlayerViewModel(
             val whole = SubtitleFetch.whole(first, { client.subtitlePart(url) }, { text ->
                 rawSubtitles[url] = text
                 // against what the player holds, not the answer before: that one may be ahead of it
-                if (WebVtt.reloadHelps(loadedSubtitles[url], text, currentFileMs())) reloadSubtitles(url)
+                if (!isInBackground && !isSeeking && WebVtt.reloadHelps(loadedSubtitles[url], text, currentFileMs())) reloadSubtitles(url)
             })
             rawSubtitles[url] = whole
             wholeSubtitles += url
+            // a direct stream is not opened again on return: the track is loaded then
+            awaitStream()
             if (loadedSubtitles[url] != whole) reloadSubtitles(url)
         } catch (e: CancellationException) {
             throw e
@@ -1402,9 +1408,18 @@ open class VideoPlayerViewModel(
         }
     }
 
+    /**
+     * Until the stream may be loaded again where it is. In the background its session is stopped (a load of it fails, and the
+     * recovery opens a new one that nobody watches), and while it is being opened again [source] is the one that goes away.
+     */
+    private suspend fun awaitStream() {
+        while (isInBackground || isSeeking) delay(LATE_SUBTITLE_POLL_MS)
+    }
+
     /** The stream again, from where it is, with the text of the selected track [url] as it is now. */
     private fun reloadSubtitles(url: String) {
         if (released || selectedSubtitle?.url != url) return
+        if (phase != PlayerPhase.Playing || player.playbackState == Player.STATE_ENDED) return
         val current = source ?: return
         viewModelScope.launch { load(current, player.currentPosition, player.playWhenReady) }
     }

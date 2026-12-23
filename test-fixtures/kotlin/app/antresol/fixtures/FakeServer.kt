@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import java.io.ByteArrayOutputStream
 import java.net.URLDecoder
@@ -243,6 +244,16 @@ class FakeServer {
     /** A playable file has an English subtitle track, answered after this long; null: it has none. */
     @Volatile var subtitleDelayMs: Long? = null
 
+    /** The server is still extracting that track: it answers the first line only, marked partial, and is asked again a second later. */
+    @Volatile var subtitlePartial = false
+
+    /**
+     * Playable files come as an HLS session of their own per `POST /api/play/{fileId}` (`h1`, `h2`, …) instead of a direct stream.
+     * Its playlist gets no answer (the player goes on loading) until the session is stopped, and is not found after that.
+     */
+    @Volatile var hls = false
+    private val hlsStopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** Items `GET /api/items/{id}` fails for (500). */
     val failingItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
@@ -328,8 +339,9 @@ class FakeServer {
                     if (!playable) return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
                     val subtitles = if (subtitleDelayMs == null) "" else
                         """{"index":0,"lang":"en","label":"English","codec":"webvtt","external":true,"url":"/api/subtitles/$fileId.vtt"}"""
+                    val stream = if (hls) """"mode":"remux","url":"/api/hls/h${plays.size}/index.m3u8"""" else """"mode":"direct","url":"/api/stream/$fileId""""
                     return json(
-                        """{"mode":"direct","url":"/api/stream/$fileId","startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
+                        """{$stream,"startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
                             "subtitles":[$subtitles],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
                 }
@@ -368,6 +380,14 @@ class FakeServer {
         if (path.startsWith("/api/images/")) return image(path)
         if (path.startsWith("/api/trailers/")) return trailer(method, path, query)
         return when {
+            path.startsWith("/api/subtitles/") && subtitlePartial -> MockResponse().setHeader("Content-Type", "text/vtt")
+                .setHeader("X-Vault-Partial", "1").setHeader("Retry-After", "1")
+                .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nThe first line\n")
+            path.startsWith("/api/hls/") && method == "DELETE" -> {
+                hlsStopped += path.removePrefix("/api/hls/")
+                MockResponse().setResponseCode(204)
+            }
+            path.startsWith("/api/hls/") && method == "GET" && path.split('/')[3] !in hlsStopped -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
             path.startsWith("/api/subtitles/") -> MockResponse().setHeader("Content-Type", "text/vtt")
                 .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:29.000\nA line\n")
                 .setHeadersDelay(subtitleDelayMs ?: 0, TimeUnit.MILLISECONDS)

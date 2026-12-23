@@ -21,6 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** A film does not wait for its subtitles: it starts after about 1.5 s without them and takes the track when it comes. */
@@ -94,6 +95,80 @@ class LateSubtitlesTest {
         idle(4_000)
         assertNull(player.selectedSubtitle)
     }
+
+    /**
+     * The server extracts the track for minutes and gives it in parts; meanwhile the app went to the background and gave its
+     * stream back. The whole track, arriving then, must not load the stopped stream (its playlist is gone, and the recovery
+     * would open a new transcode for nobody): the return opens the stream once, with the whole text.
+     */
+    @Test
+    fun theWholeTrackArrivingInTheBackgroundWaitsForTheReturn() {
+        fake.hls = true
+        fake.subtitlePartial = true
+        val player = player(subtitleDelayMs = 0)
+        waitUntil { player.phase == PlayerPhase.Playing && player.selectedSubtitle != null && playlists() == 1 }
+        player.onBackground()
+        waitUntil { fake.requests.contains("DELETE /api/hls/h1") }
+        fake.subtitlePartial = false
+        waitForTheWholeTrack()
+        assertEquals("the stopped stream was loaded again", 1, playlists())
+        assertEquals(1, fake.plays.size)
+        player.onForeground()
+        waitUntil { playlists() == 2 }
+        idle(1_000)
+        assertEquals(2, playlists())
+        assertEquals(2, fake.plays.size)
+        assertTrue(subtitleText(player), subtitleText(player).contains("A line"))
+    }
+
+    /** A direct stream has no session to give back and is not opened again on return: the track is loaded then. */
+    @Test
+    fun theWholeTrackOfADirectStreamIsLoadedOnReturn() {
+        fake.subtitlePartial = true
+        val player = player(subtitleDelayMs = 0)
+        waitUntil { player.phase == PlayerPhase.Playing && player.selectedSubtitle != null }
+        player.onBackground()
+        fake.subtitlePartial = false
+        waitForTheWholeTrack()
+        assertTrue(subtitleText(player), subtitleText(player).contains("The first line"))
+        player.onForeground()
+        waitUntil { subtitleText(player).contains("A line") }
+        assertEquals(1, fake.plays.size)
+    }
+
+    /** The same for a track picked in the menu whose text only comes after the app went to the background. */
+    @Test
+    fun aPickedTrackArrivingInTheBackgroundWaitsForTheReturn() {
+        fake.hls = true
+        val player = player(subtitleDelayMs = 0)
+        waitUntil { player.phase == PlayerPhase.Playing && player.selectedSubtitle != null && playlists() == 1 }
+        val track = requireNotNull(player.selectedSubtitle)
+        player.selectSubtitle(null)
+        player.onBackground()
+        waitUntil { fake.requests.contains("DELETE /api/hls/h1") }
+        player.selectSubtitle(track)
+        idle(1_000)
+        assertEquals("the stopped stream was loaded again", 1, playlists())
+        player.onForeground()
+        waitUntil { playlists() == 2 }
+        idle(1_000)
+        assertEquals(2, playlists())
+        assertTrue(subtitleText(player), subtitleText(player).contains("A line"))
+    }
+
+    private fun playlists() = fake.requests.count { it.startsWith("GET /api/hls/") }
+
+    /** One more ask than so far, and the time its answer takes to reach the player. */
+    private fun waitForTheWholeTrack() {
+        fun asks() = fake.requests.count { it.startsWith("GET /api/subtitles/") }
+        val before = asks()
+        waitUntil { asks() > before }
+        idle(1_000)
+    }
+
+    /** The text the player was given last. */
+    private fun subtitleText(player: PlayerViewModel): String =
+        File(requireNotNull(player.player.currentMediaItem?.localConfiguration?.subtitleConfigurations?.singleOrNull()?.uri?.path)).readText()
 
     private fun idle(ms: Long) {
         val until = System.currentTimeMillis() + ms

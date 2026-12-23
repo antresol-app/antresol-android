@@ -95,7 +95,7 @@ data class WayOffer(val watch: List<AddonWay> = emptyList(), val keep: List<Addo
 /**
  * Everything a title's page does with the addons' ways, for one title ([attach]): which ways it
  * offers ([offer], by the kind and scope each way declares), the state of the ways that keep a copy
- * on the server ([states], asked every [pollMs] while one is active), a way run ([start]) with its
+ * on the server ([states], asked every [pollMs] while one is active and the page is visible), a way run ([start]) with its
  * choice sheet ([picker]) and what came of it ([outcomes]). The screens only draw these.
  *
  * Calls are made on [scope]; leaving the page cancels it.
@@ -119,6 +119,9 @@ class WaysController(
     private val results = Channel<WayOutcome>(Channel.UNLIMITED)
 
     @Volatile private var target: WayTarget? = null
+
+    /** Between [resume] and [pause]; a page that says neither counts as visible. */
+    @Volatile private var visible = true
     private var loadJob: Job? = null
     private var pollJob: Job? = null
     private var quickJob: Job? = null
@@ -162,10 +165,23 @@ class WaysController(
         return everything.value.forTarget(t, episode = true, episodeInLibrary = inLibrary)
     }
 
-    /** Asks the state of the keep ways now, and again every [pollMs] while one is active. */
-    fun refreshStates() {
+    /** The page is visible (again): the state of the keep ways is asked now. */
+    fun resume() {
+        visible = true
+        refreshStates()
+    }
+
+    /** The page is not visible (the player is over it, the app is in the background): no state is asked until [resume]. */
+    fun pause() {
+        visible = false
+        pollJob?.cancel()
+    }
+
+    /** Asks the state of the keep ways now, and again every [pollMs] while one is active; not while the page is not [visible]. */
+    private fun refreshStates() {
         val t = target ?: return
         pollJob?.cancel()
+        if (!visible) return
         pollJob = scope.launch {
             while (true) {
                 val keeps = offerFlow.value.keep

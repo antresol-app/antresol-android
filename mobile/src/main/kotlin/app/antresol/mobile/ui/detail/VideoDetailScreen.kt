@@ -157,8 +157,8 @@ fun VideoDetailScreen(
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
-        viewModel.ways?.refreshStates()
-        onPauseOrDispose { }
+        viewModel.ways?.resume()
+        onPauseOrDispose { viewModel.ways?.pause() }
     }
     val snackbar = remember { SnackbarHostState() }
     NoticeSnackbar(viewModel.notice, snackbar, viewModel::consumeNotice)

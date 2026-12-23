@@ -179,8 +179,9 @@ fun DetailScreen(
     var resumedOnce by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (resumedOnce) viewModel.refresh() else resumedOnce = true
-        viewModel.ways?.refreshStates()
+        viewModel.ways?.resume()
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.ways?.pause() }
     Box(Modifier.fillMaxSize().testTag("page/detail")) {
         when (val state = viewModel.state) {
             LoadState.Loading -> LoadingView()

@@ -279,6 +279,34 @@ class WaysControllerTest {
     }
 
     @Test
+    fun nothingIsAskedWhileThePageIsNotVisible() = runTest {
+        var rounds = 0
+        val api = FakeWaysApi().apply {
+            states = {
+                rounds++
+                mapOf("keep" to WayState(active = true, cancel = true))
+            }
+        }
+        val c = controller(api, keep)
+        runCurrent()
+        assertEquals(1, rounds)
+        c.pause()
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("the player is over the page", 1, rounds)
+        // The page's own read finished behind the player.
+        c.attach(movie)
+        runCurrent()
+        assertEquals(1, rounds)
+        c.resume()
+        runCurrent()
+        assertEquals("asked at once on return", 2, rounds)
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals("and every five seconds again", 3, rounds)
+    }
+
+    @Test
     fun noStateIsAskedWithoutAKeepWay() = runTest {
         val api = FakeWaysApi()
         controller(api, watch)

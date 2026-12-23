@@ -51,7 +51,7 @@ sealed interface WayPlayback {
 /**
  * Hands a [WayPlayback] to the player screen that opens next (an activity's intent, a route) as a
  * short token: the playback itself is not text. The few last stay; after the process was killed a
- * token finds nothing and the player just closes.
+ * token finds nothing, and the player runs the way again from its saved state ([WayCallText]) or, without one, closes.
  */
 object WayTicket {
     private const val KEEP = 8

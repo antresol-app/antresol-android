@@ -63,6 +63,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
@@ -835,21 +836,16 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 }
                 composable<PlayerRoute> { entry ->
                     val route = entry.toRoute<PlayerRoute>()
-                    val way = route.way.takeIf { it.isNotEmpty() }?.let { WayTicket.get(it) }
-                    if (route.way.isNotEmpty() && way == null) {
-                        // The video of a way outlived its process: there is nothing to play.
-                        LaunchedEffect(Unit) { navController.popBackStack() }
-                    } else {
-                        PlayerScreen(
-                            viewModel = viewModel {
-                                PlayerViewModel(
-                                    app, client, app.appScope, route.itemId, ResumeMode.valueOf(route.resume), app.settings.current, app.pendingWrites,
-                                    way = way, waysSource = app.ways, startAtMs = route.startAtMs.takeIf { it >= 0 }, asksOwnMark = route.askOwn,
-                                )
-                            },
-                            onExit = { navController.popBackStack() },
-                        )
-                    }
+                    PlayerScreen(
+                        viewModel = viewModel {
+                            PlayerViewModel(
+                                app, client, app.appScope, route.itemId, ResumeMode.valueOf(route.resume), app.settings.current, app.pendingWrites,
+                                way = route.way.takeIf { it.isNotEmpty() }?.let { WayTicket.get(it) }, waysSource = app.ways,
+                                startAtMs = route.startAtMs.takeIf { it >= 0 }, asksOwnMark = route.askOwn, savedState = createSavedStateHandle(),
+                            )
+                        },
+                        onExit = { navController.popBackStack() },
+                    )
                 }
             }
             if (navVisible) {

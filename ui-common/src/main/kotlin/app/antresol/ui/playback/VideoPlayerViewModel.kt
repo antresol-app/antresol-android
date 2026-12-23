@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
@@ -201,6 +202,9 @@ class VideoPlayerOptions(
  * With a [way] (a video an addon serves, see [WayPlayback]) it plays that instead of a library
  * item: an input through the core's input player (the same session, caps, tracks and recovery as a
  * file), a stream the addon serves itself directly, reporting its position to the addon.
+ *
+ * What it is at is kept in its screen's saved state ([PlayingNow]): made again after the process was killed, it goes on with
+ * that from the progress the server has, asking nothing, and what it was launched with no longer counts.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 open class VideoPlayerViewModel(
@@ -221,6 +225,8 @@ open class VideoPlayerViewModel(
     private val asksOwnMark: Boolean = true,
     /** The addons' ways of the session: «Моя отметка» puts back the history of those that play the title too. */
     private val ownMarkWays: WaysSource? = waysSource,
+    /** The saved state of its screen; null: nothing is kept (a test). */
+    savedState: SavedStateHandle? = null,
 ) : ViewModel() {
     /**
      * The client for every call of this player (sessions, keepalives, progress, media key, subtitles),
@@ -229,6 +235,11 @@ open class VideoPlayerViewModel(
     private val client: AntresolClient = client.pinned()
 
     val player: ExoPlayer = buildPlayer()
+
+    private val playingNow = savedState?.let(::PlayingNow)
+
+    /** What the player before this one was at when its process was killed; null: this is the first. */
+    private val restored = playingNow?.read()
 
     var phase: PlayerPhase by mutableStateOf(PlayerPhase.Loading)
         private set
@@ -336,7 +347,7 @@ open class VideoPlayerViewModel(
         private set
 
     /** The way's own step-by-step choice (a way's stream): its picker is [ways]' `picker`; null for a library item. */
-    val ways: WaysController? = if (way?.call != null && waysSource != null) {
+    val ways: WaysController? = if ((way?.call != null || restored is PlayingNow.Subject.Way) && waysSource != null) {
         WaysController(this.client.waysApi(), waysSource, viewModelScope, { wayMaxHeight() })
     } else {
         null
@@ -504,7 +515,14 @@ open class VideoPlayerViewModel(
 
     init {
         player.addListener(listener)
-        if (way != null) startWay(way) else start(itemId, resume, askFamily = options.familyResume, askOwn = true, startAtMs = firstStartAtMs)
+        when {
+            restored is PlayingNow.Subject.Item -> start(restored.id, ResumeMode.Resume)
+            restored is PlayingNow.Subject.Way -> runWay(restored.call)
+            way != null -> startWay(way)
+            itemId > 0 -> start(itemId, resume, askFamily = options.familyResume, askOwn = true, startAtMs = firstStartAtMs)
+            // A way's stream that outlived its process and whose run is not known: there is nothing to play.
+            else -> phase = PlayerPhase.Finished
+        }
         ways?.let { controller -> viewModelScope.launch { controller.outcomes.collect(::onWayOutcome) } }
         loadAutoSkip()
     }
@@ -523,6 +541,7 @@ open class VideoPlayerViewModel(
     private fun start(itemId: Long, mode: ResumeMode, askFamily: Boolean = false, startAtMs: Long? = null, askOwn: Boolean = askFamily) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        playingNow?.keep(itemId)
         startJob = viewModelScope.launch {
             try {
                 // Neither depends on the item's details, so both start alongside that request: the
@@ -549,6 +568,7 @@ open class VideoPlayerViewModel(
                 val file = detail.files.firstOrNull() ?: throw PlaybackUnavailableException()
                 item = detail
                 currentItemId = detail.id
+                playingNow?.keep(detail.id)
                 family.load(detail.id)
                 val others = if (askFamily && mode != ResumeMode.FromStart && mode != ResumeMode.Chosen && startAtMs == null) {
                     async { familyOnStart(detail, acrossEpisodes = mode == ResumeMode.Resume || detail.id != itemId) }
@@ -797,6 +817,7 @@ open class VideoPlayerViewModel(
         startJob?.cancel()
         phase = PlayerPhase.Loading
         currentWay = way
+        playingNow?.keep(way.call)
         item = way.display.toItem(context)
         findWayNext(way)
         startJob = viewModelScope.launch {
@@ -828,6 +849,7 @@ open class VideoPlayerViewModel(
                 // A way that asks for the season and the episode in its own steps runs without them: the input says.
                 val input = if (WayNext.episodeOf(call) == null && way is WayPlayback.Input) client.inputInfo(way.id).title else null
                 val (season, episode) = WayNext.episodeOf(call, input) ?: return@launch
+                playingNow?.keep(call.copy(season = season, episode = episode))
                 WayNext.after(client.episodeGuide(Kind.SERIES, call.target.tmdbId).episodes, season, episode, LocalDate.now())
             } catch (e: CancellationException) {
                 throw e
@@ -850,13 +872,14 @@ open class VideoPlayerViewModel(
     }
 
     /**
-     * Plays the episode of [call] (the one after a way's stream that ended): a quick run, the release the addon picks
-     * (this profile's or the household's choice when it holds the episode, else its best). An answer with nothing
-     * to play (the addon cannot pick by itself) ends the player as a stream without a next one does.
+     * Plays [call] (the episode after a way's stream that ended, or what a killed player was at): a quick run, the release
+     * the addon picks (this profile's or the household's choice when it holds the episode, else its best). An answer with
+     * nothing to play (the addon cannot pick by itself) ends the player as a stream without a next one does.
      */
-    private fun playNextWay(call: WayCall) {
+    private fun runWay(call: WayCall) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        playingNow?.keep(call)
         streamAudioChoice = null
         streamTextChoice = null
         wayQuality = null
@@ -905,6 +928,7 @@ open class VideoPlayerViewModel(
         if (closed || released) return
         val at = currentFileMs()
         currentWay = next
+        playingNow?.keep(next.call)
         findWayNext(next)
         streamAudioChoice = null
         streamTextChoice = null
@@ -1400,6 +1424,8 @@ open class VideoPlayerViewModel(
         upNextJob?.cancel()
         upNextJob = null
         phase = PlayerPhase.Playing
+        val way = currentWay
+        if (way != null) playingNow?.keep(way.call) else playingNow?.keep(currentItemId)
     }
 
     /** "Play Now", "Next Episode", the remote's Next key and the end of the countdown; a second call is ignored. */
@@ -1418,7 +1444,7 @@ open class VideoPlayerViewModel(
             return
         }
         finishCurrent()
-        if (wayCall != null) playNextWay(wayCall) else start(next.id, ResumeMode.Resume)
+        if (wayCall != null) runWay(wayCall) else start(next.id, ResumeMode.Resume)
     }
 
     private fun onEnded() {
@@ -1437,6 +1463,9 @@ open class VideoPlayerViewModel(
     private fun startUpNext(next: EpisodeCard) {
         upNextJob?.cancel()
         upNextJob = null
+        // The one that plays has ended: a player killed at this prompt goes on, it does not start that one over.
+        val wayCall = nextWayCall
+        if (wayCall != null) playingNow?.keep(wayCall) else playingNow?.keep(next.id)
         if (!options.autoplayNext()) {
             phase = PlayerPhase.UpNext(next, null)
             return

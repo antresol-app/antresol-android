@@ -691,6 +691,9 @@ updated for the avatar description "Account: Admin").
   refills after 30 s of healthy playback, direct play follows the server's audio track, a 401 on the stream
   drops the media key and re-checks the token, Up Next pauses its countdown in the background (and has no
   countdown when autoplay is off).
+- The player after its process was killed (both apps): the screen's saved state holds the item or the way's run it was at
+  (`PlayingNow`, over the launch's arguments, which only say how the first start goes). A restored player starts that with
+  `ResumeMode.Resume`: the progress is the server's, no prompt, no start-at, no watch-together session.
 - `core/playback/SubtitleLanguages` (was `TvSettings.sameLanguage`) picks the auto-enabled subtitle.
 - Already done before this task and verified: one `TranscodeSeekingPlayer` (with the duplicate-track fix),
   `PendingWrites` on the phone (no `FinalProgressWrites`), `DeviceCaps` off the main thread, `LogoTile`.
@@ -1652,7 +1655,7 @@ The apps show what the server's addons offer, by the protocol in docs/API.md sec
   pull to refresh does), `ways/WaysController` (the offer for one title, the state poll every 5 s while a keep way is
   active, a quick run, the choice as a `WayPicker` of steps with back, the outcome `Play`/`Done`/`Failed`),
   `ways/WayPlayback` (the input player's `VideoApi`/`PlaybackApi`, the 202 wait, the addon's own progress API, and
-  `WayTicket`, a short token that hands a playback to the player screen).
+  `WayTicket`, a short token that hands a playback to the player screen; `WayCallText`, a run as text for its saved state).
 - `:ui-common`: `VideoPlayerViewModel(way = ...)` plays a way. An input is a `VideoSession` over
   `/api/play/input/{id}` (caps, tracks, quality, recovery as for a file); a direct stream is a plain URL with `?mk=`
   that reports to `x/app/progress` and closes its session; a 410 runs the way again with `refresh`.

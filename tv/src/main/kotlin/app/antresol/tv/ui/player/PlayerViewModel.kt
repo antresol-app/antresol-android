@@ -1,6 +1,7 @@
 package app.antresol.tv.ui.player
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
@@ -32,6 +33,7 @@ class PlayerViewModel(
     waysSource: WaysSource? = null,
     startAtMs: Long? = null,
     asksOwnMark: Boolean = true,
+    savedState: SavedStateHandle? = null,
 ) : VideoPlayerViewModel(
     context = context,
     client = client,
@@ -50,6 +52,7 @@ class PlayerViewModel(
     waysSource = waysSource,
     firstStartAtMs = startAtMs,
     asksOwnMark = asksOwnMark,
+    savedState = savedState,
 ) {
     private var scrubbing = false
     private var scrubJob: Job? = null

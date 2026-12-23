@@ -17,10 +17,12 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A movie or series the ways act on: its TMDB id, and whether the library has it. */
+@Serializable
 data class WayTarget(
     val kind: String,
     val tmdbId: Long,

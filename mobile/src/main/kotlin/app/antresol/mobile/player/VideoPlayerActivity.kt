@@ -24,6 +24,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -94,8 +95,9 @@ class VideoPlayerActivity : MobileActivity() {
         val client = app.session.client
         // A video of an addon's way comes by a token (see WayTicket); a library item by its id.
         val way = intent.getStringExtra(EXTRA_WAY)?.let { WayTicket.get(it) }
-        val itemId = if (way != null) 0L else intent.getLongExtra(EXTRA_ITEM_ID, -1L)
-        if (client == null || itemId < 0 || (intent.hasExtra(EXTRA_WAY) && way == null)) {
+        val itemId = if (intent.hasExtra(EXTRA_WAY)) 0L else intent.getLongExtra(EXTRA_ITEM_ID, -1L)
+        // (A restored player knows the way from its saved state: the token died with the process.)
+        if (client == null || itemId < 0 || (intent.hasExtra(EXTRA_WAY) && way == null && savedInstanceState == null)) {
             finish()
             return
         }
@@ -127,13 +129,9 @@ class VideoPlayerActivity : MobileActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
 
-        // Restored after the process was killed: carry on from the saved position, not from the
-        // launch's «from the beginning» or its prompt again. (A rotation keeps the view model.)
-        val mode = if (savedInstanceState != null) {
-            ResumeMode.Resume
-        } else {
-            intent.getStringExtra(EXTRA_RESUME)?.let { runCatching { ResumeMode.valueOf(it) }.getOrNull() } ?: ResumeMode.Ask
-        }
+        // How a first start goes. A player restored after the process was killed goes on with what its saved state says, not
+        // from the launch's «from the beginning» or its prompt again. (A rotation keeps the view model.)
+        val mode = intent.getStringExtra(EXTRA_RESUME)?.let { runCatching { ResumeMode.valueOf(it) }.getOrNull() } ?: ResumeMode.Ask
         val settings = app.settings
         val togetherSession = intent.getLongExtra(EXTRA_TOGETHER_SESSION, 0L)
         viewModel = ViewModelProvider(
@@ -159,6 +157,7 @@ class VideoPlayerActivity : MobileActivity() {
                         asksOwnMark = intent.getBooleanExtra(EXTRA_ASKS_OWN_MARK, true),
                         // «Смотреть вместе» (an invitation, a link): starts where the others are, asking nothing.
                         firstStartAtMs = if (togetherSession > 0) intent.getLongExtra(EXTRA_START_AT_MS, 0L) else null,
+                        savedState = createSavedStateHandle(),
                     )
                 }
             },

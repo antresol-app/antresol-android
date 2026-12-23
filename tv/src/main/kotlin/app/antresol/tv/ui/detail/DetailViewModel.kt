@@ -54,6 +54,7 @@ import app.antresol.tv.R as TvR
 import app.antresol.tv.playback.AudioContent
 import app.antresol.tv.playback.AudioEngine
 import app.antresol.ui.LoadState
+import app.antresol.ui.PageWrites
 import app.antresol.ui.load
 import app.antresol.ui.R
 import kotlinx.coroutines.CancellationException
@@ -215,6 +216,9 @@ class DetailViewModel(
      */
     private var toggleJob: Job? = null
 
+    /** The toggles beside the reads of the page: a read from before a press does not undo it. */
+    private val writes = PageWrites()
+
     init {
         reload()
         // A write that finishes with the page already back in front (a reader saves its last page as
@@ -240,7 +244,7 @@ class DetailViewModel(
             // Only the page: the family's places and the request state are asked once, with the server's page.
             val kept = client.cached { fetch() }
             if (kept != null) state = LoadState.Ready(kept)
-            val fresh = load { fetch() }
+            val fresh = writes.read { load { fetch() } }
             if (kept == null || fresh is LoadState.Ready) show(fresh)
         }
     }
@@ -311,7 +315,7 @@ class DetailViewModel(
         if (state !is LoadState.Ready || job?.isActive == true || toggleJob?.isActive == true) return
         job = viewModelScope.launch {
             pendingWrites.await()
-            val fresh = load { fetch() }
+            val fresh = writes.read { load { fetch() } }
             if (fresh is LoadState.Ready) show(fresh)
         }
     }
@@ -321,8 +325,7 @@ class DetailViewModel(
         val model = (state as? LoadState.Ready)?.value ?: return
         val video = model.video ?: return
         val add = !video.inWatchlist
-        state = LoadState.Ready(model.copy(video = video.copy(inWatchlist = add)))
-        toggleJob = act(onFailure = { state = LoadState.Ready(model) }) {
+        toggle(model, model.copy(video = video.copy(inWatchlist = add))) {
             if (add) client.addToWatchlist(model.card.id) else client.removeFromWatchlist(model.card.id)
         }
     }
@@ -332,8 +335,7 @@ class DetailViewModel(
         val model = (state as? LoadState.Ready)?.value ?: return
         val video = model.video ?: return
         val watched = !video.watched
-        state = LoadState.Ready(model.copy(video = video.copy(watched = watched)))
-        toggleJob = act(onFailure = { state = LoadState.Ready(model) }) {
+        toggle(model, model.copy(video = video.copy(watched = watched))) {
             client.setWatched(model.card.id, watched)
             // Episodes, progress bars and the next episode all change; read them again.
             state = LoadState.Ready(fetch())
@@ -364,8 +366,7 @@ class DetailViewModel(
         val model = (state as? LoadState.Ready)?.value ?: return
         val music = model.music?.takeIf { it.canStar } ?: return
         val star = !music.starred
-        state = LoadState.Ready(model.copy(music = music.copy(starred = star)))
-        toggleJob = act(onFailure = { state = LoadState.Ready(model) }) {
+        toggle(model, model.copy(music = music.copy(starred = star))) {
             if (star) client.star(model.card.id) else client.unstar(model.card.id)
         }
     }
@@ -387,8 +388,7 @@ class DetailViewModel(
         val model = (state as? LoadState.Ready)?.value ?: return
         val book = model.book ?: return
         val want = !book.want
-        state = LoadState.Ready(model.copy(book = book.copy(want = want)))
-        toggleJob = act(onFailure = { state = LoadState.Ready(model) }) {
+        toggle(model, model.copy(book = book.copy(want = want))) {
             if (want) client.addToWatchlist(model.card.id) else client.removeFromWatchlist(model.card.id)
         }
     }
@@ -433,6 +433,19 @@ class DetailViewModel(
         toggleJob = act(onFailure = {}) {
             write(tracks)
             addedTo = name
+        }
+    }
+
+    /** Shows [changed] at once and sends [write]; refused, the page is [model] again. */
+    private fun toggle(model: DetailModel, changed: DetailModel, write: suspend () -> Unit) {
+        state = LoadState.Ready(changed)
+        writes.begin()
+        toggleJob = act(onFailure = { state = LoadState.Ready(model) }) {
+            try {
+                write()
+            } finally {
+                writes.end()
+            }
         }
     }
 

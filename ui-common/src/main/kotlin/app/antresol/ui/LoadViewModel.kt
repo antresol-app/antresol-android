@@ -53,7 +53,7 @@ open class LoadViewModel<T>(
     private inner class Write(val change: (T) -> T, var accepted: Boolean = false)
 
     /** [optimistic] writes in flight, those that overlapped (in the order made), the value before the first, and whether one failed. */
-    private var writes = 0
+    private val writes = PageWrites()
     private val overlapping = ArrayList<Write>()
     private var beforeWrites: T? = null
     private var writeFailed = false
@@ -79,7 +79,7 @@ open class LoadViewModel<T>(
             val kept = cachedBy?.cached { fetch() }
             // Shown at once; still stale (loadedAt is not set), so the server's answer replaces it.
             if (kept != null) state = LoadState.Ready(kept)
-            val fresh = load { fetch() }
+            val fresh = writes.read { load { fetch() } }
             if (kept != null && fresh is LoadState.Failed) offline = fresh.error else apply(fresh)
         }
     }
@@ -89,7 +89,7 @@ open class LoadViewModel<T>(
         if (!force && System.currentTimeMillis() - loadedAt < staleAfterMs) return
         job = viewModelScope.launch {
             pendingWrites?.await()
-            val fresh = load { fetch() }
+            val fresh = writes.read { load { fetch() } }
             if (fresh is LoadState.Ready) apply(fresh)
         }
     }
@@ -101,7 +101,7 @@ open class LoadViewModel<T>(
         refreshing = true
         job = viewModelScope.launch {
             try {
-                val fresh = load { fetch() }
+                val fresh = writes.read { load { fetch() } }
                 if (fresh is LoadState.Ready) apply(fresh)
             } finally {
                 refreshing = false
@@ -124,11 +124,12 @@ open class LoadViewModel<T>(
      */
     protected fun optimistic(change: (T) -> T, onFailure: () -> Unit, write: suspend () -> Unit) {
         val ready = state as? LoadState.Ready ?: return
-        if (writes++ == 0) {
+        if (!writes.inFlight) {
             beforeWrites = ready.value
             overlapping.clear()
             writeFailed = false
         }
+        writes.begin()
         val made = Write(change).also(overlapping::add)
         update(change)
         viewModelScope.launch {
@@ -141,7 +142,8 @@ open class LoadViewModel<T>(
                 writeFailed = true
                 onFailure()
             } finally {
-                if (--writes == 0 && writeFailed) {
+                writes.end()
+                if (!writes.inFlight && writeFailed) {
                     beforeWrites?.let { before -> update { overlapping.filter { it.accepted }.fold<Write, T>(before) { value, write -> write.change(value) } } }
                     if (overlapping.size > 1) refresh(force = true)
                 }

@@ -26,7 +26,18 @@ class LoadViewModelTest {
     /** The page cannot be read (the network is gone). */
     private var offline = false
 
-    private inner class Page : LoadViewModel<Set<String>>(fetch = { fetches++; if (offline) throw IOException("offline"); server }) {
+    /** Held: the server read the page and its answer is still on the way. */
+    private var answered = CompletableDeferred(Unit)
+
+    private inner class Page : LoadViewModel<Set<String>>(
+        fetch = {
+            fetches++
+            if (offline) throw IOException("offline")
+            val read = server
+            answered.await()
+            read
+        },
+    ) {
         /** Adds [tag] at once; the server accepts or refuses it when [answer] completes. */
         fun add(tag: String, answer: CompletableDeferred<Boolean>) = optimistic({ it + tag }, onFailure = { failures++ }) {
             if (!answer.await()) throw IOException("refused")
@@ -104,6 +115,61 @@ class LoadViewModelTest {
         // The re-read failed: the refused change is undone, the accepted one is still shown.
         assertEquals(2, fetches)
         assertEquals(setOf("a", "c"), page.shown)
+        assertEquals(1, failures)
+    }
+
+    @Test
+    fun aReadFromBeforeAWriteDoesNotPutTheOldValueBack() = runTest(dispatcher) {
+        val page = Page()
+        runCurrent()
+        answered = CompletableDeferred()
+        page.refresh(force = true)
+        runCurrent()
+        val taken = CompletableDeferred(true)
+        page.add("b", taken)
+        runCurrent()
+        answered.complete(Unit)
+        runCurrent()
+        assertEquals(setOf("a", "b"), page.shown)
+        assertEquals("read again after the write", 3, fetches)
+    }
+
+    @Test
+    fun aReadWhileAWriteIsOnItsWayWaitsForIt() = runTest(dispatcher) {
+        val page = Page()
+        runCurrent()
+        val answer = CompletableDeferred<Boolean>()
+        page.add("b", answer)
+        runCurrent()
+        page.refresh(force = true)
+        runCurrent()
+        // The server does not know of the write yet: what it says now is not shown.
+        assertEquals(setOf("a", "b"), page.shown)
+        answer.complete(true)
+        runCurrent()
+        assertEquals(setOf("a", "b"), page.shown)
+        server = setOf("a", "b", "c")
+        page.refresh(force = true)
+        runCurrent()
+        assertEquals("later reads are shown as before", setOf("a", "b", "c"), page.shown)
+    }
+
+    @Test
+    fun aRefusedWriteDuringAReadLeavesWhatTheServerHas() = runTest(dispatcher) {
+        val page = Page()
+        runCurrent()
+        server = setOf("a", "new")
+        answered = CompletableDeferred()
+        page.refresh(force = true)
+        runCurrent()
+        val answer = CompletableDeferred<Boolean>()
+        page.add("b", answer)
+        runCurrent()
+        answered.complete(Unit)
+        runCurrent()
+        answer.complete(false)
+        runCurrent()
+        assertEquals(setOf("a", "new"), page.shown)
         assertEquals(1, failures)
     }
 

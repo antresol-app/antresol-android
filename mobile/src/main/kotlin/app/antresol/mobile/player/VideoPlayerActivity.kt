@@ -93,6 +93,10 @@ class VideoPlayerActivity : MobileActivity() {
         // would otherwise move the call volume (the voices' and the earpiece's) instead.
         volumeControlStream = AudioManager.STREAM_MUSIC
         val client = app.session.client
+        if (client == null && savedInstanceState != null) {
+            restoreInNewProcess()
+            return
+        }
         // A video of an addon's way comes by a token (see WayTicket); a library item by its id.
         val way = intent.getStringExtra(EXTRA_WAY)?.let { WayTicket.get(it) }
         val itemId = if (intent.hasExtra(EXTRA_WAY)) 0L else intent.getLongExtra(EXTRA_ITEM_ID, -1L)
@@ -193,6 +197,18 @@ class VideoPlayerActivity : MobileActivity() {
                     together = together?.controller,
                 )
             }
+        }
+    }
+
+    /**
+     * The process was killed and the system brings back this activity alone: the session, which the main screen loads
+     * on a usual start, is loaded first, then the activity starts over with its saved state.
+     */
+    private fun restoreInNewProcess() {
+        val session = app.session
+        if (session.state.value == AuthState.Starting) app.appScope.launch { session.restore() }
+        lifecycleScope.launch {
+            if (session.state.first { it != AuthState.Starting } is AuthState.SignedIn) recreate() else finish()
         }
     }
 

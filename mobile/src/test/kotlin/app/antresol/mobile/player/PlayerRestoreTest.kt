@@ -124,6 +124,22 @@ class PlayerRestoreTest {
         assertFalse(fake.plays.last(), fake.plays.last().contains("startSec"))
     }
 
+    /** Only the player's activity comes back: nothing else of the new process has loaded the session. */
+    @Test
+    fun theSessionIsLoadedFirstInANewProcess() {
+        val intent = intentOf(movie, ResumeMode.FromStart)
+        val first = play(intent)
+        waitUntil("it plays") { model(first).phase == PlayerPhase.Playing }
+        val saved = kill()
+        fake.progress[movie] = 21_000L to 30_000L
+        app.onCreate()
+        assertEquals(AuthState.Starting, app.session.state.value)
+        play(intent, saved)
+        waitUntil("something plays") { fake.plays.size == 2 }
+        assertTrue(fake.plays.last(), fake.plays.last().contains("\"startSec\":21"))
+        assertFalse(requireNotNull(open).get().isFinishing)
+    }
+
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val until = System.currentTimeMillis() + 15_000
         while (!condition()) {

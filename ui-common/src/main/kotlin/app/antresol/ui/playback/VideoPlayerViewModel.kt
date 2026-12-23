@@ -443,6 +443,12 @@ open class VideoPlayerViewModel(
     private var recoveries = 0
     private var released = false
     private var startJob: Job? = null
+
+    /**
+     * The start under way, as it was asked (this item or this run, from here): [retry] makes it again when it fails. null once
+     * a stream has opened: then that stream is what is tried again.
+     */
+    private var pendingStart: (() -> Unit)? = null
     private var reopenJob: Job? = null
     private var switchJob: Job? = null
     private var seekJob: Job? = null
@@ -533,7 +539,7 @@ open class VideoPlayerViewModel(
      * Opens [itemId] (a series or season plays one of its episodes). With [askFamily] (the first start of a TV player) the
      * resume prompt also appears when somebody else of the family is somewhere this profile is not, whether [mode] asks or
      * resumes; never when the place was chosen already ([ResumeMode.FromStart], [ResumeMode.Chosen], [startAtMs]: starts
-     * there), and a retry, the next episode and a family jump in the player do not pass [askFamily] at all.
+     * there), and the next episode and a family jump in the player do not pass [askFamily] at all.
      * Family members in another episode count only when the app chose the episode (a series or season, or [ResumeMode.Resume]);
      * an episode the person picked ([ResumeMode.Ask], [ResumeMode.Picked]) has only those who are in that very episode.
      * [askOwn] (the first start of any player, the phone's too) offers a Family member's own mark on the same terms.
@@ -541,6 +547,7 @@ open class VideoPlayerViewModel(
     private fun start(itemId: Long, mode: ResumeMode, askFamily: Boolean = false, startAtMs: Long? = null, askOwn: Boolean = askFamily) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        pendingStart = { start(itemId, mode, askFamily, startAtMs, askOwn) }
         playingNow?.keep(itemId)
         startJob = viewModelScope.launch {
             try {
@@ -694,6 +701,7 @@ open class VideoPlayerViewModel(
         if (phase !is PlayerPhase.AskResume) return
         pendingFile = null
         phase = PlayerPhase.Loading
+        pendingStart = { start(member.itemId, ResumeMode.Resume, startAtMs = member.positionMs) }
         startJob = viewModelScope.launch {
             try {
                 try {
@@ -718,6 +726,7 @@ open class VideoPlayerViewModel(
         val file = pendingFile ?: return
         pendingFile = null
         phase = PlayerPhase.Loading
+        pendingStart = { start(currentItemId, if (resume) ResumeMode.Resume else ResumeMode.FromStart) }
         startJob = viewModelScope.launch {
             try {
                 begin(file, if (resume) prompt.positionMs else 0L)
@@ -806,6 +815,7 @@ open class VideoPlayerViewModel(
         preselectSubtitle(opened)
         resetSkip(SkipTracker(opened.play.segments))
         load(opened, opened.timeline.initialPlayerSeekMs, playWhenReady = !backgrounded)
+        pendingStart = null
         phase = PlayerPhase.Playing
         // Opened while in the background: give the HLS slot back until the app returns.
         if (backgrounded) suspendStream(resumeAtMs = startMs)
@@ -813,9 +823,11 @@ open class VideoPlayerViewModel(
 
     // region Ways
 
-    private fun startWay(way: WayPlayback) {
+    /** Plays [way] from [startAtMs], else from where its answer says. */
+    private fun startWay(way: WayPlayback, startAtMs: Long? = null) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        pendingStart = { startWay(way, startAtMs) }
         currentWay = way
         playingNow?.keep(way.call)
         item = way.display.toItem(context)
@@ -823,8 +835,8 @@ open class VideoPlayerViewModel(
         startJob = viewModelScope.launch {
             try {
                 when (way) {
-                    is WayPlayback.Input -> startInput(way)
-                    is WayPlayback.Direct -> openDirect(way, startMs = (way.play.startSec * 1000).toLong())
+                    is WayPlayback.Input -> startInput(way, startAtMs)
+                    is WayPlayback.Direct -> openDirect(way, startMs = startAtMs ?: (way.play.startSec * 1000).toLong())
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -879,6 +891,7 @@ open class VideoPlayerViewModel(
     private fun runWay(call: WayCall) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        pendingStart = { runWay(call) }
         playingNow?.keep(call)
         streamAudioChoice = null
         streamTextChoice = null
@@ -934,6 +947,7 @@ open class VideoPlayerViewModel(
         streamTextChoice = null
         wayQuality = null
         isSwitching = true
+        pendingStart = { startWay(next, startAtMs = at) }
         player.pause()
         startJob?.cancel()
         reopenJob?.cancel()
@@ -1019,6 +1033,7 @@ open class VideoPlayerViewModel(
         preselectSubtitle(opened)
         resetSkip(null)
         load(opened, opened.timeline.initialPlayerSeekMs, playWhenReady = !backgrounded)
+        pendingStart = null
         phase = PlayerPhase.Playing
     }
 
@@ -1394,16 +1409,16 @@ open class VideoPlayerViewModel(
         viewModelScope.launch { load(current, player.currentPosition, player.playWhenReady) }
     }
 
+    /** «Try Again»: a start that came to no stream is made again; a stream that failed is opened again where it was. */
     fun retry() {
+        pendingStart?.let { start ->
+            start()
+            return
+        }
         val direct = wayDirect
         if (direct != null) {
             phase = PlayerPhase.Playing
             reopenDirect(direct)
-            return
-        }
-        val playing = currentWay
-        if (playing != null && session == null) {
-            startWay(playing)
             return
         }
         if (session != null && source != null) {

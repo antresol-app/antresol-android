@@ -243,6 +243,12 @@ class FakeServer {
     /** A playable file has an English subtitle track, answered after this long; null: it has none. */
     @Volatile var subtitleDelayMs: Long? = null
 
+    /** Items `GET /api/items/{id}` fails for (500). */
+    val failingItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    /** `POST /api/play/input/{id}` is refused as one stream too many (429). */
+    @Volatile var inputRefused = false
+
     /** One other profile's place in an item, as the server lists it. [agoMinutes] is how long ago they were there. */
     data class FakeFamilyMember(
         val userId: Long,
@@ -388,8 +394,11 @@ class FakeServer {
             path == "/api/items" -> json(if ("kind=series" in query) shows() else movies())
             path.matches(Regex("/api/items/\\d+/trailers")) -> json(trailers(path.split('/')[3].toLong()))
             path.matches(Regex("/api/items/\\d+/family")) -> json(familyJson(path.split('/')[3].toLong()))
-            path.matches(Regex("/api/items/\\d+")) -> json(item(path.substringAfterLast('/').toLong()))
-                .setBodyDelay(itemDelayMs, TimeUnit.MILLISECONDS)
+            path.matches(Regex("/api/items/\\d+")) -> {
+                val id = path.substringAfterLast('/').toLong()
+                if (id in failingItems) MockResponse().setResponseCode(500).setBody("""{"error":"The server had trouble"}""")
+                else json(item(id)).setBodyDelay(itemDelayMs, TimeUnit.MILLISECONDS)
+            }
             playable && path.matches(Regex("/api/stream/\\d+")) -> {
                 val bytes = requireNotNull(FakeServer::class.java.getResourceAsStream("/trailer-sample.mp4")).use { it.readBytes() }
                 MockResponse().setHeader("Content-Type", "video/mp4").setBody(Buffer().write(bytes))
@@ -719,7 +728,9 @@ class FakeServer {
             path == "/api/play/input/in-1" && method == "GET" ->
                 json("""{"id":"in-1","addonId":"alpha","name":"Movie.mkv","itemId":0,"slow":false,"startSec":0}""")
             path == "/api/play/input/in-1" && method == "POST" ->
-                if (inputAsks.getAndIncrement() < inputPendingAsks) {
+                if (inputRefused) {
+                    MockResponse().setResponseCode(429).setHeader("Content-Type", "application/json").setBody("""{"error":"Too many streams"}""")
+                } else if (inputAsks.getAndIncrement() < inputPendingAsks) {
                     MockResponse().setResponseCode(202).setHeader("Content-Type", "application/json").setBody("""{"pending":true}""")
                 } else {
                     json(

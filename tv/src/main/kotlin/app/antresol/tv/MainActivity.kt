@@ -41,6 +41,7 @@ import app.antresol.tv.homechannels.DeepLinkRequest
 import app.antresol.tv.settings.LaunchProfilePolicy
 import app.antresol.tv.settings.TvSettings
 import app.antresol.tv.ui.components.DesignCanvas
+import app.antresol.tv.ui.components.PointerClicks
 import app.antresol.tv.ui.root.AntresolTvRoot
 import app.antresol.ui.components.BrandSplash
 import app.antresol.ui.theme.AntresolColors
@@ -230,7 +231,7 @@ class MainActivity : LocalizedActivity() {
 
 /**
  * The Antresol theme with TV type sizes, plus the tv-material theme for TV components, on the design canvas
- * (960×540 dp whatever density the TV reports, see [DesignCanvas]).
+ * (960×540 dp whatever density the TV reports, see [DesignCanvas]), where a mouse click works too ([PointerClicks]).
  */
 @Composable
 fun AntresolTvTheme(content: @Composable () -> Unit) {
@@ -250,8 +251,9 @@ fun AntresolTvTheme(content: @Composable () -> Unit) {
                     border = AntresolColors.Accent,
                     error = AntresolColors.Red,
                 ),
-                content = content,
-            )
+            ) {
+                PointerClicks(content)
+            }
         }
     }
 }

@@ -257,6 +257,9 @@ class FakeServer {
     /** Items `GET /api/items/{id}` fails for (500). */
     val failingItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
+    /** `GET /api/items/{id}` of the series waits for this. */
+    @Volatile var seriesHold: CountDownLatch? = null
+
     /** `POST /api/play/input/{id}` is refused as one stream too many (429). */
     @Volatile var inputRefused = false
 
@@ -364,6 +367,7 @@ class FakeServer {
         // The mock server waits only a few seconds for an answer in the making.
         addonSearchHold?.countDown()
         logoHold?.countDown()
+        seriesHold?.countDown()
         server.shutdown()
     }
 
@@ -416,6 +420,7 @@ class FakeServer {
             path.matches(Regex("/api/items/\\d+/family")) -> json(familyJson(path.split('/')[3].toLong()))
             path.matches(Regex("/api/items/\\d+")) -> {
                 val id = path.substringAfterLast('/').toLong()
+                if (id == SERIES_ID) seriesHold?.await(SEARCH_HOLD_SEC, TimeUnit.SECONDS)
                 if (id in failingItems) MockResponse().setResponseCode(500).setBody("""{"error":"The server had trouble"}""")
                 else json(item(id)).setBodyDelay(itemDelayMs, TimeUnit.MILLISECONDS)
             }

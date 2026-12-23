@@ -454,6 +454,8 @@ open class VideoPlayerViewModel(
     private var seekJob: Job? = null
     private var subtitleJob: Job? = null
     private var upNextJob: Job? = null
+
+    /** The search for what plays after the current item or way ([nextEpisode]); another start ends it. */
     private var nextWayJob: Job? = null
 
     /**
@@ -761,7 +763,7 @@ open class VideoPlayerViewModel(
         nextEpisode = null
         val seriesId = detail.seriesId ?: return
         if (detail.kind != Kind.EPISODE) return
-        viewModelScope.launch {
+        nextWayJob = viewModelScope.launch {
             nextEpisode = try {
                 Episodes.after(client.item(seriesId), detail.id)
             } catch (e: CancellationException) {

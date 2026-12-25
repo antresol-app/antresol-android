@@ -2080,7 +2080,7 @@ fun buildVideoPlayer(context: Context, client: AntresolClient, live: Boolean = f
     val http = OkHttpDataSource.Factory(client.httpClient)
     val dataSources = DefaultDataSource.Factory(context, http)
     return ExoPlayer.Builder(context)
-        .setRenderersFactory(VideoRenderersFactory(context))
+        .setRenderersFactory(VideoRenderersFactory(context, DolbyVision.plays(context)))
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
         .setLoadControl(videoLoadControl(context, live))
         .setAudioAttributes(

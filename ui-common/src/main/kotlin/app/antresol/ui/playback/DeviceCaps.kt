@@ -34,6 +34,9 @@ object DeviceCaps {
     fun current(context: Context): PlaybackCaps =
         CodecSupport.caps(decoders(), passthrough(context), decoderHeight()?.takeIf { it >= MIN_PLAUSIBLE_HEIGHT }, dvDecoderProfiles())
 
+    /** Slow on first use, like [current]. */
+    internal fun hasDolbyVisionDecoder(): Boolean = dvDecoderProfiles().isNotEmpty()
+
     @Volatile
     private var dvProfiles: Set<Int>? = null
 

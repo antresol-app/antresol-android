@@ -264,6 +264,7 @@
     <string name="settings_playback">Playback</string>
     <string name="settings_favorites_first">Favorite Channels First</string>
     <string name="settings_data_saver">Data Saver</string>
+    <string name="settings_dolby_vision" translatable="false">Dolby Vision</string>
     <string name="settings_cache">Cache</string>
     <string name="settings_cache_size">%1$s MB</string>
     <string name="settings_cache_clear">Clear Cache</string>

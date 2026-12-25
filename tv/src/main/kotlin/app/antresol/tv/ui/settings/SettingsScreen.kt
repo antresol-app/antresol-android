@@ -59,6 +59,7 @@ import app.antresol.ui.language.UiLanguageModel
 import app.antresol.ui.requests.PendingRequests
 import app.antresol.ui.language.UiLanguages
 import app.antresol.tv.settings.TvSettings
+import app.antresol.ui.playback.DolbyVision
 import app.antresol.ui.playback.MenuOption
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.requests.waitingRequestsText
@@ -76,6 +77,8 @@ import app.antresol.ui.format.TrackLabels
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class SettingsMenu {
     Quality, Subtitles, Language, AutostartTarget, OverlayGuide, OverlayManual, ConfirmSignOut, History, HistoryNew, HistoryOff, Diagnostics, ClearCache;
@@ -128,6 +131,11 @@ fun SettingsScreen(
     LaunchedEffect(menu != null) { onMenuOpenChanged(menu != null) }
     // «Display over other apps» is granted on a system page: looked at again when it closes.
     val context = LocalContext.current
+    // null: no row (this device or its screen has no Dolby Vision)
+    var dolbyVision by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        if (withContext(Dispatchers.Default) { DolbyVision.available(context) }) dolbyVision = DolbyVision.enabled(context)
+    }
     var overlayGranted by remember { mutableStateOf(OverlayPermission.granted(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         overlayGranted = OverlayPermission.granted(context)
@@ -233,6 +241,21 @@ fun SettingsScreen(
                         onClick = { menu = SettingsMenu.Subtitles },
                         modifier = Modifier.focusRequester(openers.getValue(SettingsMenu.Subtitles)),
                     )
+                }
+                // This TV's, where its decoder and screen take Dolby Vision.
+                dolbyVision?.let { on ->
+                    item {
+                        SettingRow(
+                            label = stringResource(R.string.settings_dolby_vision),
+                            value = onOffLabel(on),
+                            chevron = false,
+                            onClick = {
+                                DolbyVision.setEnabled(context, !on)
+                                dolbyVision = !on
+                            },
+                            modifier = Modifier.testTag("settings-dolby-vision"),
+                        )
+                    }
                 }
                 // The profile's, on the server (absent on an older server that has no such choice).
                 channelPrefs?.favoritesFirst?.let { on ->

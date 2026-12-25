@@ -19,9 +19,10 @@ import java.nio.ByteBuffer
 
 /**
  * The renderers of the video players: ExoPlayer's, with [FreshCodecVideoRenderer] for the picture.
+ * [dolbyVision]: the choice [DolbyVision] holds.
  */
 @UnstableApi
-internal class VideoRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+internal class VideoRenderersFactory(context: Context, private val dolbyVision: Boolean = false) : DefaultRenderersFactory(context) {
     init {
         setEnableDecoderFallback(true)
     }
@@ -39,7 +40,7 @@ internal class VideoRenderersFactory(context: Context) : DefaultRenderersFactory
         out.add(
             FreshCodecVideoRenderer(
                 context, codecAdapterFactory, mediaCodecSelector, allowedVideoJoiningTimeMs, enableDecoderFallback,
-                eventHandler, eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
+                eventHandler, eventListener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY, dolbyVision,
             ),
         )
     }
@@ -65,6 +66,7 @@ internal class FreshCodecVideoRenderer(
     eventHandler: Handler?,
     eventListener: VideoRendererEventListener?,
     maxDroppedFramesToNotify: Int,
+    private val dolbyVision: Boolean,
 ) : MediaCodecVideoRenderer(
     context, codecAdapterFactory, mediaCodecSelector, allowedJoiningTimeMs, enableDecoderFallback,
     eventHandler, eventListener, maxDroppedFramesToNotify,
@@ -79,7 +81,8 @@ internal class FreshCodecVideoRenderer(
         mediaCodecSelector: MediaCodecSelector,
         format: Format,
         requiresSecureDecoder: Boolean,
-    ): List<MediaCodecInfo> = baseLayerFirst(format, super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder))
+    ): List<MediaCodecInfo> = super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder)
+        .let { if (dolbyVision) it else baseLayerFirst(format, it) }
 
     /** ExoPlayer names the Dolby Vision profile to the base layer's decoder too: there it is plain HEVC. */
     override fun getMediaFormat(

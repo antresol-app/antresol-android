@@ -64,6 +64,7 @@ import app.antresol.core.playback.DataSaver
 import app.antresol.core.session.StoredSession
 import app.antresol.mobile.BuildConfig
 import app.antresol.mobile.R
+import app.antresol.ui.playback.DolbyVision
 import app.antresol.ui.playback.qualityLabel
 import app.antresol.ui.language.UiLanguageModel
 import app.antresol.ui.channels.ChannelPrefsModel
@@ -93,6 +94,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the settings page loads from the server: its version and this profile's signed-in devices. */
 data class ServerInfo(val health: Health?, val devices: List<DeviceSession>)
@@ -164,6 +167,12 @@ fun SettingsScreen(
     var qualitySheet by remember { mutableStateOf(false) }
     var revoking by remember { mutableStateOf<DeviceSession?>(null) }
     var clearingCache by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // null: no row (this device or its screen has no Dolby Vision)
+    var dolbyVision by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) {
+        if (withContext(Dispatchers.Default) { DolbyVision.available(context) }) dolbyVision = DolbyVision.enabled(context)
+    }
     val snackbar = remember { SnackbarHostState() }
     NoticeSnackbar(viewModel.notice, snackbar, viewModel::consumeNotice)
     val bottom = LocalBottomBarPadding.current
@@ -236,6 +245,19 @@ fun SettingsScreen(
                 )
                 Divider()
                 SwitchRow(stringResource(R.string.settings_autoplay), settings.autoplayNext, settings::updateAutoplayNext, "settings-autoplay")
+                // This device's, where its decoder and screen take Dolby Vision.
+                dolbyVision?.let { on ->
+                    Divider()
+                    SwitchRow(
+                        stringResource(UiR.string.settings_dolby_vision),
+                        on,
+                        {
+                            DolbyVision.setEnabled(context, it)
+                            dolbyVision = it
+                        },
+                        "settings-dolby-vision",
+                    )
+                }
                 // The profile's, on the server (absent on an older server that has no such choice).
                 channelPrefs?.favoritesFirst?.let { on ->
                     Divider()

@@ -282,7 +282,7 @@ fun SettingsScreen(
                     ActionRow(null, stringResource(UiR.string.settings_cache_clear), { clearingCache = true }, "settings-cache-clear", AntresolColors.Accent)
                     Divider()
                 }
-                ValueRow(stringResource(R.string.settings_app_version), BuildConfig.VERSION_NAME)
+                ValueRow(stringResource(R.string.settings_app_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom))

@@ -524,7 +524,8 @@ private fun ProfileColumn(
         Spacer(Modifier.weight(1f))
         // About
         Text(
-            stringResource(TvR.string.settings_app_version, BuildConfig.VERSION_NAME),
+            // the build as Play and the releases number it: the TV app's code is 1_000_000 above the phone's
+            stringResource(TvR.string.settings_app_version, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE % 1_000_000})"),
             style = Antresol.typography.caption,
             textAlign = TextAlign.Center,
         )

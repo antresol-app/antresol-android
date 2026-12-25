@@ -1,10 +1,13 @@
 package app.antresol.ui.playback
 
 import android.content.Context
+import android.media.MediaCodecInfo.CodecProfileLevel
+import android.media.MediaFormat
 import android.os.Handler
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
@@ -12,6 +15,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import java.nio.ByteBuffer
 
 /**
  * The renderers of the video players: ExoPlayer's, with [FreshCodecVideoRenderer] for the picture.
@@ -76,15 +80,66 @@ internal class FreshCodecVideoRenderer(
         format: Format,
         requiresSecureDecoder: Boolean,
     ): List<MediaCodecInfo> = baseLayerFirst(format, super.getDecoderInfos(mediaCodecSelector, format, requiresSecureDecoder))
+
+    /** ExoPlayer names the Dolby Vision profile to the base layer's decoder too: there it is plain HEVC. */
+    override fun getMediaFormat(
+        format: Format,
+        codecMimeType: String,
+        codecMaxValues: CodecMaxValues,
+        codecOperatingRate: Float,
+        deviceNeedsNoPostProcessWorkaround: Boolean,
+        tunnelingAudioSessionId: Int,
+    ): MediaFormat = super.getMediaFormat(
+        format, codecMimeType, codecMaxValues, codecOperatingRate, deviceNeedsNoPostProcessWorkaround, tunnelingAudioSessionId,
+    ).also {
+        if (codecMimeType == MimeTypes.VIDEO_H265 && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) {
+            it.setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.HEVCProfileMain10)
+        }
+    }
+
+    override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
+        super.onQueueInputBuffer(buffer)
+        if (codecInfo?.mimeType == MimeTypes.VIDEO_H265 && !buffer.isEncrypted) buffer.data?.let(::cutDolbyVisionTail)
+    }
 }
+
+/**
+ * Cuts the Dolby Vision NAL units (62: the RPU, 63: an enhancement layer) off the end of an HEVC
+ * access unit (Annex B, position to limit), where the format puts them.
+ *
+ * An HEVC decoder should pass over them, but Amlogic's finds the RPU and switches HDMI to Dolby
+ * Vision for a picture that is HDR10: the whole screen, menus too, turned magenta on a Xiaomi TV
+ * Stick 4K. Without them the picture is the HDR10 the base layer is.
+ */
+internal fun cutDolbyVisionTail(data: ByteBuffer) {
+    val start = data.position()
+    var i = data.limit() - 5
+    // an RPU is a few hundred bytes: no need to read a whole 4K frame that has none
+    val stop = maxOf(start, data.limit() - DV_TAIL_MAX)
+    while (i >= stop) {
+        if (data.get(i + 2).toInt() == 1 && data.get(i + 1).toInt() == 0 && data.get(i).toInt() == 0) {
+            val type = (data.get(i + 3).toInt() shr 1) and 0x3f
+            // never the whole unit: a decoder gets no empty buffer
+            if (type != NAL_DV_RPU && type != NAL_DV_EL || i <= start + 1) return
+            data.limit(if (data.get(i - 1).toInt() == 0) i - 1 else i)
+            i = data.limit() - 5
+        } else {
+            i--
+        }
+    }
+}
+
+private const val NAL_DV_RPU = 62
+private const val NAL_DV_EL = 63
+private const val DV_TAIL_MAX = 16 * 1024
 
 /**
  * Dolby Vision with a base layer of its own (profiles 8, 9, 10: HDR10, SDR or HLG under the RPU)
  * goes to the base layer's decoder first and to a Dolby Vision decoder only if none takes it.
  *
- * TV Dolby Vision decoders get profile 8 wrong (a MiTV's MediaTek one: a green band along the
- * picture's bottom), while the plain HEVC decoder shows the base layer right: the picture the
- * other players (Jellyfin's remux) show on the same TV. Profile 5 has no base layer: unchanged.
+ * The base layer (its Dolby Vision data cut, [cutDolbyVisionTail]) shows right on every HDR
+ * screen; Dolby Vision over HDMI depends on the stick, its settings and the TV agreeing.
+ * Profile 5 has no base layer: unchanged.
  */
 @UnstableApi
 internal fun baseLayerFirst(format: Format, infos: List<MediaCodecInfo>): List<MediaCodecInfo> {

@@ -51,6 +51,9 @@ subprojects {
                 proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
                 signingConfig = release
             }
+            // The interface language is the profile's, not the device's: without this Play installs only the strings of the
+            // device's languages, and a Russian profile on an English TV stays in English.
+            bundle { language { enableSplit = false } }
             // The fake server of the shell UI tests and its media: one copy, compiled into both apps' unit tests.
             sourceSets.getByName("test") {
                 java.srcDir(rootProject.file("test-fixtures/kotlin"))

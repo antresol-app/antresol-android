@@ -71,6 +71,11 @@ the release's text, from the run that built the release:
 and titles the release `Antresol for Android v1.0.0 (93)`. A release without that line is not offered. Edit the text if
 you like, but keep the line; a release replaced by hand (its APKs built in another run) must carry that run's number.
 
+The bundles carry every language in the base APK (`bundle { language { enableSplit = false } }` in the root build file):
+the interface language is the profile's, and with Play's language splits a device set to English got no Russian strings.
+APKs installed by hand always had them, so such a fault shows only on installs from Play (`bundletool extract-apks` with
+an `en-US` device spec shows what Play would install).
+
 To release:
 
 1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (see `docs/PLAY_STORE.md`), push to `main`.

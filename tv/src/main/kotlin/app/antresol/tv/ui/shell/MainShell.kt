@@ -301,9 +301,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         audio.pause()
         navController.navigate(PlayerRoute(id, mode.name, askOwn = askOwn))
     }
-    // A way may pick a quality by what the TV shows: the display and the decoder limit it (as the player does).
+    // A way may pick a quality by what the TV plays: the decoder limits it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
-        withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(app, limitToDisplay = true).maxHeight }.getOrNull() }
+        withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(app).maxHeight }.getOrNull() }
     }
     // What an addon's way answered with plays in the same player.
     val playWay: (WayPlayback) -> Unit = { playback ->

@@ -177,11 +177,6 @@ class VideoPlayerOptions(
     val defaultQuality: String = Quality.AUTO,
     /** ISO 639-1 subtitle language to turn on when a video starts, "" for none. */
     val subtitleLanguage: String = "",
-    /**
-     * Cap the stream height at the display (a TV), or only at the decoder (a phone scales any
-     * decodable video to its screen and may be cast or connected to a bigger one).
-     */
-    val limitToDisplay: Boolean = true,
     /** Start the next episode after the Up Next countdown. */
     val autoplayNext: () -> Boolean = { true },
     /**
@@ -555,7 +550,7 @@ open class VideoPlayerViewModel(
             try {
                 // Neither depends on the item's details, so both start alongside that request: the
                 // codec list (kept after its first use) and the resume point of [itemId] itself.
-                launch(Dispatchers.Default) { runCatching { DeviceCaps.current(context, limitToDisplay = options.limitToDisplay) } }
+                launch(Dispatchers.Default) { runCatching { DeviceCaps.current(context) } }
                 val early: Deferred<Result<Progress>>? = if (mode == ResumeMode.FromStart || startAtMs != null) {
                     null
                 } else {
@@ -795,7 +790,7 @@ open class VideoPlayerViewModel(
     ) {
         releaseStream()
         // Enumerating codecs can take hundreds of ms on a slow device: keep it off the main thread.
-        val caps = withContext(Dispatchers.Default) { DeviceCaps.current(context, limitToDisplay = options.limitToDisplay) }
+        val caps = withContext(Dispatchers.Default) { DeviceCaps.current(context) }
         val newSession = newSession(caps)
         session = newSession
         selectedSubtitle = null
@@ -972,7 +967,7 @@ open class VideoPlayerViewModel(
 
     /** The tallest picture this device shows, for a way that picks a quality by it (null: no limit). */
     private suspend fun wayMaxHeight(): Int? = withContext(Dispatchers.Default) {
-        runCatching { DeviceCaps.current(context, limitToDisplay = options.limitToDisplay).maxHeight }.getOrNull()
+        runCatching { DeviceCaps.current(context).maxHeight }.getOrNull()
     }
 
     /** The core's input player: the same session as a file's, with the file's caps, tracks and quality. */

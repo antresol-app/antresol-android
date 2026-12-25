@@ -151,7 +151,6 @@ class VideoPlayerActivity : MobileActivity() {
                         // A phone scales any decodable video to its screen: only the decoder limits the height.
                         options = VideoPlayerOptions(
                             defaultQuality = settings.videoQuality,
-                            limitToDisplay = false,
                             autoplayNext = { settings.autoplayNext },
                         ),
                         pendingWrites = app.pendingWrites,

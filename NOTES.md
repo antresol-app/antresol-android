@@ -460,8 +460,9 @@ Reviewer findings for `:core`, `:ui-common` and `:tv`, verified against the code
   **Phone chain:** set it too if the phone plays audiobooks in a service.
 - `StreamTimeline.needsNewSession(target, availablePlayerMs)`: growing EVENT playlists
   (`hlsComplete` false) reopen for seeks past the produced part.
-- `CodecSupport.caps(..., maxHeight)`; `DeviceCaps` fills it with min(tallest display mode, tallest
-  H.264/HEVC hardware decode), ignoring values below 720.
+- `CodecSupport.caps(..., maxHeight)`; `DeviceCaps` fills it with the tallest H.264/HEVC hardware decode,
+  ignoring values below 720. Never the display's modes: a 4K TV stick may name only the 1080p mode its interface is
+  drawn in (media3's `Util.getCurrentDisplayModeSize` works around the same), and got every 4K file transcoded.
 - `MediaUrls.normalizeBaseUrl` throws `InvalidServerAddressException`; the TV maps only that to
   "invalid server address" (decode errors used to show it). **Phone chain:** `mobile/.../LoadState.kt`
   still maps every `IllegalArgumentException`.
@@ -564,7 +565,7 @@ Applied the "Phone chain" items from the TV review fixes and the TV player harde
   `mobile/` edits. Both are kept locally only: branch `stray/phone-hardening-unpushed` and
   `git stash` "stray uncommitted mobile edits found in TV clone". Their shared parts were taken over:
   `TranscodeSeekingPlayer` now lives in `ui-common` (app.antresol.ui.playback), `DeviceCaps.current`
-  takes `limitToDisplay`, `Episodes.toPlay` picks the first unfinished episode when the server sends no
+  took `limitToDisplay` (gone since), `Episodes.toPlay` picks the first unfinished episode when the server sends no
   `next`. **Phone chain:** `mobile/.../playback/TranscodeSeekingPlayer.kt` is a copy of the old one
   (without the duplicate-track fix below); switch to the ui-common class and delete the copy.
 
@@ -623,7 +624,7 @@ updated for the scope pills on Search).
   closes on a profile switch or sign-out. Decoder or audio-output errors reopen with
   `CodecSupport.withoutFailingVideo/Audio`. The recovery budget refills only after 30 s of healthy
   playback. HLS stops are chained, and `/api/play` waits for them (no false 429). `StreamLimitException` is raised for
-  `/api/play` 429s only. Caps come from `DeviceCaps.current(limitToDisplay = false)` off the main thread.
+  `/api/play` 429s only. Caps come from `DeviceCaps.current()` off the main thread.
   Every pause saves progress. `playNext` runs once, from Playing or Up Next only. The final write starts in `onPause` when the activity
   is finishing and is tracked in `app.pendingWrites`. Media sessions get unique ids and are released before
   the player. PlayerView is detached on release. `configChanges` matches TV. The scrubber keeps the controls
@@ -668,7 +669,7 @@ updated for the avatar description "Account: Admin").
 ### Reconciled lost work (`backup/phone-hardening-unpushed` 8cf6d96, `backup/phone-stash` d1fcbd7)
 - Compared both with main. 8cf6d96 (phone video/audio hardening) was redone, more thoroughly, in 35c66fb,
   5937f80, 30190d5 and 5f281b5: the video session fixes, `STOP_AND_FLUSH`/`FLUSH_AND_STOP`, controller
-  reconnect, position polling only while watched, `Episodes.toPlay`, `DeviceCaps.limitToDisplay`, the
+  reconnect, position polling only while watched, `Episodes.toPlay`, the
   shared `TranscodeSeekingPlayer`, closing the video player on a profile switch and the scrubber keeping the
   controls are all on main. **Ported** the one fix main lacked: the audiobook reporter keeps its own last
   position (`LastPosition`), so a final write after the queue moved to another book no longer uses the new
@@ -684,7 +685,7 @@ updated for the avatar description "Account: Admin").
 ### Shared code (`:core` / `:ui-common`)
 - `ui-common/playback/VideoPlayerViewModel` is the one video player for both apps (sessions, progress,
   tracks, subtitles, recovery, Up Next, background suspend, `close()`), with `VideoPlayerOptions`
-  (default quality, subtitle language, `limitToDisplay`, autoplay). `ResumeMode`, `PlayerPhase`,
+  (default quality, subtitle language, autoplay). `ResumeMode`, `PlayerPhase`,
   `PlaybackUnavailableException`, `StreamLimitException` moved there too. The TV `PlayerViewModel` is a
   subclass that adds remote scrubbing and number keys (`preview`/`targetBaseMs`/`canSeek` hooks); the phone uses
   the base class directly. Behaviour is the union of both copies: every pause saves, the recovery budget

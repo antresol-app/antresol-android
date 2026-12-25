@@ -1,11 +1,9 @@
 package app.antresol.ui.playback
 
 import android.content.Context
-import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
-import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -17,7 +15,7 @@ import app.antresol.core.playback.CodecSupport
 /**
  * The `/api/play` caps of this device for ExoPlayer: decoders from [MediaCodecList] (HEVC, VP9, AV1,
  * AC-3/E-AC-3), Dolby passthrough ExoPlayer's audio sink can use on the current output, and the
- * tallest video the display and the hardware decoders handle (a 1080p stick gets 4K transcoded).
+ * tallest video the hardware decoders handle (a stick that decodes 1080p at most gets 4K transcoded).
  */
 @OptIn(UnstableApi::class)
 object DeviceCaps {
@@ -29,12 +27,12 @@ object DeviceCaps {
 
     /**
      * Enumerates the codecs on first use (slow on low-end sticks): call off the main thread.
-     * [limitToDisplay]: also cap the height at the display's (TVs, where a bigger video is wasted).
-     * Phones and tablets scale any decodable video to the surface, so only the decoder limits them
-     * and the user's quality setting decides the rest.
+     * The display does not limit the height: any decodable video is scaled to the surface, and a TV
+     * device may name only the 1080p mode its interface is drawn in while it shows video in 4K. The
+     * user's quality setting decides the rest.
      */
-    fun current(context: Context, limitToDisplay: Boolean = true): PlaybackCaps =
-        CodecSupport.caps(decoders(), passthrough(context), maxHeight(context, limitToDisplay), dvDecoderProfiles())
+    fun current(context: Context): PlaybackCaps =
+        CodecSupport.caps(decoders(), passthrough(context), decoderHeight()?.takeIf { it >= MIN_PLAUSIBLE_HEIGHT }, dvDecoderProfiles())
 
     @Volatile
     private var dvProfiles: Set<Int>? = null
@@ -53,19 +51,6 @@ object DeviceCaps {
                 }
             }
     }.getOrDefault(emptySet()).also { dvProfiles = it }
-
-    /**
-     * The tallest H.264/HEVC hardware decode and, with [limitToDisplay], at most the display's tallest
-     * mode (its short side). Unknown or implausible values (below 720) mean no limit.
-     */
-    private fun maxHeight(context: Context, limitToDisplay: Boolean): Int? {
-        val display = if (limitToDisplay) context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) else null
-        val displayHeight = display?.supportedModes
-            ?.maxOfOrNull { minOf(it.physicalWidth, it.physicalHeight) }
-            ?.takeIf { it >= MIN_PLAUSIBLE_HEIGHT }
-        val decoderHeight = decoderHeight()?.takeIf { it >= MIN_PLAUSIBLE_HEIGHT }
-        return listOfNotNull(displayHeight, decoderHeight).minOrNull()
-    }
 
     /**
      * The tallest standard size (2160 or 1080 lines, landscape) a hardware H.264/HEVC decoder

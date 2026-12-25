@@ -104,7 +104,7 @@ class PhoneOwnMarkTest {
                     appScope = app.appScope,
                     itemId = itemId,
                     resume = mode,
-                    options = VideoPlayerOptions(limitToDisplay = false),
+                    options = VideoPlayerOptions(),
                     pendingWrites = app.pendingWrites,
                     waysSource = app.ways,
                 ) as T
@@ -188,7 +188,7 @@ class PhoneOwnMarkTest {
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T = VideoPlayerViewModel(
-                    app, client, app.appScope, movie, ResumeMode.Resume, VideoPlayerOptions(limitToDisplay = false), app.pendingWrites,
+                    app, client, app.appScope, movie, ResumeMode.Resume, VideoPlayerOptions(), app.pendingWrites,
                     asksOwnMark = false,
                 ) as T
             },

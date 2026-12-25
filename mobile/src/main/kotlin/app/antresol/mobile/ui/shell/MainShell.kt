@@ -272,7 +272,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     val playVideoMarkShown: (Long, ResumeMode) -> Unit = { id, mode -> VideoPlayerActivity.start(context, id, mode, asksOwnMark = false) }
     // A way may pick a quality by what the phone shows: only its decoder limits it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
-        withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(context.applicationContext, limitToDisplay = false).maxHeight }.getOrNull() }
+        withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(context.applicationContext).maxHeight }.getOrNull() }
     }
     val playWay: (WayPlayback) -> Unit = { playback -> VideoPlayerActivity.startWay(context, WayTicket.put(playback)) }
     val watchChannel: (Channel, ChannelFilter) -> Unit = { channel, filter -> LivePlayerActivity.start(context, channel.id, filter) }

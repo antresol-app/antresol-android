@@ -241,6 +241,8 @@
     <string name="tv_channel_list">Channel List</string>
     <string name="tv_on_air_until">On air until %1$s</string>
     <string name="track_cleaned_toggle">Clean voice-over</string>
+    <string name="track_dialogue">Enhance dialogue</string>
+    <string name="track_dialogue_preparing">Being prepared</string>
     <string name="track_cleaned">Cleaned</string>
     <!-- LAN discovery on the "Connect to your server" screens -->
     <string name="server_subtitle_discovery">Choose a server found on your network, or enter the address of the computer running Antresol.</string>

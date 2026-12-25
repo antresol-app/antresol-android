@@ -312,7 +312,7 @@ private fun PlayingOverlay(viewModel: PlayerViewModel, onExit: () -> Unit) {
     // controls are hidden.
     // The tracks inside an addon's stream and its «Audio & source…» join the server's lists, so the menus are
     // never missing (a stream that lists nothing still has its own tracks) nor empty.
-    val audioChoice = viewModel.audioTracks.size > 1 || viewModel.hasExtraAudioMenu
+    val audioChoice = viewModel.audioTracks.size > 1 || viewModel.dialogue != null || viewModel.hasExtraAudioMenu
     val subtitleChoice = viewModel.subtitleTracks.isNotEmpty() || viewModel.hasExtraSubtitleMenu
     val picker = viewModel.ways.pickerState()
     val exit by rememberUpdatedState(onExit)

@@ -49,7 +49,26 @@ data class PlayRequest(
     val audioSrc: String? = null,
     val replaceSession: String? = null,
     val burnSubtitle: Int? = null,
+    /** «Усиление диалогов», one of [EnhanceDialogue]; an older server ignores it. */
+    val enhanceDialogue: String? = null,
 )
+
+/** Values of [PlayRequest.enhanceDialogue]: the profile's choice, or on or off, which the server keeps as the profile's. */
+object EnhanceDialogue {
+    const val AUTO = "auto"
+    const val ON = "on"
+    const val OFF = "off"
+}
+
+/** The switch «Усиление диалогов» of the track that plays. */
+@Serializable
+data class DialogueState(
+    val on: Boolean = false,
+    val state: String = "",
+) {
+    /** On, but the track plays as it is until the server has isolated its speech. */
+    val isPreparing: Boolean get() = on && state == "preparing"
+}
 
 /** Values of [PlayResponse.mode]. */
 object PlayMode {
@@ -75,6 +94,8 @@ data class PlayResponse(
     val burnedSubtitle: Int? = null,
     /** The recap, intro and credits of the file (file time, seconds); empty on older servers. */
     val segments: List<PlaySegment> = emptyList(),
+    /** Null: the track cannot be enhanced, or an older server. */
+    val dialogue: DialogueState? = null,
 ) {
     val isHls: Boolean get() = mode != PlayMode.DIRECT
 

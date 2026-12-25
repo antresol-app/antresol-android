@@ -2,6 +2,7 @@ package app.antresol.core.playback
 
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
+import app.antresol.core.model.EnhanceDialogue
 import app.antresol.core.model.PlayRequest
 import app.antresol.core.model.PlayResponse
 import app.antresol.core.model.PlaybackCaps
@@ -64,6 +65,9 @@ class VideoSession(
     var audioSrc: String? = null
         private set
 
+    /** «Усиление диалогов» sent with every open (see [EnhanceDialogue]). */
+    var dialogue: String = EnhanceDialogue.AUTO
+
     var source: VideoSource? = null
         private set
 
@@ -88,6 +92,7 @@ class VideoSession(
             audioIndex = audioIndex,
             audioSrc = audioSrc?.takeIf { it.isNotEmpty() },
             replaceSession = session,
+            enhanceDialogue = dialogue,
         )
         val play = api.play(fileId, request)
         // The server already replaced the old session: from here on, this player holds the new one.

@@ -241,6 +241,8 @@
     <string name="tv_channel_list">Список каналов</string>
     <string name="tv_on_air_until">В эфире до %1$s</string>
     <string name="track_cleaned_toggle">Очищенный перевод</string>
+    <string name="track_dialogue">Усиление диалогов</string>
+    <string name="track_dialogue_preparing">Готовится</string>
     <string name="track_cleaned">Очищено</string>
     <!-- Поиск серверов в локальной сети -->
     <string name="server_subtitle_discovery">Выберите сервер, найденный в вашей сети, или введите адрес компьютера, на котором работает Antresol.</string>

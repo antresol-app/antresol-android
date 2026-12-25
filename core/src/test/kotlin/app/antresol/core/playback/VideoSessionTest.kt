@@ -1,10 +1,12 @@
 package app.antresol.core.playback
 
+import app.antresol.core.model.EnhanceDialogue
 import app.antresol.core.model.PlayRequest
 import app.antresol.core.model.PlayResponse
 import app.antresol.core.model.PlaybackCaps
 import app.antresol.core.model.Quality
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,6 +55,26 @@ class VideoSessionTest {
         assertEquals(Quality.P720, api.requests[2].quality)
         assertEquals(2, api.requests[2].audioIndex)
         assertEquals(4_000, session.source!!.timeline.startMs)
+    }
+
+    @Test
+    fun theDialogueSwitchGoesWithEveryOpen() = runTest {
+        val api = FakeApi()
+        val session = VideoSession(api, fileId = 7, caps = PlaybackCaps.EXOPLAYER_BASELINE)
+        session.open(startMs = 0)
+        session.dialogue = EnhanceDialogue.ON
+        session.open(startMs = 10_000)
+        session.open(startMs = 20_000, audioIndex = 2)
+        assertEquals(listOf("auto", "on", "on"), api.requests.map { it.enhanceDialogue })
+    }
+
+    @Test
+    fun theDialogueStateOfAnAnswer() {
+        val json = Json { ignoreUnknownKeys = true }
+        fun state(dialogue: String) = json.decodeFromString<PlayResponse>("""{"mode":"direct","url":"/x"$dialogue}""").dialogue
+        assertNull(state(""))
+        assertEquals(true, state(""","dialogue":{"on":true,"state":"preparing"}""")!!.isPreparing)
+        assertEquals(false, state(""","dialogue":{"on":true,"state":"later","n":1}""")!!.isPreparing)
     }
 
     @Test

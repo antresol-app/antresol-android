@@ -40,6 +40,8 @@ import app.antresol.core.family.OwnMarkStart
 import app.antresol.core.family.returnToOwnMark
 import app.antresol.core.family.familyApi
 import app.antresol.core.model.AudioTrack
+import app.antresol.core.model.DialogueState
+import app.antresol.core.model.EnhanceDialogue
 import app.antresol.core.model.AutoSkip
 import app.antresol.core.model.AutoSkipRequest
 import app.antresol.core.model.FamilyMember
@@ -315,6 +317,9 @@ open class VideoPlayerViewModel(
 
     /** The audio menu with «Очищенный перевод» as a switch on the chosen voice (see [AudioMenu.cleanedSwitch]). */
     val audioMenu: AudioMenu.CleanedSwitch get() = AudioMenu.cleanedSwitch(source?.play?.audio.orEmpty(), selectedAudioIndex)
+
+    /** «Усиление диалогов» of the track that plays; null: no switch. */
+    val dialogue: DialogueState? get() = source?.play?.dialogue
     val subtitleTracks: List<SubTrack> get() = source?.play?.subtitles.orEmpty().filter { it.url != null }
     val quality: String get() = source?.play?.quality?.selected?.ifEmpty { null } ?: Quality.AUTO
 
@@ -1284,6 +1289,13 @@ open class VideoPlayerViewModel(
     fun selectAudio(track: AudioTrack) {
         if (track.index == selectedAudioIndex) return
         reopen(currentFileMs(), audioIndex = track.index, audioSrc = track.src.ifEmpty { null })
+    }
+
+    /** «Усиление диалогов» on or off: the same place, mixed anew. */
+    fun changeDialogue(on: Boolean) {
+        val current = session ?: return
+        current.dialogue = if (on) EnhanceDialogue.ON else EnhanceDialogue.OFF
+        reopen(currentFileMs())
     }
 
     fun selectQuality(value: String) {

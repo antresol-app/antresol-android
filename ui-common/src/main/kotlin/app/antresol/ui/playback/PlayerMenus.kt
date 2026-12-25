@@ -65,6 +65,13 @@ fun playerMenu(menu: PlayerMenu, viewModel: VideoPlayerViewModel): PlayerMenuCon
                 m.toggle?.let { t ->
                     MenuOption(resources.getString(R.string.track_cleaned_toggle), t.on, badge = null) { viewModel.selectAudio(t.target) }
                 },
+                viewModel.dialogue?.let { d ->
+                    MenuOption(
+                        resources.getString(R.string.track_dialogue),
+                        d.on,
+                        detail = if (d.isPreparing) resources.getString(R.string.track_dialogue_preparing) else null,
+                    ) { viewModel.changeDialogue(!d.on) }
+                },
             )
             // A stream an addon serves lists no tracks in its answer: the ones inside the stream itself.
             val own = if (viewModel.audioTracks.isEmpty() && viewModel.streamAudio.size > 1) {

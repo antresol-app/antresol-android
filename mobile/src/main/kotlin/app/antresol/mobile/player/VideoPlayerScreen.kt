@@ -332,7 +332,7 @@ private fun Controls(
         // Top: back, title, track menus, «Продолжить на TV» and picture-in-picture.
         PlayerTopBar(onExit, title = { TitleBlock(viewModel.item) }, modifier = Modifier.align(Alignment.TopCenter)) {
             val audioMenu = remember(viewModel.source) { viewModel.audioMenu }
-            if (audioMenu.rows.size > 1 || audioMenu.toggle != null || viewModel.hasExtraAudioMenu) {
+            if (audioMenu.rows.size > 1 || audioMenu.toggle != null || viewModel.dialogue != null || viewModel.hasExtraAudioMenu) {
                 RoundIconButton(AntresolIcons.Audio, stringResource(UiR.string.detail_audio), { onTouch(); onMenu(PlayerMenu.Audio) }, glass = true, size = 44.dp, iconSize = 22.dp)
             }
             if (viewModel.subtitleTracks.isNotEmpty() || viewModel.hasExtraSubtitleMenu) {
@@ -608,7 +608,10 @@ internal fun PlayerMenuSheet(content: PlayerMenuContent, onDismiss: () -> Unit) 
                     Box(Modifier.size(22.dp)) {
                         if (option.selected) Icon(AntresolIcons.Check, contentDescription = null, tint = AntresolColors.Accent)
                     }
-                    Text(option.label, style = Antresol.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Text(option.label, style = Antresol.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        option.detail?.let { Text(it, style = Antresol.typography.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
                     option.badge?.let { badge -> CleanedBadge(badge) }
                 }
             }

@@ -153,9 +153,21 @@ internal fun baseLayerFirst(format: Format, infos: List<MediaCodecInfo>): List<M
 
 private val BASE_LAYER_DV_PROFILES = setOf(8, 9, 10)
 
-/** The profile of a Dolby Vision codecs string (`dvhe.08.06`, `dav1.10.09`), null if none. */
+/**
+ * The profile of a Dolby Vision codecs string, null if none: `dvhe.08.06` as a stream names it, or
+ * `hev1.08.06`, as ExoPlayer names a file's own track with a base layer.
+ */
 internal fun dvProfile(codecs: String?): Int? =
     codecs?.split(',')?.firstNotNullOfOrNull { c ->
         val parts = c.trim().split('.')
-        if (parts.size >= 2 && parts[0].lowercase() in setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")) parts[1].toIntOrNull() else null
+        when (parts[0].lowercase()) {
+            in DV_CODECS -> parts.getOrNull(1)?.toIntOrNull()
+            // plain HEVC, AVC and AV1 strings (`hvc1.2.4.L153.B0`) never have just two two-digit numbers
+            in BASE_LAYER_CODECS ->
+                if (parts.size == 3 && parts.drop(1).all { p -> p.length == 2 && p.all(Char::isDigit) }) parts[1].toInt() else null
+            else -> null
+        }
     }
+
+private val DV_CODECS = setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
+private val BASE_LAYER_CODECS = setOf("hev1", "hvc1", "avc1", "avc3", "av01")

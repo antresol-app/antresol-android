@@ -12,12 +12,22 @@ object AntresolShapes {
     val sheet = RoundedCornerShape(20.dp)
     val pill = RoundedCornerShape(percent = 50)
     val badge = RoundedCornerShape(6.dp)
+    val smallLogo = RoundedCornerShape(4.dp)
 }
 
 /** Focus and motion tokens: focused controls scale 1.07, cards lift 1.04, ease-out `cubic-bezier(.22,1,.36,1)`. */
 object AntresolMotion {
     const val FOCUS_SCALE = 1.07f
     const val CARD_FOCUS_SCALE = 1.04f
+
+    /** Small pills and links (TV). */
+    const val SMALL_FOCUS_SCALE = 1.05f
+
+    /** Wide rows and panels, which a larger scale would push past their edges (TV). */
+    const val PANEL_FOCUS_SCALE = 1.02f
+
+    /** Full-width list rows (TV). */
+    const val ROW_FOCUS_SCALE = 1.01f
     val easeOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     const val FAST_MS = 160
     const val MEDIUM_MS = 260

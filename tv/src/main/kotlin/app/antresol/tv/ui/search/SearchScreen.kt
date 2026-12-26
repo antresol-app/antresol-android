@@ -320,8 +320,8 @@ private fun BrowseTile(target: BrowseTarget, onClick: () -> Unit, modifier: Modi
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         ) {
-            Text(stringResource(target.label), style = Antresol.typography.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(target.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+            Text(stringResource(target.label), style = Antresol.typography.title, color = AntresolColors.OnMedia, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Icon(target.icon, contentDescription = null, tint = AntresolColors.OnMedia, modifier = Modifier.size(20.dp))
         }
     }
 }

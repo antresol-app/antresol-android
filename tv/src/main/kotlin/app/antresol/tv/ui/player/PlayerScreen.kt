@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -113,7 +114,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(AntresolColors.Letterbox),
     ) {
         VideoSurface(viewModel.player)
         when (phase) {
@@ -150,7 +151,7 @@ internal fun VideoSurface(player: Player, keepLastFrame: Boolean = false) {
                 isFocusable = false
                 descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(AndroidColor.BLACK)
+                setShutterBackgroundColor(AntresolColors.Letterbox.toArgb())
                 setKeepContentOnPlayerReset(keepLastFrame)
                 setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 subtitleView?.apply {
@@ -158,8 +159,8 @@ internal fun VideoSurface(player: Player, keepLastFrame: Boolean = false) {
                     setFractionalTextSize(0.052f)
                     setStyle(
                         CaptionStyleCompat(
-                            AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AndroidColor.BLACK, null,
+                            AntresolColors.OnMedia.toArgb(), AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AntresolColors.Scrim.toArgb(), null,
                         ),
                     )
                 }
@@ -180,7 +181,7 @@ private fun Backdrop(item: ItemDetail?, content: @Composable () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.45f)),
+                .background(AntresolColors.Scrim.copy(alpha = 0.45f)),
         )
         content()
     }
@@ -618,7 +619,7 @@ private fun TransportControls(
         Box(
             Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+                .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.75f), Color.Transparent)))
                 .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 32.dp, bottom = 48.dp),
         ) {
             title()
@@ -629,7 +630,7 @@ private fun TransportControls(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.65f), 1f to Color.Black.copy(alpha = 0.92f)))
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to AntresolColors.Scrim.copy(alpha = 0.65f), 1f to AntresolColors.Scrim.copy(alpha = 0.92f)))
                 .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 96.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -719,7 +720,7 @@ private fun UpNextOverlay(phase: PlayerPhase.UpNext, onPlayNow: () -> Unit, onCa
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
             .padding(horizontal = ScreenPaddingH, vertical = 48.dp),
         contentAlignment = Alignment.BottomEnd,
     ) {

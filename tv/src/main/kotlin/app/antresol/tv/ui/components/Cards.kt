@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -179,7 +178,7 @@ fun CardSurface(
             focusedBorder = Border(BorderStroke(2.5.dp, AntresolColors.Label), inset = 0.dp, shape = outline),
         ),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.25f), elevation = 16.dp),
+            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.25f), elevation = 16.dp),
         ),
         content = content,
     )

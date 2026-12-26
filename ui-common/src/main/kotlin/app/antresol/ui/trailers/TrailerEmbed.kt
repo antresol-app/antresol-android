@@ -1,7 +1,6 @@
 package app.antresol.ui.trailers
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
@@ -20,10 +19,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.antresol.core.api.ServerLanguage
 import java.util.Locale
+import app.antresol.ui.theme.AntresolColors
 
 /**
  * Trailers of servers that do not play them themselves (no `play`: public servers, trailers off):
@@ -296,7 +297,7 @@ fun TrailerEmbedView(state: TrailerEmbedState, modifier: Modifier = Modifier) {
             factory = { context ->
                 WebView(context).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    setBackgroundColor(Color.BLACK)
+                    setBackgroundColor(AntresolColors.Letterbox.toArgb())
                     isFocusable = false
                     isFocusableInTouchMode = false
                     settings.javaScriptEnabled = true

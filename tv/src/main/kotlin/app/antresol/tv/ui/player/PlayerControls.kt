@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
@@ -168,7 +167,7 @@ internal fun PlayerIconButton(icon: ImageVector, label: String, onClick: () -> U
                 pressedContentColor = AntresolColors.LabelInverse,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.White.copy(alpha = 0.35f), 12.dp)),
+            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.35f), 12.dp)),
         ) {
             Icon(
                 imageVector = icon,

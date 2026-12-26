@@ -457,7 +457,7 @@ internal fun ProfileTile(
                 focusedBorder = Border(BorderStroke(3.dp, AntresolColors.Label), inset = 4.dp, shape = CircleShape),
             ),
             glow = ClickableSurfaceDefaults.glow(
-                focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.3f), elevation = 18.dp),
+                focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.3f), elevation = 18.dp),
             ),
         ) {
             ProfileAvatar(

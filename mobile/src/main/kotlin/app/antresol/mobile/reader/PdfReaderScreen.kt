@@ -51,6 +51,7 @@ import app.antresol.mobile.ui.components.GlassIconButton
 import app.antresol.mobile.ui.components.LoadingView
 import app.antresol.mobile.ui.components.MobileIcons
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolColors
 import kotlinx.coroutines.launch
 
 /**
@@ -59,7 +60,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun PdfReaderScreen(viewModel: PdfReaderViewModel, onBack: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         when (val state = viewModel.state) {
             LoadState.Loading -> ReaderStateBox(onBack) { LoadingView() }
             is LoadState.Failed -> ReaderStateBox(onBack) {
@@ -110,7 +111,7 @@ private fun PdfPages(book: PdfBook, viewModel: PdfReaderViewModel, onBack: () ->
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.85f), Color.Transparent)))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -123,7 +124,7 @@ private fun PdfPages(book: PdfBook, viewModel: PdfReaderViewModel, onBack: () ->
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -143,7 +144,7 @@ private fun PdfPage(document: PdfDocument, index: Int, widthPx: Int) {
             .widthIn(max = 900.dp)
             .fillMaxWidth()
             .aspectRatio(document.aspectRatios[index].coerceIn(0.2f, 5f))
-            .background(Color.White),
+            .background(AntresolColors.Paper),
     ) {
         bitmap?.let {
             Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxSize())

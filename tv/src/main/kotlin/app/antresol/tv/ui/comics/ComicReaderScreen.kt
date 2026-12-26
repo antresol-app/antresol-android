@@ -116,7 +116,7 @@ private fun Reader(volume: ComicVolume, viewModel: ComicReaderViewModel, onOpenV
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AntresolColors.Letterbox)
             .focusRequester(focus)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -189,7 +189,7 @@ private fun PageOverlay(volume: ComicVolume, page: Int) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 1f to AntresolColors.Scrim.copy(alpha = 0.85f)))
             .padding(horizontal = 48.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -214,7 +214,7 @@ private fun EndOfVolume(volume: ComicVolume, onNext: () -> Unit, onExit: () -> U
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.7f)),
+            .background(AntresolColors.Scrim.copy(alpha = 0.7f)),
         contentAlignment = Alignment.Center,
     ) {
         Column(

@@ -26,6 +26,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
 /**
@@ -65,7 +66,7 @@ fun SegmentedPills(
                     .onFocusChanged { if (selectOnFocus && it.isFocused && !selected) onSelect(index) },
                 shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
                 colors = choicePillColors(selected),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+                scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
             ) {
                 Box(Modifier.align(Alignment.Center).padding(horizontal = 16.dp)) {
                     Text(

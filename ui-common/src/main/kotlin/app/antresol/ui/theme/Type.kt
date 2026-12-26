@@ -71,3 +71,33 @@ data class AntresolTypography(
         )
     }
 }
+
+/** Sizes one element of its own has, outside the type scale; each is used with a style of [AntresolTypography]. */
+object AntresolTextSizes {
+    /** The wordmark on the splash screen. */
+    val splashWordmark = 52.sp
+
+    /** TV: the name beside the brand tile in the top navigation, and the line of its now-playing pill. */
+    val tvBrand = 17.sp
+    val tvNowPlayingPill = 13.sp
+
+    /** TV: the programme's title at the head of the Channels page. */
+    val tvChannelHeadline = 26.sp
+
+    /** TV: the space between the letters of a sign-in code. */
+    val tvCodeTracking = 6.sp
+
+    /** TV: the diagnostics log, small enough for whole lines to fit. */
+    val tvLog = 8.sp
+    val tvLogLine = 11.sp
+
+    /** Phone: the label under a tab of the bottom bar. */
+    val phoneTabLabel = 10.sp
+    val phoneTabLabelLine = 12.sp
+
+    /** Phone: the title of a tab's header. */
+    val phoneTabTitle = 21.sp
+
+    /** Phone: the seconds inside a skip button. */
+    val phoneSkipSeconds = 10.sp
+}

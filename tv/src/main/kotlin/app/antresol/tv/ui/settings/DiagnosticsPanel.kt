@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -36,13 +35,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import app.antresol.tv.R as TvR
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.components.QrCodeImage
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolTextSizes
 import kotlinx.coroutines.launch
 
 /**
@@ -66,7 +65,7 @@ internal fun DiagnosticsPanel(report: suspend (maxChars: Int) -> String, onDismi
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Column(
@@ -85,7 +84,7 @@ internal fun DiagnosticsPanel(report: suspend (maxChars: Int) -> String, onDismi
                 }
                 Text(
                     text = full.orEmpty(),
-                    style = Antresol.typography.caption.copy(fontFamily = FontFamily.Monospace, fontSize = 8.sp, lineHeight = 11.sp),
+                    style = Antresol.typography.caption.copy(fontFamily = FontFamily.Monospace, fontSize = AntresolTextSizes.tvLog, lineHeight = AntresolTextSizes.tvLogLine),
                     color = AntresolColors.LabelSecondary,
                     modifier = Modifier
                         .weight(1f)

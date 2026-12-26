@@ -48,6 +48,7 @@ import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.playback.PlaybackUnavailableException
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.trailers.EmbedPhase
 import app.antresol.ui.trailers.TrailerEmbedState
 import app.antresol.ui.trailers.TrailerEmbedView
@@ -70,7 +71,7 @@ fun TrailerPlayerScreen(viewModel: TrailerPlayerViewModel, onExit: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onForeground() }
     val phase = viewModel.phase
     LaunchedEffect(phase) { if (phase == TrailerPhase.Finished) onExit() }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         VideoSurface(viewModel.player)
         when (phase) {
             TrailerPhase.Loading -> LoadingState(viewModel.name, onExit)
@@ -92,7 +93,7 @@ fun TrailerEmbedScreen(trailerKey: String, name: String, onExit: () -> Unit) {
     val state = remember(trailerKey) { TrailerEmbedState(trailerKey) }
     val phase = state.phase
     LaunchedEffect(phase) { if (phase == EmbedPhase.Finished) onExit() }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         // By the window's shape, not the device's orientation: a tablet may show the activity upright.
         val landscape = maxWidth > maxHeight
         Box(
@@ -160,7 +161,7 @@ private fun PlayingLayer(viewModel: TrailerPlayerViewModel, onExit: () -> Unit) 
             Box(Modifier.align(Alignment.Center)) { Spinner() }
         }
         AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+            Box(Modifier.fillMaxSize().background(AntresolColors.Scrim.copy(alpha = 0.35f))) {
                 TopBar(viewModel.name, onExit, Modifier.align(Alignment.TopCenter))
                 Row(
                     modifier = Modifier.align(Alignment.Center),
@@ -184,7 +185,7 @@ private fun PlayingLayer(viewModel: TrailerPlayerViewModel, onExit: () -> Unit) 
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.75f))))
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                 ) {
@@ -209,7 +210,7 @@ private fun TopBar(name: String, onExit: () -> Unit, modifier: Modifier = Modifi
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.7f), Color.Transparent)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -229,7 +230,7 @@ private fun TopBar(name: String, onExit: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 private fun LoadingState(name: String, onExit: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag(TrailerTags.LOADING)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox).testTag(TrailerTags.LOADING)) {
         TopBar(name, onExit)
         Box(Modifier.align(Alignment.Center)) { Spinner() }
     }
@@ -237,7 +238,7 @@ private fun LoadingState(name: String, onExit: () -> Unit) {
 
 @Composable
 private fun FailedState(name: String, error: Throwable, onRetry: () -> Unit, onExit: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag(TrailerTags.FAILED)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox).testTag(TrailerTags.FAILED)) {
         TopBar(name, onExit)
         Box(Modifier.align(Alignment.Center).padding(24.dp)) { FailedPanel(error, onRetry = onRetry, onBack = onExit) }
     }

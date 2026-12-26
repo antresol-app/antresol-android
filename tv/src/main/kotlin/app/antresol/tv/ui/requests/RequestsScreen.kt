@@ -61,6 +61,7 @@ import app.antresol.ui.requests.requestStatusIcon
 import app.antresol.ui.requests.requestStatusLabel
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
 /** A titled group of requests on the page. */
@@ -249,7 +250,7 @@ private fun RequestRow(request: KidRequest, line: String, admin: Boolean, onClic
         modifier = modifier.fillMaxWidth().testTag("request-row"),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
         colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.ROW_FOCUS_SCALE),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
 import android.util.Log
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.tvprovider.media.tv.PreviewChannel
 import androidx.tvprovider.media.tv.PreviewChannelHelper
@@ -14,6 +15,7 @@ import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
 import app.antresol.tv.MainActivity
 import app.antresol.tv.R
+import app.antresol.ui.theme.AntresolColors
 
 /** What the tile is when launched: a plain `VIEW` of the deep link with the install's [nonce], addressed to this app only. */
 internal fun HomeLink.intent(context: Context, nonce: String): Intent =
@@ -231,6 +233,6 @@ class TvProviderStore(
         const val TAG = "HomeChannels"
         const val CHANNEL_KEY = "antresol-new-in-library"
         const val LOGO_PX = 256
-        const val LOGO_BACKGROUND = 0xFF111114.toInt()
+        val LOGO_BACKGROUND = AntresolColors.LauncherArt.toArgb()
     }
 }

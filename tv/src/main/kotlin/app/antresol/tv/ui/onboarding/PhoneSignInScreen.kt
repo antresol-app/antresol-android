@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Text
 import app.antresol.core.api.MediaUrls
@@ -40,6 +39,7 @@ import app.antresol.ui.R as UiR
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.tryRequestFocus
+import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.userMessage
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.QrCodeImage
@@ -200,7 +200,7 @@ internal fun CodeAndStatus(
     } else {
         Text(
             text = pending?.let { PairCode.display(it.code) } ?: "——— ———",
-            style = Antresol.typography.heroTitle.copy(letterSpacing = 6.sp),
+            style = Antresol.typography.heroTitle.copy(letterSpacing = AntresolTextSizes.tvCodeTracking),
             color = if (pending != null) AntresolColors.Label else AntresolColors.LabelTertiary,
             maxLines = 1,
             modifier = Modifier.testTag("pair-code"),

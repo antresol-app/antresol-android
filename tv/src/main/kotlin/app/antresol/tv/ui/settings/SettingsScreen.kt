@@ -75,6 +75,7 @@ import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.format.TrackLabels
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -585,7 +586,7 @@ private fun SettingRow(label: String, value: String, onClick: () -> Unit, modifi
         modifier = modifier.fillMaxWidth(),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
         colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.ROW_FOCUS_SCALE),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

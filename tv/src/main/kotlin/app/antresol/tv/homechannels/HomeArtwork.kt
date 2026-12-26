@@ -8,6 +8,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import androidx.compose.ui.graphics.toArgb
+import app.antresol.ui.theme.AntresolColors
 
 /**
  * Where the pictures of the home screen are kept, and how they are named.
@@ -48,7 +50,7 @@ object ArtworkEncoder {
     /** A 16:9 tile is at most 960 px wide on a 4K TV; a poster is shorter than that. */
     const val MAX_SIDE = 960
     private const val QUALITY = 85
-    private const val BACKGROUND = 0xFF111114.toInt()
+    private val BACKGROUND = AntresolColors.LauncherArt.toArgb()
 
     /** The largest power of two to divide both sides by while the longer side stays at least [maxSide]. */
     fun sampleSize(width: Int, height: Int, maxSide: Int = MAX_SIDE): Int {

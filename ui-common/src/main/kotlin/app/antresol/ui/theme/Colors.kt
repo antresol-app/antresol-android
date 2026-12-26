@@ -32,6 +32,24 @@ object AntresolColors {
     val GlassLight = Color(0xFF282830).copy(alpha = 0.60f)
     val GlassBorder = Color(0x14FFFFFF)
 
+    /** Behind video, comic and book pages: the screen around the picture. */
+    val Letterbox = Color(0xFF000000)
+
+    /** Darkens artwork and video under text and panels; used with an alpha. */
+    val Scrim = Color(0xFF000000)
+
+    /** Pure white on artwork, generated tiles, switches and subtitles. */
+    val OnMedia = Color(0xFFFFFFFF)
+
+    /** The soft glow around a focused TV control; used with an alpha. */
+    val FocusGlow = Color(0xFFFFFFFF)
+
+    /** A page of a PDF book. */
+    val Paper = Color(0xFFFFFFFF)
+
+    /** Behind the pictures the TV app draws for the home screen (channel logos, artwork). */
+    val LauncherArt = Color(0xFF111114)
+
     val BrandStart = Color(0xFF3A1C8C)
     val BrandEnd = Color(0xFF9B2FC9)
 }

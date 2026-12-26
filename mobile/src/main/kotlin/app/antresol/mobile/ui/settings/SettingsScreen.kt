@@ -442,7 +442,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
             checked = checked,
             onCheckedChange = null,
             modifier = Modifier.minimumInteractiveComponentSize(),
-            colors = SwitchDefaults.colors(checkedTrackColor = AntresolColors.Green, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(checkedTrackColor = AntresolColors.Green, checkedThumbColor = AntresolColors.OnMedia),
         )
     }
 }

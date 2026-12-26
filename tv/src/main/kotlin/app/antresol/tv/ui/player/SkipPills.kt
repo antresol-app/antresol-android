@@ -167,7 +167,7 @@ private fun CountdownPill(text: String, fill: Float, onClick: () -> Unit, modifi
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
         border = ClickableSurfaceDefaults.border(),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.35f), elevation = 12.dp),
+            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
         ),
     ) {
         Box(Modifier.matchParentSize().clip(AntresolShapes.pill)) {
@@ -175,7 +175,7 @@ private fun CountdownPill(text: String, fill: Float, onClick: () -> Unit, modifi
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fill.coerceIn(0f, 1f))
-                    .background(Color.Black.copy(alpha = 0.18f)),
+                    .background(AntresolColors.Scrim.copy(alpha = 0.18f)),
             )
         }
         Row(

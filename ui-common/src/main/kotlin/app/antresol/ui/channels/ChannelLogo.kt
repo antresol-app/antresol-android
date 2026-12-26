@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.compositionLocalOf
@@ -20,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -134,7 +134,7 @@ fun ChannelTile(name: String, height: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(width = height * CHANNEL_LOGO_ASPECT, height = height)
-            .clip(if (height >= 32.dp) AntresolShapes.badge else LogoShapeSmall)
+            .clip(if (height >= 32.dp) AntresolShapes.badge else AntresolShapes.smallLogo)
             .background(gradient)
             .testTag("channel-initials"),
     ) {
@@ -142,7 +142,7 @@ fun ChannelTile(name: String, height: Dp, modifier: Modifier = Modifier) {
             channelInitials(name),
             maxLines = 1,
             style = TextStyle(
-                color = Color.White,
+                color = AntresolColors.OnMedia,
                 fontSize = with(LocalDensity.current) { (height * 0.44f).toSp() },
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -152,4 +152,3 @@ fun ChannelTile(name: String, height: Dp, modifier: Modifier = Modifier) {
     }
 }
 
-private val LogoShapeSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)

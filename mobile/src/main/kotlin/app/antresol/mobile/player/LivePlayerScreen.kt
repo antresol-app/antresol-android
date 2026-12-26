@@ -222,7 +222,7 @@ fun LivePlayerScreen(
         Box(
             size
                 .fillMaxWidth()
-                .background(Color.Black)
+                .background(AntresolColors.Letterbox)
                 .testTag("live-surface")
                 .pointerInput(fullscreen) {
                     detectTapGestures(onTap = {
@@ -249,7 +249,7 @@ fun LivePlayerScreen(
                 },
         ) {
             VideoSurface(viewModel.player, keepLastFrame = true)
-            Box(Modifier.fillMaxSize().alpha(scrim).background(Color.Black))
+            Box(Modifier.fillMaxSize().alpha(scrim).background(AntresolColors.Letterbox))
             val ready = stream is LiveStream.Ready && !viewModel.awaitingPicture
             AnimatedVisibility(
                 visible = overlays && !guide && (controls || viewModel.paused),
@@ -304,7 +304,7 @@ fun LivePlayerScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AntresolColors.Letterbox)
             .then(if (fullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
     ) {
         // The picture: the first child in both layouts, so the video view survives a rotation.
@@ -389,8 +389,8 @@ internal fun LiveControls(
     val button = if (ui.fullscreen) 44.dp else 40.dp
     val insets = if (ui.fullscreen) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(if (ui.fullscreen) 120.dp else 72.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
-        Box(Modifier.fillMaxWidth().height(if (ui.fullscreen) 140.dp else 80.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+        Box(Modifier.fillMaxWidth().height(if (ui.fullscreen) 120.dp else 72.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.6f), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().height(if (ui.fullscreen) 140.dp else 80.dp).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.75f)))))
         Row(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().then(insets).padding(horizontal = side, vertical = if (ui.fullscreen) 14.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,

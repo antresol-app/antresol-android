@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -116,7 +115,7 @@ private fun CountdownPill(text: String, fill: Float, onClick: () -> Unit, modifi
                 Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(fill.coerceIn(0f, 1f))
-                    .background(Color.Black.copy(alpha = 0.18f)),
+                    .background(AntresolColors.Scrim.copy(alpha = 0.18f)),
             )
         }
         Row(

@@ -119,7 +119,7 @@ fun OptionsPanel(
                 if (event.type == KeyEventType.KeyUp) onDismiss()
                 true
             }
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
         // On the right, where the settings and the player open their choices; [fromStart] on the left
         // (a list to pick from next to the channel list it filters).
         contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
@@ -198,7 +198,7 @@ private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier 
         modifier = modifier.fillMaxWidth().then(if (option.selected) Modifier.semantics { selected = true } else Modifier),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
         colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.PANEL_FOCUS_SCALE),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -307,7 +307,7 @@ fun RoundIconButton(
                 disabledContentColor = AntresolColors.LabelTertiary,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.White.copy(alpha = 0.35f), 12.dp)),
+            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.35f), 12.dp)),
         ) {
             Icon(
                 imageVector = icon,
@@ -345,7 +345,7 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
             pressedContainerColor = AntresolColors.LabelSecondary,
             pressedContentColor = AntresolColors.LabelInverse,
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
     ) {
         Text(
             text = text,
@@ -396,7 +396,7 @@ fun TextFieldPanel(
                 if (event.type == KeyEventType.KeyUp) onDismiss()
                 true
             }
-            .background(Color.Black.copy(alpha = 0.5f)),
+            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Column(

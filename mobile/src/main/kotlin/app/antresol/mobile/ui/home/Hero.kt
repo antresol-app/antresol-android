@@ -60,6 +60,7 @@ import app.antresol.ui.image.rememberArtworkTint
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
+import app.antresol.ui.theme.AntresolMotion
 import coil.compose.AsyncImage
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -104,7 +105,7 @@ fun Hero(
             while (true) {
                 delay(ROTATE_EVERY_MS)
                 if (!pager.isScrollInProgress) {
-                    pager.animateScrollToPage((pager.currentPage + 1) % cards.size, animationSpec = tween(600))
+                    pager.animateScrollToPage((pager.currentPage + 1) % cards.size, animationSpec = tween(AntresolMotion.SLOW_MS))
                 }
             }
         }

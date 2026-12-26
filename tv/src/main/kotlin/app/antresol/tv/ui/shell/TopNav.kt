@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
@@ -71,7 +70,9 @@ import app.antresol.ui.components.LogoTile
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolTextSizes
 import kotlinx.coroutines.delay
 
 /**
@@ -137,7 +138,7 @@ fun TopNav(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             LogoTile(size = 30.dp)
-            Text(stringResource(R.string.brand_name), style = Antresol.typography.title.copy(fontSize = 17.sp))
+            Text(stringResource(R.string.brand_name), style = Antresol.typography.title.copy(fontSize = AntresolTextSizes.tvBrand))
         }
         Row(
             modifier = Modifier
@@ -208,7 +209,7 @@ private fun NowPlayingChip(title: String, active: Boolean, onClick: () -> Unit) 
             pressedContentColor = AntresolColors.LabelInverse,
         ),
         border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = AntresolShapes.pill)),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
     ) {
         Row(
             modifier = Modifier
@@ -220,7 +221,7 @@ private fun NowPlayingChip(title: String, active: Boolean, onClick: () -> Unit) 
             EqualizerBars(active, LocalContentColor.current)
             Text(
                 title,
-                style = Antresol.typography.caption.copy(fontSize = 13.sp),
+                style = Antresol.typography.caption.copy(fontSize = AntresolTextSizes.tvNowPlayingPill),
                 color = LocalContentColor.current,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -293,7 +294,7 @@ private fun SettingsButton(onClick: () -> Unit) {
         ),
         border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = CircleShape)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.White.copy(alpha = 0.3f), 10.dp)),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.3f), 10.dp)),
     ) {
         Icon(
             imageVector = AntresolIcons.Settings,
@@ -328,7 +329,7 @@ private fun AvatarButton(userName: String, avatar: String, photoUrl: String?, on
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, AntresolColors.Label), inset = 2.dp, shape = CircleShape),
         ),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(Color.White.copy(alpha = 0.3f), 10.dp)),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.3f), 10.dp)),
     ) {
         ProfileAvatar(name = userName, avatar = avatar, size = 34.dp, photoUrl = photoUrl)
     }
@@ -349,7 +350,7 @@ private fun NavPill(
         modifier = modifier.height(32.dp).semantics { this.selected = selected || context },
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = choicePillColors(selected || context),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
     ) {
         Box(
             modifier = Modifier

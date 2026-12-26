@@ -472,7 +472,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AntresolColors.Letterbox)
             .onPreviewKeyEvent(onKey)
             .focusRequester(rootFocus)
             .focusable(),
@@ -483,7 +483,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
             Modifier
                 .fillMaxSize()
                 .alpha(scrim)
-                .background(Color.Black),
+                .background(AntresolColors.Letterbox),
         )
         AnimatedVisibility(
             visible = bannerShown,
@@ -626,7 +626,7 @@ internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, channel
     Row(
         Modifier
             .fillMaxHeight()
-            .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.95f), 0.8f to Color.Black.copy(alpha = 0.85f), 1f to Color.Transparent)),
+            .background(Brush.horizontalGradient(0f to AntresolColors.Scrim.copy(alpha = 0.95f), 0.8f to AntresolColors.Scrim.copy(alpha = 0.85f), 1f to Color.Transparent)),
     ) {
         Column(
             Modifier.fillMaxHeight().width(CategoryColumnWidth + ScreenPaddingH).padding(start = ScreenPaddingH - 12.dp, top = 36.dp),
@@ -675,7 +675,7 @@ private fun ChannelBanner(viewModel: LivePlayerViewModel, actions: List<LiveActi
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to Color.Black.copy(alpha = 0.7f), 1f to Color.Black.copy(alpha = 0.95f)))
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.25f to AntresolColors.Scrim.copy(alpha = 0.7f), 1f to AntresolColors.Scrim.copy(alpha = 0.95f)))
             .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 112.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -893,7 +893,7 @@ internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, 
         modifier = Modifier
             .fillMaxHeight()
             .width(GuidePanelWidth + startPadding + 12.dp)
-            .background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.92f), 0.85f to Color.Black.copy(alpha = 0.8f), 1f to Color.Transparent))
+            .background(Brush.horizontalGradient(0f to AntresolColors.Scrim.copy(alpha = 0.92f), 0.85f to AntresolColors.Scrim.copy(alpha = 0.8f), 1f to Color.Transparent))
             .padding(start = startPadding, top = 36.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

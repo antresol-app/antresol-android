@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -95,6 +94,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolTextSizes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -549,7 +549,7 @@ private fun TvChannelRow(
             .semantics { contentDescription = description },
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
         colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.PANEL_FOCUS_SCALE),
     ) {
         val content = LocalContentColor.current
         Row(
@@ -666,7 +666,7 @@ private fun ProgrammeCard(channel: Channel, nowMs: Long, modifier: Modifier = Mo
         ) {
             if (program != null) {
                 programFacts(program).takeIf { it.isNotEmpty() }?.let { Text(it.uppercase(), style = Antresol.typography.eyebrow) }
-                Text(program.title, style = Antresol.typography.pageTitle.copy(fontSize = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(program.title, style = Antresol.typography.pageTitle.copy(fontSize = AntresolTextSizes.tvChannelHeadline), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (program.subtitle.isNotBlank()) {
                     Text(program.subtitle, style = Antresol.typography.sectionTitle, color = AntresolColors.LabelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

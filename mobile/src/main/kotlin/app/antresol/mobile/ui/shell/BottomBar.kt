@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import app.antresol.mobile.ui.components.focusClickable
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolTextSizes
 
 /** Height of the floating bar itself (without the system navigation bar). */
 val BottomBarHeight = 64.dp
@@ -53,7 +54,7 @@ val BottomBarHeight = 64.dp
 private val TabMinWidth = 36.dp
 
 /** Tab labels: 10 sp Medium without tracking, so six labels fit a 360 dp phone in full. */
-private val TabLabelStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+private val TabLabelStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = AntresolTextSizes.phoneTabLabel, lineHeight = AntresolTextSizes.phoneTabLabelLine, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
 
 /** Vertical space the bar takes from the content: the bar plus its bottom margin. */
 val BottomBarSpace = BottomBarHeight + 24.dp

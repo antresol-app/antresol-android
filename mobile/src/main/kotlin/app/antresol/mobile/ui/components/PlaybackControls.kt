@@ -39,12 +39,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.antresol.mobile.R
 import app.antresol.ui.components.opticalOffset
 import app.antresol.ui.format.Durations
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolTextSizes
 
 /**
  * A thin white scrubber with elapsed and remaining time under it. While the thumb is dragged the
@@ -261,7 +261,7 @@ fun SkipSecondsButton(
         )
         Text(
             seconds.toString(),
-            style = Antresol.typography.caption.copy(color = AntresolColors.Label, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+            style = Antresol.typography.caption.copy(color = AntresolColors.Label, fontSize = AntresolTextSizes.phoneSkipSeconds, fontWeight = FontWeight.Bold),
             modifier = Modifier.padding(top = 2.dp),
         )
     }

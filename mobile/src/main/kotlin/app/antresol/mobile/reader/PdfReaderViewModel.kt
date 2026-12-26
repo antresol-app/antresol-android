@@ -1,9 +1,9 @@
 package app.antresol.mobile.reader
 
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.viewModelScope
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
@@ -11,6 +11,7 @@ import app.antresol.core.reading.ComicProgress
 import app.antresol.core.reading.PageProgressSaver
 import app.antresol.ui.LoadState
 import app.antresol.ui.LoadViewModel
+import app.antresol.ui.theme.AntresolColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -56,7 +57,7 @@ class PdfDocument(file: File) : Closeable {
             renderer.openPage(index).use { page ->
                 val (width, height) = pdfRenderSize(page.width, page.height, widthPx, maxPagePixels)
                 Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
-                    bitmap.eraseColor(Color.WHITE)
+                    bitmap.eraseColor(AntresolColors.Paper.toArgb())
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     rendered[index to widthPx] = bitmap
                     val keep = pdfCachedPages(heapBytes, rendered.values.maxOf { it.allocationByteCount.toLong() })

@@ -68,7 +68,7 @@ import kotlin.math.roundToInt
  */
 @Composable
 fun ComicReaderScreen(viewModel: ComicReaderViewModel, onBack: () -> Unit, onOpenVolume: (Long) -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         when (val state = viewModel.state) {
             LoadState.Loading -> ReaderStateBox(onBack) { LoadingView() }
             is LoadState.Failed -> ReaderStateBox(onBack) {
@@ -172,7 +172,7 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.85f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.85f), Color.Transparent)))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -188,7 +188,7 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -238,7 +238,7 @@ fun PageSlider(page: Int, count: Int, rtl: Boolean, onPage: (Int) -> Unit) {
 
 @Composable
 fun ReaderStateBox(onBack: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
             GlassIconButton(MobileIcons.ChevronLeft, stringResource(R.string.back), onBack)
         }

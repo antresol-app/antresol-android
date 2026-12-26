@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,7 +71,7 @@ fun PillButton(
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
         border = pillBorder(Border.None),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.35f), elevation = 12.dp),
+            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
         ),
     ) {
         Row(
@@ -146,10 +145,10 @@ fun ChoiceRow(
         modifier = modifier.fillMaxWidth().height(CHOICE_ROW_HEIGHT),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = pillColors(style),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
         border = pillBorder(Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = AntresolShapes.pill)),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = Color.White.copy(alpha = 0.35f), elevation = 12.dp),
+            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
         ),
     ) {
         Row(

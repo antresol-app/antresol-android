@@ -27,7 +27,14 @@ android {
     testOptions {
         // The words of a screen (FamilyTexts) are tested against the real string resources.
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "1g" }
+        unitTests.all {
+            it.maxHeapSize = "1g"
+            // PaletteTest reads the sources of every module: a change in any of them runs the tests again.
+            listOf("core", "ui-common", "tv", "mobile").forEach { module ->
+                it.inputs.files(rootProject.fileTree("$module/src/main") { include("**/*.kt", "**/*.xml") })
+                    .withPropertyName("paletteSources-$module").withPathSensitivity(PathSensitivity.RELATIVE)
+            }
+        }
     }
 }
 

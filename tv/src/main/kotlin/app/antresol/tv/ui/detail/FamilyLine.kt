@@ -26,6 +26,7 @@ import app.antresol.ui.family.FamilyTexts
 import app.antresol.ui.family.familyMenuOptions
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
 /**
@@ -51,7 +52,7 @@ fun FamilyLine(
             .testTag("family-line"),
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
         colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.CARD_FOCUS_SCALE),
     ) {
         FamilyLineContent(
             members = members,

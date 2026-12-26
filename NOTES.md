@@ -2405,3 +2405,10 @@ none of it and carries no WebRTC. Not verified on a device, with a real voice se
 - When to raise `LEVEL`: with the server's `minClientProto` (its docs/apps.md), when the server drops something the older
   apps need.
 
+## Palette
+
+Colours, type sizes, corner radii and focus scales are named in `ui-common/.../ui/theme`; both apps take them from there.
+`PaletteTest` (in `:ui-common:testDebugUnitTest`) reads every module's main sources and fails on a raw colour, `.sp` size
+or radius outside that package; what stays raw (icon outlines, alpha masks, the QR code, the setup web page, launcher and
+notification XML) is in its allow list with the reason. White, filled or outlined, is focus on the TV: a main button is a
+lighter fill at rest.

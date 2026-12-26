@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.toArgb
 import app.antresol.core.together.TogetherStatus
 import app.antresol.ui.together.TogetherController
 import kotlinx.coroutines.launch
@@ -125,7 +126,7 @@ fun VideoPlayerScreen(
         LaunchedEffect(sendToTv, viewModel.source, viewModel.currentWay) { sendToTv.load() }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         VideoSurface(viewModel.player)
         if (inPictureInPicture) return@Box
         when (phase) {
@@ -166,7 +167,7 @@ internal fun VideoSurface(player: Player, keepLastFrame: Boolean = false) {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(AndroidColor.BLACK)
+                setShutterBackgroundColor(AntresolColors.Letterbox.toArgb())
                 setKeepContentOnPlayerReset(keepLastFrame)
                 setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 subtitleView?.apply {
@@ -174,8 +175,8 @@ internal fun VideoSurface(player: Player, keepLastFrame: Boolean = false) {
                     setFractionalTextSize(0.055f)
                     setStyle(
                         CaptionStyleCompat(
-                            AndroidColor.WHITE, AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
-                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AndroidColor.BLACK, null,
+                            AntresolColors.OnMedia.toArgb(), AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT,
+                            CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, AntresolColors.Scrim.toArgb(), null,
                         ),
                     )
                 }
@@ -328,7 +329,7 @@ private fun Controls(
     onTouch: () -> Unit,
     onScrubbing: (Boolean) -> Unit,
 ) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Scrim.copy(alpha = 0.35f))) {
         // Top: back, title, track menus, «Продолжить на TV» and picture-in-picture.
         PlayerTopBar(onExit, title = { TitleBlock(viewModel.item) }, modifier = Modifier.align(Alignment.TopCenter)) {
             val audioMenu = remember(viewModel.source) { viewModel.audioMenu }
@@ -398,7 +399,7 @@ private fun Controls(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.75f))))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
@@ -432,7 +433,7 @@ internal fun PlayerTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.7f), Color.Transparent)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -465,7 +466,7 @@ private fun TitleBlock(item: ItemDetail?, modifier: Modifier = Modifier) {
 /** Loading, resume and error states: the title over black with a back button. */
 @Composable
 private fun Overlay(item: ItemDetail?, onExit: () -> Unit, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Scrim.copy(alpha = 0.6f))) {
         Row(
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -547,7 +548,7 @@ private fun UpNextPanel(phase: PlayerPhase.UpNext, onPlayNow: () -> Unit, onCanc
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.BottomEnd,

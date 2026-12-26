@@ -20,12 +20,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.antresol.mobile.R as MobileR
 import app.antresol.ui.R
 import app.antresol.ui.components.LogoTile
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolTextSizes
 
 /** Who is signed in, for the avatar in the tab header, and what tapping it does. */
 data class HeaderProfile(val name: String, val avatar: String?, val photoUrl: String?, val onClick: () -> Unit)
@@ -47,7 +47,7 @@ fun TabHeader(modifier: Modifier = Modifier) {
         LogoTile(size = 30.dp)
         Text(
             text = stringResource(R.string.brand_name),
-            style = Antresol.typography.sectionTitle.copy(fontSize = 21.sp),
+            style = Antresol.typography.sectionTitle.copy(fontSize = AntresolTextSizes.phoneTabTitle),
         )
         Spacer(Modifier.weight(1f))
         if (profile != null) {

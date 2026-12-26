@@ -65,7 +65,7 @@ fun KeyPanel(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f)),
+            .background(AntresolColors.Scrim.copy(alpha = 0.55f)),
         contentAlignment = Alignment.CenterEnd,
     ) {
         // The tick has no words: the choice in force is said as selected.

@@ -19,10 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.antresol.ui.R
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolGradients
+import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.theme.AntresolTheme
 
 /** The launch splash: brand gradient (160°) with the logo mark and the wordmark. */
@@ -38,7 +38,7 @@ fun BrandSplash(modifier: Modifier = Modifier, markSize: Dp = 120.dp) {
         LogoMark(size = markSize)
         Text(
             text = stringResource(R.string.brand_name),
-            style = Antresol.typography.heroTitle.copy(fontSize = 52.sp, fontWeight = FontWeight.Bold),
+            style = Antresol.typography.heroTitle.copy(fontSize = AntresolTextSizes.splashWordmark, fontWeight = FontWeight.Bold),
         )
     }
 }

@@ -39,6 +39,7 @@ import app.antresol.ui.R
 import app.antresol.ui.playback.PlaybackUnavailableException
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.trailers.EmbedPhase
 import app.antresol.ui.trailers.TrailerEmbedState
 import app.antresol.ui.trailers.TrailerEmbedView
@@ -127,7 +128,7 @@ private fun TrailerFrame(onExit: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AntresolColors.Letterbox)
             .onPreviewKeyEvent { event ->
                 if (event.key != Key.Back) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyUp) onExit()
@@ -140,7 +141,7 @@ private fun TrailerFrame(onExit: () -> Unit, content: @Composable () -> Unit) {
 
 @Composable
 private fun LoadingState(name: String) {
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag(TrailerTags.LOADING)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox).testTag(TrailerTags.LOADING)) {
         TitleBar(name)
         Spinner()
     }
@@ -148,7 +149,7 @@ private fun LoadingState(name: String) {
 
 @Composable
 private fun FailedState(name: String, error: Throwable, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black).testTag(TrailerTags.FAILED)) {
+    Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox).testTag(TrailerTags.FAILED)) {
         TitleBar(name)
         ErrorView(error, onRetry = onRetry)
     }
@@ -160,7 +161,7 @@ private fun TitleBar(name: String) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+            .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.75f), Color.Transparent)))
             .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 32.dp, bottom = 48.dp),
     ) {
         TrailerTitle(name)

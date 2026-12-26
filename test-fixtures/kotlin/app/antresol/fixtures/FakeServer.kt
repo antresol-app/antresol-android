@@ -156,6 +156,9 @@ class FakeServer {
     /** Delay of `GET /api/items/{id}` answers, to land them mid-transition. */
     @Volatile var itemDelayMs: Long = 0
 
+    /** The series page has the longest header: an original title and an overview of more lines than fit. */
+    @Volatile var longHeader = false
+
     private val images = ConcurrentHashMap<String, ByteArray>()
 
     /** The JSON `GET /api/music/tracks/{id}/lyrics` answers for every track; null: the track has none (404). */
@@ -950,7 +953,7 @@ class FakeServer {
         SERIES_ID -> """
             {"id":$SERIES_ID,"kind":"series","title":"The Test Show","year":2021,"poster":"/api/images/local/$SERIES_ID/poster",
              ${if (addons || animeSeasons) """"tmdbId":$SERIES_TMDB,""" else ""}
-             "backdrop":"/api/images/local/$SERIES_ID/backdrop"${logoField(SERIES_ID)},"overview":"A test series about testing things on a television.",
+             "backdrop":"/api/images/local/$SERIES_ID/backdrop"${logoField(SERIES_ID)},"overview":"${if (longHeader) "A test series about testing things on a television, told at length. ".repeat(8) else "A test series about testing things on a television."}"${if (longHeader) ""","originalTitle":"The Original Test Show"""" else ""},
              "genres":["Drama","Comedy"],"rating":"16+","cast":$CAST,
              "seasons":[
                {"id":${SERIES_ID + 1},"number":1,"title":"Season 1","episodes":[

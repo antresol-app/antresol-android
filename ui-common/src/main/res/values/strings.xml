@@ -61,6 +61,7 @@
     <string name="detail_season_number">Season %1$d</string>
     <string name="detail_episode_number">Episode %1$d</string>
     <string name="action_trailer">Trailer</string>
+    <string name="action_go_to_show">Go to Show</string>
     <string name="trailer_choose">Trailers</string>
     <string name="trailer_teaser">Teaser</string>
     <string name="trailer_no_app">Install the YouTube app to watch trailers.</string>

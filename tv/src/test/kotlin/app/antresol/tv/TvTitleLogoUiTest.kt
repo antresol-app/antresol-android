@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.components.TitleLogoSizes
 import app.antresol.tv.ui.shell.MainShell
 import app.antresol.ui.components.TitleArtTags
@@ -99,6 +100,20 @@ class TvTitleLogoUiTest {
         // The original of the logo, never the server's smaller JPEG copy.
         val asked = fake.requests.filter { it.contains("/logo") }
         assertTrue(asked.toString(), asked.isNotEmpty() && asked.none { it.contains('?') })
+    }
+
+    /** A tester's photo: a logo, a long overview and two lines of buttons pushed the top of the header behind the nav. */
+    @Test
+    fun aLongHeaderStartsUnderTheNav() {
+        fake.logos = true
+        fake.longHeader = true
+        start(logo)
+        openDetails()
+        waitFor(logo)
+        settle()
+        shot("logo-tv-title-page-long")
+        val top = compose.onAllNodes(androidx.compose.ui.test.hasText("SHOW"), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot.top / compose.density.density
+        assertTrue("the header starts at $top dp, behind the nav", top >= TopNavHeight.value)
     }
 
     @Test

@@ -149,6 +149,8 @@ data class VideoInfo(
     val ownMark: OwnMarkReturn? = null,
     /** The Family whose watching this profile's place here comes from, when it is known. */
     val viaFamily: String? = null,
+    /** The series of an episode (its page leads there); null for anything else. */
+    val seriesId: Long? = null,
 ) {
     val seasons: List<GuideSeason> get() = guide.seasons
 }
@@ -576,6 +578,7 @@ internal fun ItemDetail.videoInfo(
             else -> OwnMarkReturn.library(progress, id, seriesId = seriesId)
         },
         viaFamily = progress?.viaFamily?.name,
+        seriesId = seriesId?.takeIf { kind == Kind.EPISODE && it > 0 },
     )
 }
 

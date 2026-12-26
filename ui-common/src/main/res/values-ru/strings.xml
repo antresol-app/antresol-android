@@ -59,6 +59,7 @@
     <string name="detail_season_number">Сезон %1$d</string>
     <string name="detail_episode_number">Серия %1$d</string>
     <string name="action_trailer">Трейлер</string>
+    <string name="action_go_to_show">К сериалу</string>
     <string name="trailer_choose">Трейлеры</string>
     <string name="trailer_teaser">Тизер</string>
     <string name="trailer_no_app">Чтобы смотреть трейлеры, установите приложение YouTube.</string>

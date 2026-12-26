@@ -48,7 +48,13 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TvShellUiTest {
-    @get:Rule
+    /** A TV is never in touch mode: Android then gives the window's focus back the moment nothing has it. Set before the activity. */
+    @get:Rule(order = 0)
+    val remote = object : org.junit.rules.ExternalResource() {
+        override fun before() = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val fake = FakeServer()
@@ -725,6 +731,59 @@ class TvShellUiTest {
         shot("shell-shows-nav-focused")
         key(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue("focus left the nav for the grid", compose.onAllNodes(isFocused() and hasText("Shows"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    /**
+     * A tester's report: a series opened from a shelf of Home came up with focus on «Home» in the navigation, so Right
+     * went to Movies instead of along the page's buttons. While the page was loading (longer than the transition) nothing
+     * on it could hold focus, and the card that had it was gone with Home.
+     */
+    @Test
+    fun aPageOpenedFromAShelfNeverHandsFocusToTheNav() {
+        assertTrue("the test runs as with a finger", !compose.activity.window.decorView.isInTouchMode)
+        val problems = ArrayList<String>()
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 3) // «New Series», its first card
+        for (delay in listOf(0L, 300L, 1_500L)) {
+            compose.mainClock.autoAdvance = false
+            fake.itemDelayMs = delay
+            press(KeyEvent.KEYCODE_DPAD_CENTER)
+            var inNav = 0
+            repeat(200) {
+                runFor(16)
+                if (compose.onAllNodes(isFocused() and (hasText("Home") or hasAnyDescendant(hasText("Home"))), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) inNav++
+            }
+            compose.mainClock.autoAdvance = true
+            waitFor(hasTestTag("page/detail"))
+            val onPage = compose.onAllNodes(isFocused() and hasAnyAncestor(hasTestTag("page/detail")), useUnmergedTree = true).fetchSemanticsNodes().size
+            if (inNav > 0) problems += "delay $delay ms: the nav had focus for $inNav frames"
+            if (onPage == 0) problems += "delay $delay ms: nothing on the page has focus"
+            shot("shell-opened-from-shelf-$delay")
+            key(KeyEvent.KEYCODE_DPAD_RIGHT) // along the page's buttons, not to the next tab
+            assertFocusedText("Want to Watch")
+            fake.itemDelayMs = 0
+            key(KeyEvent.KEYCODE_BACK)
+            waitFor(isFocused() and (hasContentDescription("The Test Show") or hasAnyDescendant(hasContentDescription("The Test Show") or hasText("The Test Show"))))
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /** An episode's page leads to its series; opened from the series' page, back to that very page. */
+    @Test
+    fun anEpisodesPageLeadsToItsSeries() {
+        key(KeyEvent.KEYCODE_DPAD_DOWN) // Continue Watching, an episode
+        hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 30)
+        waitFor(hasTestTag("action-series"))
+        assertFocusedText("Play")
+        settleImages()
+        shot("shell-episode-page")
+        repeat(3) { if (compose.onAllNodes(isFocused() and hasTestTag("action-series"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        waitFor(isFocused() and hasTestTag("action-series"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Season 1"))
+        assertFocusedText("Resume S1 E2")
+        assertTrue(compose.onAllNodes(hasTestTag("action-series"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        key(KeyEvent.KEYCODE_BACK)
+        waitFor(isFocused() and hasTestTag("action-series"))
     }
 
     /** Item 7: no Books tab, no book scope or tiles in search. */

@@ -88,6 +88,7 @@ import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.ScreenPaddingH
+import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.components.canvasHeight
 import app.antresol.tv.ui.components.ShelfRow
 import app.antresol.tv.ui.components.TitleLogoSizes
@@ -139,6 +140,7 @@ private const val FAMILY_KEY = "action/family"
 
 /** Focus key of the Trailer button of a movie or series page. */
 private const val TRAILER_KEY = "action/trailer"
+private const val SERIES_KEY = "action/series"
 
 /** Focus keys of the ways' buttons: Play by a way when nothing of the library plays, the menu of the ways, a keep way. */
 private const val WAY_PRIMARY_KEY = "action/way-primary"
@@ -174,6 +176,8 @@ fun DetailScreen(
     onPlayWay: (WayPlayback) -> Unit = {},
     /** The title page was opened for something the library has: show the library's own page instead. */
     onOpenLibraryItem: (Card) -> Unit = {},
+    /** «К сериалу» on an episode's page. */
+    onOpenSeries: (seriesId: Long) -> Unit = {},
 ) {
     // Back from the player: progress, watched marks and the next episode changed.
     var resumedOnce by remember { mutableStateOf(false) }
@@ -194,7 +198,7 @@ fun DetailScreen(
                     model = state.value,
                     viewModel = viewModel,
                     audio = audio,
-                    actions = DetailActions(onOpen, onPlay, onNowPlaying, onRead, onClose, onTrailer, onPlayWay),
+                    actions = DetailActions(onOpen, onPlay, onNowPlaying, onRead, onClose, onTrailer, onPlayWay, onOpenSeries),
                     onScrolledToTop = onScrolledToTop,
                     canTakeFocus = canTakeFocus,
                     onPanelOpenChanged = onPanelOpenChanged,
@@ -213,6 +217,7 @@ private class DetailActions(
     val close: () -> Unit,
     val trailer: (Trailer, String) -> Unit,
     val playWay: (WayPlayback) -> Unit,
+    val openSeries: (Long) -> Unit,
 )
 
 /**
@@ -383,7 +388,8 @@ private fun DetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = headerHeight)
-                            .padding(horizontal = ScreenPaddingH, vertical = 32.dp),
+                            // A long header (logo, overview, two lines of buttons) starts under the nav, not behind it.
+                            .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = TopNavHeight, bottom = 32.dp),
                         contentAlignment = Alignment.BottomStart,
                     ) {
                         DetailHeader(model) {
@@ -396,6 +402,7 @@ private fun DetailContent(
                                     onPlay = onPlay,
                                     onToggleWatchlist = viewModel::toggleWatchlist,
                                     onToggleWatched = viewModel::toggleWatched,
+                                    onOpenSeries = video.seriesId?.let { id -> { actions.openSeries(id) } },
                                     request = viewModel.request?.takeIf { video.outsideLibrary && video.kidRequest != null },
                                     onAsk = { viewModel.request?.ask(KidAsk(kind = model.card.kind, tmdbId = video.tmdbId ?: 0, title = model.card.title)) },
                                     hasTrailer = viewModel.trailers.isNotEmpty(),
@@ -789,6 +796,8 @@ private fun VideoActions(
     onToggleWatched: () -> Unit,
     hasTrailer: Boolean,
     onTrailer: () -> Unit,
+    /** Opens the series of an episode's page; null anywhere else. */
+    onOpenSeries: (() -> Unit)? = null,
     ways: WaysRowState? = null,
     /** A kid's «Ask a Parent» of this title off the library (null: not a kid's page). */
     request: TitleRequest? = null,
@@ -873,6 +882,14 @@ private fun VideoActions(
                 icon = AntresolIcons.Recall,
                 enabled = !ownMarkBusy,
                 modifier = Modifier.remembersFocus(focus, OWN_MARK_KEY).testTag("action-own-mark"),
+            )
+        }
+        if (onOpenSeries != null) {
+            PillButton(
+                text = stringResource(R.string.action_go_to_show),
+                onClick = onOpenSeries,
+                icon = AntresolIcons.Tv,
+                modifier = Modifier.remembersFocus(focus, SERIES_KEY).testTag("action-series"),
             )
         }
         if (video.canWatchlist) {

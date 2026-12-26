@@ -1,10 +1,15 @@
 package app.antresol.tv.ui.shell
 
 import android.app.Activity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusTarget
 import app.antresol.tv.ui.components.LocalFocusMemories
 import app.antresol.tv.ui.components.FocusMemory
 import androidx.compose.ui.platform.LocalFocusManager
@@ -746,6 +751,11 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews) },
                         audio = audio,
                         onOpen = open,
+                        onOpenSeries = { seriesId ->
+                            // Opened from that series' page: back to it, rather than a second copy on top.
+                            val before = navController.previousBackStackEntry?.takeIf { it.destination.hasRoute(DetailRoute::class) }?.toRoute<DetailRoute>()
+                            if (before?.kind == Kind.SERIES && before.id == seriesId) navController.popBackStack() else navController.navigate(DetailRoute(Kind.SERIES, seriesId))
+                        },
                         onPlay = playFromPage,
                         onPlayWay = playWay,
                         onNowPlaying = nowPlaying,
@@ -907,6 +917,7 @@ private val LocalPageCanTakeFocus = staticCompositionLocalOf<() -> Boolean> { { 
 private class PageFocus {
     private val requesters = HashMap<String, FocusRequester>()
     private val memories = HashMap<String, MutableSet<FocusMemory>>()
+    private val holders = HashMap<String, FocusHolder>()
 
     /** Entries whose page holds focus now. */
     private val focused = HashSet<String>()
@@ -925,8 +936,9 @@ private class PageFocus {
      * composition is still being disposed (a transition reversed by Back), so each composition
      * registers its own objects and [release] only removes them if they are still the current ones.
      */
-    fun attach(entryId: String, requester: FocusRequester, pageMemories: MutableSet<FocusMemory>) {
+    fun attach(entryId: String, requester: FocusRequester, pageMemories: MutableSet<FocusMemory>, holder: FocusHolder) {
         requesters[entryId] = requester
+        holders[entryId] = holder
         memories[entryId] = pageMemories
     }
 
@@ -934,6 +946,7 @@ private class PageFocus {
         if (requesters[entryId] !== requester) return
         requesters.remove(entryId)
         memories.remove(entryId)
+        holders.remove(entryId)
         focused.remove(entryId)
     }
 
@@ -977,9 +990,50 @@ private class PageFocus {
      */
     fun ensureFocus(focusManager: FocusManager) {
         val id = currentEntryId ?: return
-        if (id in focused) return
+        if (id in focused && holders[id]?.focused != true) return
         enter(focusManager)
+        hold(id)
     }
+
+    /** Keeps focus on the page of [entryId] while nothing on it has it (see [FocusHolder]), unless the user is in the nav. */
+    fun hold(entryId: String) {
+        if (canTakeFocus(entryId) && entryId !in focused) holders[entryId]?.hold()
+    }
+}
+
+/**
+ * Holds a page's focus while the page has nothing to focus yet (it is loading). The card that opened the page goes away
+ * with the page before it, and on a TV (never in touch mode) Android then hands focus to the first element of the window:
+ * the navigation. The new page, which leaves the navigation alone while it has focus, never got it back, and Right went to
+ * the next tab instead of along the page's buttons. Invisible, not said by a screen reader, and out of the D-pad's way:
+ * only [hold] can focus it. It stands just under the navigation, so Up from it goes there and Down into the page.
+ */
+private class FocusHolder {
+    private val requester = FocusRequester()
+    private var open = false
+
+    var focused = false
+        private set
+
+    fun hold() {
+        open = true
+        try {
+            requester.requestFocus()
+        } catch (_: IllegalStateException) {
+            // Not attached yet.
+        } finally {
+            open = false
+        }
+    }
+
+    val modifier: Modifier = Modifier
+        .padding(top = TopNavHeight)
+        .fillMaxWidth()
+        .height(1.dp)
+        .focusRequester(requester)
+        .onFocusChanged { focused = it.isFocused }
+        .focusProperties { canFocus = open }
+        .focusTarget()
 }
 
 /**
@@ -1001,8 +1055,15 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
         val requester = remember { FocusRequester() }
         val pageMemories = remember { LinkedHashSet<FocusMemory>() }
         // Registered during composition, so the nav can enter the page from its first frame.
-        contentFocus.attach(entry.id, requester, pageMemories)
+        val holder = remember { FocusHolder() }
+        contentFocus.attach(entry.id, requester, pageMemories, holder)
         DisposableEffect(entry.id) { onDispose { contentFocus.release(entry.id, requester) } }
+        val current = contentFocus.currentEntryId == entry.id
+        LaunchedEffect(entry.id, current) {
+            // A frame for the page's own first element, when it has one already.
+            withFrameNanos { }
+            if (current) contentFocus.hold(entry.id)
+        }
         val gate = remember(entry.id) { { contentFocus.canTakeFocus(entry.id) } }
         // A tab's own page directly on the root: Back there is the shell's (see [PageFocus.onTabRootBack]).
         val tab = NavTab.entries.firstOrNull { entry.destination.hasRoute(it.route::class) }
@@ -1023,6 +1084,7 @@ private inline fun <reified T : Any> NavGraphBuilder.page(
                 }
                 .focusGroup(),
         ) {
+            Box(holder.modifier)
             CompositionLocalProvider(
                 LocalPageCanTakeFocus provides gate,
                 LocalFocusMemories provides pageMemories,

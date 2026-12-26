@@ -1998,7 +1998,7 @@ of the hung worker has `SDK 34 Main Thread` in `BlockingCoroutine.joinBlocking`,
 
 - **Rule:** in a UI test, a call into a session (or anything an activity or the root composable uses at the same time) goes through `runOnMainLooper` (test-fixtures), which
   runs it on the main dispatcher and waits by running the looper, with a limit of 30 s. A `runBlocking` is for `@Before` (no UI yet) and for objects no main-thread coroutine uses.
-- **Safety net:** the CI job has 45 minutes, the unit-test step 30 (it still uploads the reports when it times out), each Android module's test task 25 (`-Pantresol.testTimeoutMinutes=N`
+- **Safety net:** a CI test job has 40 minutes, its unit-test step 30 (it still uploads the reports when it times out), each Android module's test task 25 (`-Pantresol.testTimeoutMinutes=N`
   changes it), and the log has a `STARTED` line per test, so the last one names a hung test.
 
 ## UI tests that never get idle (22 December)

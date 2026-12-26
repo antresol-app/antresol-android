@@ -108,6 +108,8 @@ subprojects {
                 // "started" lines name the test that was running.
                 timeout.set(Duration.ofMinutes((findProperty("antresol.testTimeoutMinutes") as String?)?.toLong() ?: 25))
                 testLogging { events("started", "failed", "skipped") }
+                // CI runs a module's test classes in two JVMs (-Pantresol.testForks=2); one JVM otherwise.
+                (findProperty("antresol.testForks") as String?)?.let { maxParallelForks = it.toInt() }
             }
         }
     }

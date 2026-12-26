@@ -39,9 +39,11 @@ Both apps share one release setup in the root `build.gradle.kts`:
 
 ## CI (`.github/workflows/ci.yml`)
 
-- Every push and pull request: unit tests and debug builds.
-- Push to `main` and tags: also release APKs and AABs. Workflow artifacts: `debug-apks` (both debug APKs) and
-  `release` (release APKs, AABs and R8 mappings).
+- Every push and pull request: unit tests (a job each for the TV app, the phone app and the two libraries) and
+  debug builds.
+- Push to `main` and tags: also release APKs and AABs, a job for each app, side by side with the tests. Workflow
+  artifacts: `debug-apks` (both debug APKs) and `release` (release APKs, AABs and R8 mappings).
+- A tag does not repeat the tests when the run of `main` for the same commit was green.
 - Tags `v*` (for example `v1.0.0`): a GitHub Release with the release and debug APKs and the AABs, its notes taken
   from both apps' `fastlane/metadata/android/en-US/changelogs/1.txt` (`gh release create` with `GITHUB_TOKEN`, the job
   has `contents: write`).

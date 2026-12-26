@@ -275,7 +275,7 @@ fun listRowColors() = ClickableSurfaceDefaults.colors(
 )
 
 /**
- * A round transport button. [primary] is the big white Play/Pause; [active] marks a toggled
+ * A round transport button. [primary] is the big Play/Pause, of a lighter fill at rest (white is focus alone); [active] marks a toggled
  * mode (shuffle, repeat) with a white dot underneath.
  */
 @Composable
@@ -297,8 +297,8 @@ fun RoundIconButton(
             modifier = modifier.size(size).then(if (active) Modifier.semantics { selected = true } else Modifier),
             shape = ClickableSurfaceDefaults.shape(CircleShape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = if (primary) AntresolColors.Label.copy(alpha = 0.9f) else AntresolColors.Glass,
-                contentColor = if (primary) AntresolColors.LabelInverse else AntresolColors.Label,
+                containerColor = if (primary) AntresolColors.FillPrimary else AntresolColors.Glass,
+                contentColor = AntresolColors.Label,
                 focusedContainerColor = AntresolColors.Label,
                 focusedContentColor = AntresolColors.LabelInverse,
                 pressedContainerColor = AntresolColors.LabelSecondary,

@@ -3,41 +3,29 @@ package app.antresol.tv.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
-import androidx.tv.material3.Icon
-import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.core.playback.SkipNote
 import app.antresol.core.playback.SkipPill
 import app.antresol.core.playback.SkipSegments
 import app.antresol.tv.ui.components.PillButton
+import app.antresol.tv.ui.components.PillStyle
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
-import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 
 /** The skip state the playing overlay draws: the pill of the segment playing and the note of an automatic skip. */
@@ -137,56 +125,16 @@ internal fun SkipPills(skip: SkipOverlay, controlsVisible: Boolean, focus: Focus
                     onClick = skip.onWatchCredits,
                     modifier = Modifier.testTag(SkipTags.WATCH_CREDITS),
                 )
-                CountdownPill(
+                PillButton(
                     text = stringResource(R.string.player_next_episode),
-                    fill = pill.fill,
                     onClick = skip.onPress,
+                    icon = AntresolIcons.Play,
+                    style = PillStyle.Primary,
+                    progress = pill.fill,
                     modifier = Modifier.focusRequester(focus).testTag(SkipTags.NEXT),
                 )
             }
             null -> Unit
-        }
-    }
-}
-
-/** The white «Следующая серия» pill of [PillButton]'s look, darkening from the left as the countdown runs ([fill], 0…1). */
-@Composable
-private fun CountdownPill(text: String, fill: Float, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 44.dp),
-        shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = AntresolColors.Label.copy(alpha = 0.9f),
-            contentColor = AntresolColors.LabelInverse,
-            focusedContainerColor = AntresolColors.Label,
-            focusedContentColor = AntresolColors.LabelInverse,
-            pressedContainerColor = AntresolColors.LabelSecondary,
-            pressedContentColor = AntresolColors.LabelInverse,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-        border = ClickableSurfaceDefaults.border(),
-        glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
-        ),
-    ) {
-        Box(Modifier.matchParentSize().clip(AntresolShapes.pill)) {
-            Box(
-                Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fill.coerceIn(0f, 1f))
-                    .background(AntresolColors.Scrim.copy(alpha = 0.18f)),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(start = 20.dp, end = 26.dp, top = 11.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(AntresolIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current)
-            Text(text, style = Antresol.typography.button, color = LocalContentColor.current, maxLines = 1)
         }
     }
 }

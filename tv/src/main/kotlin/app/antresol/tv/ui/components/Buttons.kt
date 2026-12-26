@@ -1,9 +1,11 @@
 package app.antresol.tv.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +54,8 @@ fun PillButton(
     leading: (@Composable () -> Unit)? = null,
     /** What a screen reader says for a button of an [icon] alone (an empty [text]): the pill is then round. */
     contentDescription: String? = null,
+    /** 0…1 of the pill shaded from the left: a countdown that presses the button when it is full. */
+    progress: Float? = null,
 ) {
     val iconOnly = text.isEmpty() && icon != null
     Surface(
@@ -74,6 +79,17 @@ fun PillButton(
             focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
         ),
     ) {
+        if (progress != null) {
+            Box(Modifier.matchParentSize().clip(AntresolShapes.pill)) {
+                // The text's own colour, so it shows on the dark pill at rest and on the white one in focus.
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .background(LocalContentColor.current.copy(alpha = 0.18f)),
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .align(Alignment.Center)

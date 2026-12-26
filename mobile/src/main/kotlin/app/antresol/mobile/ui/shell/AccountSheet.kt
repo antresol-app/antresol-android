@@ -26,7 +26,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.antresol.core.api.MediaUrls
 import app.antresol.core.model.Me
 import app.antresol.core.session.StoredSession
 import app.antresol.mobile.R

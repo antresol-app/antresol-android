@@ -254,8 +254,6 @@ class PhoneRequestsUiTest {
     /** A card's title: its text, or its description when the card draws only the picture. */
     private fun titled(title: String) = hasText(title) or hasContentDescription(title)
 
-    private fun list() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst()
-
     private fun settle() {
         repeat(25) {
             Thread.sleep(40)

@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.antresol.mobile.R
 import app.antresol.mobile.ui.components.BackBar
 import app.antresol.mobile.ui.components.OpenedPoster
 import app.antresol.mobile.ui.components.PageGutter

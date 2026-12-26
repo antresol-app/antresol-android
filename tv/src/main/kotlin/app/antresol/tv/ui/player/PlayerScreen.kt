@@ -86,7 +86,6 @@ import app.antresol.ui.ways.pickerState
 import app.antresol.tv.ui.detail.WayStepPanel
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
-import app.antresol.ui.theme.AntresolShapes
 import kotlinx.coroutines.delay
 
 private const val CONTROLS_HIDE_MS = 5_000L

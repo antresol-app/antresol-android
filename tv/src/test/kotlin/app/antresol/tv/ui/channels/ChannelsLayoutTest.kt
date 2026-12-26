@@ -28,7 +28,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.api.MediaUrls
 import app.antresol.core.channels.ChannelFilter
-import app.antresol.core.model.Channel
 import app.antresol.core.model.ChannelEpg
 import app.antresol.core.model.ChannelList
 import app.antresol.tv.AntresolTvTheme

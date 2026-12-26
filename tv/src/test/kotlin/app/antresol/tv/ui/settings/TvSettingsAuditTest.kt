@@ -4,11 +4,9 @@ import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
@@ -46,9 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
  * Every TV settings page and side panel in both languages at 1920x1080 and at a 1.3 font scale, with D-pad
@@ -185,12 +181,6 @@ class TvSettingsAuditTest {
     private fun focusPanel(index: Int = 0) {
         val rows = compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag("options-panel")))
         rows[index].performSemanticsAction(SemanticsActions.RequestFocus)
-        settle()
-    }
-
-    private fun focusPanelRow(label: String) {
-        compose.onAllNodes(hasClickAction() and hasText(label) and hasAnyAncestor(hasTestTag("options-panel")))
-            .onFirst().performSemanticsAction(SemanticsActions.RequestFocus)
         settle()
     }
 

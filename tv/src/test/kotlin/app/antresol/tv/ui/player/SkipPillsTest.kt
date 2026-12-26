@@ -175,9 +175,6 @@ class SkipPillsTest {
         assertEquals(2, toggles)
     }
 
-    private fun focused(tag: String): Boolean =
-        compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Focused) == true
-
     private fun key(code: Int) {
         compose.runOnUiThread {
             compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))

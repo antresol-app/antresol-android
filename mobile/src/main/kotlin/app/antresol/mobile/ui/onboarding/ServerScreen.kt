@@ -37,7 +37,6 @@ import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.LogoTile
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
-import kotlinx.coroutines.launch
 
 /**
  * First launch (or "Change Server"): the servers found on the network ([finder]) above the address

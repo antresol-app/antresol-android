@@ -33,7 +33,6 @@ import app.antresol.core.playback.SkipNote
 import app.antresol.core.playback.SkipPill
 import app.antresol.core.playback.SkipSegments
 import app.antresol.tv.ui.components.PillButton
-import app.antresol.tv.ui.components.PillStyle
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol

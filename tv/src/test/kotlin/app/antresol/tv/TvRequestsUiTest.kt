@@ -298,20 +298,6 @@ class TvRequestsUiTest {
         }
     }
 
-    private fun hold(code: Int, repeats: Int) {
-        val down = android.os.SystemClock.uptimeMillis()
-        compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0)) }
-        for (i in 1..repeats) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.waitForIdle()
-            val flags = if (i == 1) KeyEvent.FLAG_LONG_PRESS else 0
-            compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(down, down + i * 50, KeyEvent.ACTION_DOWN, code, i, 0, -1, 0, flags)) }
-        }
-        compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(down, down + repeats * 50 + 50, KeyEvent.ACTION_UP, code, 0)) }
-        compose.waitForIdle()
-    }
-
     private fun settle() {
         repeat(20) {
             Thread.sleep(50)
@@ -327,10 +313,6 @@ class TvRequestsUiTest {
         Thread.sleep(150)
         ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
         compose.waitForIdle()
-    }
-
-    private fun assertFocusedDescription(description: String) {
-        waitFor(isFocused() and androidx.compose.ui.test.hasContentDescription(description))
     }
 
     private fun assertFocusedText(text: String) {

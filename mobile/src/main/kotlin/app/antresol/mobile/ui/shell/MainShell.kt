@@ -77,7 +77,6 @@ import app.antresol.ui.requests.PendingRequestsViewModel
 import app.antresol.ui.requests.RequestsViewModel
 import app.antresol.core.model.Channel
 import app.antresol.core.model.Kind
-import app.antresol.core.model.ShelfId
 import app.antresol.core.model.TitleRef
 import app.antresol.core.ways.WayTicket
 import app.antresol.core.ways.WayPlayback

@@ -79,8 +79,7 @@ class LivePlayerActivity : MobileActivity() {
     }
 
     private val canPictureInPicture: Boolean by lazy {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
 
     private val pipUpdater = object : Player.Listener {
@@ -228,12 +227,12 @@ class LivePlayerActivity : MobileActivity() {
     }
 
     private fun enterPictureInPicture() {
-        if (!canPictureInPicture || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!canPictureInPicture) return
         runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
     }
 
     private fun updatePictureInPictureParams() {
-        if (!canPictureInPicture || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !::viewModel.isInitialized) return
+        if (!canPictureInPicture || !::viewModel.isInitialized) return
         runCatching { setPictureInPictureParams(pictureInPictureParams()) }
     }
 

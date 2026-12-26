@@ -74,8 +74,7 @@ class VideoPlayerActivity : MobileActivity() {
     }
 
     private val canPictureInPicture: Boolean by lazy {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     }
 
     private val pipUpdater = object : Player.Listener {
@@ -222,7 +221,7 @@ class VideoPlayerActivity : MobileActivity() {
             viewModelFactory { initializer { PlayerTogether.create(app, client, viewModel) } },
         )[PlayerTogether::class.java]
         holder.mic.ask = micAsker
-        holder.controller.inPictureInPicture = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+        holder.controller.inPictureInPicture = isInPictureInPictureMode
         holder.controller.onEnded = { end ->
             viewModel.noticeText = getString(if (end == TogetherEnd.Ended) R.string.together_ended else R.string.together_left)
         }
@@ -315,12 +314,12 @@ class VideoPlayerActivity : MobileActivity() {
     }
 
     private fun enterPictureInPicture() {
-        if (!canPictureInPicture || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!canPictureInPicture) return
         runCatching { enterPictureInPictureMode(pictureInPictureParams()) }
     }
 
     private fun updatePictureInPictureParams() {
-        if (!canPictureInPicture || Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !::viewModel.isInitialized) return
+        if (!canPictureInPicture || !::viewModel.isInitialized) return
         runCatching { setPictureInPictureParams(pictureInPictureParams()) }
     }
 

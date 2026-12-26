@@ -127,7 +127,6 @@ class ServerIntegrationTest {
         if (firstPoster != null) assertEquals(200, client.status(firstPoster))
         val search = client.search(movies.items.first().title)
         assertTrue(search.library.any { it.id == movies.items.first().id })
-        client.libraryStatus()
     }
 
     @Test
@@ -154,7 +153,7 @@ class ServerIntegrationTest {
             assertEquals(200, client.status(client.urls.playback(hls.url, key)))
             client.hlsKeepalive(session)
             hls.subtitles.firstOrNull { it.url != null }?.let { sub ->
-                assertTrue(client.subtitleVtt(sub.url!!).startsWith("WEBVTT"))
+                assertTrue(client.subtitlePart(sub.url!!, asksAgain = false).text.startsWith("WEBVTT"))
             }
         } finally {
             client.hlsStop(session)
@@ -185,7 +184,7 @@ class ServerIntegrationTest {
         assertTrue(playlist.contains("#EXT-X-PLAYLIST-TYPE:VOD") && playlist.contains("mk="))
 
         // Subtitle cues move to player time.
-        val vtt = client.subtitleVtt(remux.play.subtitles.first { it.url != null }.url!!)
+        val vtt = client.subtitlePart(remux.play.subtitles.first { it.url != null }.url!!, asksAgain = false).text
         val shifted = WebVtt.shift(vtt, remux.timeline.subtitleOffsetMs)
         assertTrue(shifted.startsWith("WEBVTT"))
 
@@ -198,14 +197,14 @@ class ServerIntegrationTest {
 
         // Background: the session is stopped and a later open starts a fresh one.
         val current = requireNotNull(session.session)
-        session.suspendSession()
+        session.stopSession(requireNotNull(session.detachSession()))
         assertEquals(404, (runCatching { client.hlsKeepalive(current) }.exceptionOrNull() as? ApiException)?.status)
         val reopened = session.open(startMs = 25_000)
         try {
             assertTrue(reopened.isHls)
             client.hlsKeepalive(requireNotNull(session.session))
         } finally {
-            session.suspendSession()
+            session.stopSession(requireNotNull(session.detachSession()))
         }
     }
 

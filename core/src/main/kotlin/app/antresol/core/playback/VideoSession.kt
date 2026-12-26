@@ -123,11 +123,6 @@ class VideoSession(
         session = null
     }
 
-    /** Stops the HLS session now (the app went to background); [open] starts a new one later. */
-    suspend fun suspendSession() {
-        stopSession(detachSession() ?: return)
-    }
-
     /** Stops [id] (a session from [detachSession], or one opened by a cancelled request), best effort. */
     suspend fun stopSession(id: String) {
         try {

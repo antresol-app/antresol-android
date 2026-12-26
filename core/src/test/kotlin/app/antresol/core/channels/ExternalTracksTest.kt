@@ -74,20 +74,17 @@ class ExternalTracksTest {
         val ext = list.channels[1]
         assertFalse(own.external)
         assertNull(own.stream)
-        assertTrue(own.now!!.isLibraryItem)
         assertTrue(ext.external)
         assertEquals(listOf("http://a.example.test/live.m3u8", "http://b.example.test/live.m3u8"), ext.stream!!.sources.map { it.url })
         assertEquals("UA", ext.stream!!.sources[0].userAgent)
         assertEquals(listOf("web"), ext.stream!!.unsupported)
         assertEquals("external", ext.now!!.kind)
-        assertFalse(ext.now!!.isLibraryItem)
         assertEquals(900L, list.lastChannel)
 
         val epg = AntresolClient.json.decodeFromString<ChannelEpg>(
             """{"from":"a","to":"b","channels":[{"id":900,"number":100,"name":"Demo","external":true,"programs":[{"id":"x3-1","itemId":0,"kind":"external","title":"News"}]}]}""",
         )
         assertTrue(epg.channels.single().external)
-        assertFalse(epg.channels.single().programs.single().isLibraryItem)
     }
 }
 

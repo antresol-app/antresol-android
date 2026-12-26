@@ -27,9 +27,6 @@ object PlayerCensus {
     /** «players=2 videoPlayers=1 video=1 audio=1»: what is alive now (players of every kind, video players, decoders). */
     fun summary(): String = synchronized(lock) { "players=$players videoPlayers=$videoPlayers video=$videoDecoders audio=$audioDecoders" }
 
-    val livePlayers: Int get() = synchronized(lock) { players }
-    val liveVideoDecoders: Int get() = synchronized(lock) { videoDecoders }
-
     /** Counts [player] (named [kind] in the log) until it is released. */
     @OptIn(UnstableApi::class)
     fun attach(player: ExoPlayer, kind: String) {

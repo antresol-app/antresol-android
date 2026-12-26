@@ -91,16 +91,16 @@ class AntresolClientTest {
     @Test
     fun tvSignInModeOnlyTakesA404ForAnOlderServer() = runTest {
         enqueue("""{"tvRememberProfiles":true}""")
-        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Ask))
+        assertEquals(TvSignInMode.Remember, client.tvSignInModeOrNull())
         assertEquals("/api/auth/tv-signin", server.takeRequest().path)
         enqueue("""{"tvRememberProfiles":false}""")
-        assertEquals(TvSignInMode.Ask, client.tvSignInMode(TvSignInMode.Remember))
+        assertEquals(TvSignInMode.Ask, client.tvSignInModeOrNull())
         enqueue("""{"error":"not found"}""", 404)
-        assertEquals(TvSignInMode.Legacy, client.tvSignInMode(TvSignInMode.Remember))
+        assertEquals(TvSignInMode.Legacy, client.tvSignInModeOrNull())
         enqueue("""{"error":"no"}""", 500)
-        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Remember))
+        assertNull(client.tvSignInModeOrNull())
         enqueue("not json")
-        assertEquals(TvSignInMode.Remember, client.tvSignInMode(TvSignInMode.Remember))
+        assertNull(client.tvSignInModeOrNull())
     }
 
     @Test
@@ -468,7 +468,7 @@ class AntresolClientTest {
     fun subtitlesAreFetchedWithBearer() = runTest {
         client.token = "t"
         enqueue("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n")
-        val vtt = client.subtitleVtt("/api/subs/12/1000.vtt?src=b70596c2")
+        val vtt = client.subtitlePart("/api/subs/12/1000.vtt?src=b70596c2", asksAgain = false).text
         assertTrue(vtt.startsWith("WEBVTT"))
         val request = server.takeRequest()
         assertEquals("/api/subs/12/1000.vtt?src=b70596c2", request.path)
@@ -503,7 +503,7 @@ class AntresolClientTest {
         enqueue("WEBVTT\n")
         enqueue("WEBVTT\n")
         client.subtitlePart("/api/subs/12/6.vtt")
-        client.subtitleVtt("/api/subs/12/6.vtt") // one answer: held by the server until whole
+        client.subtitlePart("/api/subs/12/6.vtt", asksAgain = false) // one answer: held by the server until whole
         assertEquals("external-audio,subs-partial", server.takeRequest().getHeader("X-Vault-Caps"))
         // a request that does not ask again carries the usual one, which the client's own interceptor adds (slow calls too)
         assertEquals("external-audio", server.takeRequest().getHeader("X-Vault-Caps"))
@@ -528,7 +528,7 @@ class AntresolClientTest {
         try {
             other.enqueue(MockResponse().setBody("WEBVTT"))
             client.token = "tok"
-            assertEquals("WEBVTT", client.subtitleVtt(other.url("/subs/1.vtt").toString()))
+            assertEquals("WEBVTT", client.subtitlePart(other.url("/subs/1.vtt").toString(), asksAgain = false).text)
             assertNull(other.takeRequest().getHeader("Authorization"))
         } finally {
             other.shutdown()

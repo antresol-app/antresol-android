@@ -117,8 +117,8 @@ data class StreamSource(
 
 /**
  * One programme on a channel: a movie or an episode ([subtitle] like "S1 E5 · Episode 5"), or a
- * programme of an external channel's XMLTV guide (`kind` "external", [itemId] 0: no item page; see
- * [isLibraryItem]). Times are ISO 8601. [audio]/[subtitles] name the live stream's renditions really present in this programme
+ * programme of an external channel's XMLTV guide (`kind` "external", [itemId] 0: no item page).
+ * Times are ISO 8601. [audio]/[subtitles] name the live stream's renditions really present in this programme
  * (null = unknown, empty = none).
  */
 @Serializable
@@ -140,10 +140,6 @@ data class ChannelProgram(
     val audio: List<ProgramTrack>? = null,
     val subtitles: List<ProgramTrack>? = null,
 ) {
-    /** The programme is a library title with its own page (not an external guide entry). */
-    val isLibraryItem: Boolean
-        get() = itemId > 0 && kind != KIND_EXTERNAL
-
     /**
      * [start] and [end] as epoch milliseconds, or null when they cannot be read. Parsed once: the
      * guide asks for them for every programme on every pass.

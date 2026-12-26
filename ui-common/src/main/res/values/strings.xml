@@ -314,7 +314,6 @@
     <string name="request_find_title">Find and Ask</string>
     <string name="request_ask">Ask a Parent</string>
     <string name="request_asking">Asking…</string>
-    <string name="request_ask_for">Ask a parent for “%1$s”</string>
     <string name="request_pending">Waiting for an answer</string>
     <string name="request_approved">Approved — coming soon</string>
     <string name="request_in_library">Already in the library</string>

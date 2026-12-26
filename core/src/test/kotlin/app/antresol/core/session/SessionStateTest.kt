@@ -22,10 +22,6 @@ class SessionStateTest {
         assertEquals("t1b", state.tokenFor("srv", 1)?.token)
         assertEquals(2, state.saved.size)
 
-        state = state.switchedOut()
-        assertNull(state.active)
-        assertEquals(2, state.saved.size)
-
         state = state.signedIn(kid).forgotten("srv", 2)
         assertNull(state.active)
         assertNull(state.tokenFor("srv", 2))

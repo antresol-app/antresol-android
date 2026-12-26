@@ -91,14 +91,14 @@ class VideoSessionTest {
     }
 
     @Test
-    fun lostOrSuspendedSessionsAreNotReplaced() = runTest {
+    fun lostOrDetachedSessionsAreNotReplaced() = runTest {
         val api = FakeApi()
         val session = VideoSession(api, fileId = 7, caps = PlaybackCaps.EXOPLAYER_BASELINE)
         session.open(0)
         session.sessionLost()
         session.open(0)
         assertNull(api.requests[1].replaceSession)
-        session.suspendSession()
+        session.stopSession(requireNotNull(session.detachSession()))
         assertEquals(listOf("s2"), api.stopped)
         assertNull(session.session)
         session.open(0)

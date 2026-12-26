@@ -71,9 +71,6 @@ data class SessionState(
         saved = saved.filterNot { it.serverId == session.serverId && it.userId == session.userId } + session,
     )
 
-    /** Leaves the active profile but keeps its token for a quick switch back. */
-    fun switchedOut(): SessionState = copy(active = null)
-
     /** Forgets a token (after logout or a 401). */
     fun forgotten(serverId: String, userId: Long): SessionState = copy(
         active = active?.takeUnless { it.serverId == serverId && it.userId == userId },

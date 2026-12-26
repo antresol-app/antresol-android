@@ -178,12 +178,6 @@ class WaysCatalog(private val client: () -> AntresolClient?) : WaysSource {
         }
     }
 
-    /** What is known now, without asking; null before the first [get] of this session. */
-    fun peek(): AddonWays? {
-        val current = client() ?: return null
-        return if (key == keyOf(current)) cached else null
-    }
-
     /** The next [get] asks the server again. */
     override fun invalidate() {
         key = null

@@ -140,6 +140,3 @@ data class DeclineBody(val reason: String = "")
 
 /** How a profile's requests are told apart: the kind and the server's key of the title (`movie|tmdb:603`). */
 fun requestSlot(kind: String, key: String): String = "$kind|$key"
-
-/** [KidRequest.key] of a movie or series (the server's naming, so a title page can find its request). */
-fun tmdbRequestKey(tmdbId: Long): String = "tmdb:$tmdbId"

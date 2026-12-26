@@ -221,23 +221,3 @@ data class SearchResults(
         get() = library.isEmpty() && albums.isEmpty() && artists.isEmpty() && songs.isEmpty() &&
             audiobooks.isEmpty() && books.isEmpty() && comics.isEmpty()
 }
-
-/** `GET /api/library/status`. Counts are library totals. */
-@Serializable
-data class LibraryStatus(
-    val running: Boolean = false,
-    val queued: Boolean = false,
-    val startedAt: String? = null,
-    val finishedAt: String? = null,
-    val error: String? = null,
-    val movies: Int = 0,
-    val episodes: Int = 0,
-    val albums: Int = 0,
-    val tracks: Int = 0,
-    val books: Int = 0,
-    val audiobooks: Int = 0,
-    val comics: Int = 0,
-    val files: Int = 0,
-    val skipped: Int = 0,
-    val removed: Int = 0,
-)

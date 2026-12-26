@@ -313,7 +313,6 @@
     <string name="request_find_title">Найти и попросить</string>
     <string name="request_ask">Попросить у родителя</string>
     <string name="request_asking">Просим…</string>
-    <string name="request_ask_for">Попросить у родителя «%1$s»</string>
     <string name="request_pending">Ждёт ответа</string>
     <string name="request_approved">Одобрено — скоро появится</string>
     <string name="request_in_library">Уже в медиатеке</string>

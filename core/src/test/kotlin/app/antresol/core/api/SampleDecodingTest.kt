@@ -28,7 +28,6 @@ import app.antresol.core.model.HlsStatus
 import app.antresol.core.model.HomeResponse
 import app.antresol.core.model.InputInfo
 import app.antresol.core.model.ItemDetail
-import app.antresol.core.model.LibraryStatus
 import app.antresol.core.model.Lyrics
 import app.antresol.core.model.Me
 import app.antresol.core.model.MediaKey
@@ -117,7 +116,6 @@ class SampleDecodingTest {
         "item-trailers" to serializer<TrailerList>(),
         "items-movies" to serializer<Page<Card>>(),
         "items-series" to serializer<Page<Card>>(),
-        "library-status" to serializer<LibraryStatus>(),
         "me-devices" to serializer<DeviceSessions>(),
         "me" to serializer<Me>(),
         "music-album" to serializer<AlbumDetail>(),

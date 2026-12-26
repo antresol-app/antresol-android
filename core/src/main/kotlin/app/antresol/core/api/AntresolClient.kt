@@ -41,7 +41,6 @@ import app.antresol.core.model.KidAsk
 import app.antresol.core.model.KidCandidate
 import app.antresol.core.model.KidRequest
 import app.antresol.core.model.LastChannelRequest
-import app.antresol.core.model.LibraryStatus
 import app.antresol.core.model.Lyrics
 import app.antresol.core.model.ManagedAccount
 import app.antresol.core.model.ManagedAccounts
@@ -234,11 +233,8 @@ class AntresolClient(
 
     /**
      * «Вход на ТВ», `GET /api/auth/tv-signin` (no auth). Only a 404 proves a server from before the setting ([TvSignInMode.Legacy]);
-     * any other failure answers [fallback] (the mode this server named last).
+     * null when the server did not say (any other failure).
      */
-    suspend fun tvSignInMode(fallback: TvSignInMode): TvSignInMode = tvSignInModeOrNull() ?: fallback
-
-    /** [tvSignInMode], null when the server did not say (a failure other than 404). */
     internal suspend fun tvSignInModeOrNull(): TvSignInMode? = try {
         if (get<TvSignInAnswer>("api/auth/tv-signin").tvRememberProfiles) TvSignInMode.Remember else TvSignInMode.Ask
     } catch (e: CancellationException) {
@@ -394,8 +390,6 @@ class AntresolClient(
 
     suspend fun search(query: String): SearchResults = get("api/search") { addQueryParameter("q", query) }
 
-    suspend fun libraryStatus(): LibraryStatus = get("api/library/status")
-
     /**
      * Every episode of a title by its TMDB id ([kind] `series` or `movie`), server 0.5.0+. Older
      * servers answer 404/405; 404 also when the age filter hides the title.
@@ -491,9 +485,6 @@ class AntresolClient(
         if (error.isUnauthorized && sentToken != null) onUnauthorized(sentToken)
         throw error
     }
-
-    /** Downloads a WebVTT subtitle (`SubTrack.url`); subtitles need the Bearer header, not `mk`. One answer, as the server has it. */
-    suspend fun subtitleVtt(url: String): String = subtitlePart(url, asksAgain = false).text
 
     /**
      * A subtitle track as the server has it now. An embedded track the server is still extracting

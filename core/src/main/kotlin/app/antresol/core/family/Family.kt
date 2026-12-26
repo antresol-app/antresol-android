@@ -89,9 +89,6 @@ object Family {
         }
     }
 
-    /** The first of [members] a page of [kind] can continue from, else null. */
-    fun firstToContinue(kind: FamilyKind, members: List<FamilyMember>): FamilyMember? = members.firstOrNull { canContinue(kind, it) }
-
     /** How far apart two places in the same item must be for the family's to be offered at the start: over two minutes. */
     const val RESUME_GAP_MS = 120_000L
 

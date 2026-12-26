@@ -44,12 +44,10 @@ class WaysCatalogTest {
     @Test
     fun asksOnceAndKeepsItForTheSession() = runTest {
         val catalog = WaysCatalog { client }
-        assertNull(catalog.peek())
         assertEquals(listOf("alpha/w"), catalog.get().ways.map { it.key })
         catalog.get()
         catalog.get()
         assertEquals(2, server.requestCount)
-        assertEquals(listOf("alpha/w"), catalog.peek()!!.ways.map { it.key })
     }
 
     @Test
@@ -57,7 +55,6 @@ class WaysCatalogTest {
         val catalog = WaysCatalog { client }
         catalog.get()
         client.token = "profile-2"
-        assertNull(catalog.peek())
         catalog.get()
         assertEquals(4, server.requestCount)
         catalog.invalidate()

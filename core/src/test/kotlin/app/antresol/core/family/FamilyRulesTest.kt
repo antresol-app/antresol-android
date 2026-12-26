@@ -61,15 +61,6 @@ class FamilyRulesTest {
     }
 
     @Test
-    fun theFirstWhoCanBeContinuedFromSkipsTheFinishedOnes() {
-        val done = member(userId = 1, finished = true)
-        val sam = member(userId = 2, positionMs = 4_000)
-        assertEquals(2L, Family.firstToContinue(FamilyKind.Movie, listOf(done, sam))?.userId)
-        assertNull(Family.firstToContinue(FamilyKind.Movie, listOf(done)))
-        assertNull(Family.firstToContinue(FamilyKind.Movie, emptyList()))
-    }
-
-    @Test
     fun aPageIsAFamilyKindOnlyWhenItHasProgressToShare() {
         assertEquals(FamilyKind.Series, FamilyKind.of(Kind.SEASON))
         assertEquals(FamilyKind.Series, FamilyKind.of(Kind.SERIES))

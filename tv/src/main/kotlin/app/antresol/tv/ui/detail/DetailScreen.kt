@@ -34,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -389,10 +392,21 @@ private fun DetailContent(
             }
         }
     }
+    // A title off the library has no button until the addons' ways are known, a moment after the page. Android rests
+    // focus on what is there meanwhile (an episode), and the memory would take that for the viewer's place: unless a
+    // key was pressed, focus goes to the first button when it arrives.
+    val buttonless = remember(focus) { firstKey == null }
+    var steered by remember(focus) { mutableStateOf(false) }
     LaunchedEffect(firstKey) {
-        if (firstKey != null) focus.restore(firstKey, canTakeFocus)
+        if (firstKey == null) return@LaunchedEffect
+        if (buttonless && !steered) focus.forget()
+        focus.restore(firstKey, canTakeFocus)
     }
-    Box(Modifier.fillMaxSize()) {
+    val noteKeys = Modifier.onPreviewKeyEvent {
+        if (it.type == KeyEventType.KeyDown) steered = true
+        false
+    }
+    Box(Modifier.fillMaxSize().then(noteKeys)) {
         HeroBackground(model.card)
         VerticalShelfScrolling {
             LazyColumn(

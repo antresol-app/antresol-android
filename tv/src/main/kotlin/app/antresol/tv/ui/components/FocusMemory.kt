@@ -26,6 +26,11 @@ class FocusMemory(initialKey: String?) {
     var focusedKey: String? by mutableStateOf(initialKey)
         private set
 
+    /** Drops a place the viewer never chose: the system rested focus on it while the page had no button yet. */
+    fun forget() {
+        focusedKey = null
+    }
+
     /** Kept while the element is on screen: only [focusedKey] has to outlive it. */
     internal val requesters = FocusRequesters<String>()
 

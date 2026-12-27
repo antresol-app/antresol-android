@@ -287,6 +287,32 @@ class TvWaysUiTest {
         assertFalse(fake.keepActive)
     }
 
+    /**
+     * A title off the library has no button until the addons' ways are known. When they arrive after the page, «Play»
+     * gets the focus, not the episode Android happened to rest it on meanwhile.
+     */
+    @Test
+    fun aTitleOffTheLibraryWhoseWaysArriveLateStartsOnPlay() {
+        start()
+        searchFor("far")
+        waitFor(hasText("Movies & Shows"))
+        settle()
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) } // the field → the scope pills → the library row → the addon's row
+        waitFor(hasText("Find and watch"))
+        settle()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movie 1 → Far Away Film
+        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or androidx.compose.ui.test.hasContentDescription("Far Away Film")))
+        settle()
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<AntresolTvApp>()
+        app.ways.invalidate()
+        fake.addonListDelayMs = 1_500
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("episode-1-1"))
+        waitFor(hasTestTag("way-primary"))
+        settle()
+        assertFocusedText("Play")
+    }
+
     private fun twoOffers(more: Boolean = false) = fake.offersAnswer(
         fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed", label = "First source"),
         fake.offerJson("o-next", resolution = 1080, voice = "Original", label = "Second source"),

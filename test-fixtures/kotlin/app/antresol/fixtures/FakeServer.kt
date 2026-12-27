@@ -103,6 +103,9 @@ class FakeServer {
     /** The addon's title search answers after this many ms (a search that is still looking). */
     @Volatile var addonSearchDelayMs: Long = 0
 
+    /** Delay of the list of addons with web parts, so a page is up before its ways are known. */
+    @Volatile var addonListDelayMs: Long = 0
+
     /**
      * While set and not opened, the addon's search is not answered (for [SEARCH_HOLD_SEC] at the most): a search that is
      * still looking for as long as a test needs, whatever the machine's load. [shutdown] opens it.
@@ -670,6 +673,7 @@ class FakeServer {
         if (path == "/api/addons/alpha/x/app/search") addonSearchHold?.await(SEARCH_HOLD_SEC, TimeUnit.SECONDS)
         return when {
             path == "/api/addons/web" -> json("""[{"id":"alpha","entry":"/api/addons/alpha/web/index.js"}]""")
+                .setHeadersDelay(addonListDelayMs, TimeUnit.MILLISECONDS)
             path == "/api/addons/alpha/x/app" -> json(
                 """{"v":1,"ways":[
                     {"id":"watch","label":"Watch from a source","icon":"globe","role":"watch","kinds":["movie","series"],"scope":"any","episodes":true},

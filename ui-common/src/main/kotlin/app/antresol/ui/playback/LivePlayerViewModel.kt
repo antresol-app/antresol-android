@@ -2,6 +2,7 @@ package app.antresol.ui.playback
 
 import android.content.Context
 import android.util.Log
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -230,9 +231,17 @@ class LivePlayerViewModel(
     private val subtitlesFromStream: Boolean
         get() = isExternal || onAirProgram?.subtitles.isNullOrEmpty()
 
-    /** The mini-guide: the list the player was opened from, by number, with the current channel. */
-    val miniGuide: MiniGuide
-        get() = liveMiniGuide(state, clock())
+    /** The guide's programme on air at the last metadata tick: a new one works [miniGuide] out again. */
+    private var programmeOnAir: ChannelProgram? by mutableStateOf(null)
+
+    /**
+     * The mini-guide: the list the player was opened from, by number, with the current channel. Derived state, not
+     * worked out on every read: again only when [state] or the programme on air changes.
+     */
+    val miniGuide: MiniGuide by derivedStateOf {
+        programmeOnAir // read so that a new programme is noticed: the clock is not state
+        liveMiniGuide(state, clock())
+    }
 
     /**
      * «В эфир»: how far the picture is behind the live edge. It runs also while paused (the edge moves
@@ -344,6 +353,7 @@ class LivePlayerViewModel(
         viewModelScope.launch {
             while (true) {
                 delay(METADATA_TICK_MS)
+                programmeOnAir = Channels.onAir(state.programs, clock()).first
                 updateMetadata()
                 applyTracks()
             }

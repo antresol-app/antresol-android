@@ -38,6 +38,7 @@ import app.antresol.tv.ui.channels.FavoriteMark
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.core.channels.ChannelFilter
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
@@ -57,11 +58,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,6 +106,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 
 private const val BANNER_HIDE_MS = 5_000L
@@ -160,6 +165,8 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     var actionIndex by remember { mutableIntStateOf(0) }
     var panelIndex by remember { mutableIntStateOf(0) }
     var interactions by remember { mutableIntStateOf(0) }
+    // The last key was a repeat: the lists jump to the selection instead of animating after it.
+    var keyHeld by remember { mutableStateOf(false) }
     val rootFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { rootFocus.tryRequestFocus() }
 
@@ -189,16 +196,22 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     // OK held: the repeat opened the buttons, its release does nothing more.
     var longOk by remember { mutableStateOf(false) }
 
-    LaunchedEffect(banner, interactions, viewModel.isPlaying, state.channelId, panel) {
+    // Each key starts the wait again. [interactions] is read inside the effects, not in composition: a key does not
+    // recompose the screen.
+    LaunchedEffect(banner, viewModel.isPlaying, state.channelId, panel) {
         if (banner != Banner.Hidden && viewModel.isPlaying && panel == Panel.None) {
-            delay(if (banner == Banner.Actions) ACTIONS_HIDE_MS else BANNER_HIDE_MS)
-            banner = Banner.Hidden
+            snapshotFlow { interactions }.collectLatest {
+                delay(if (banner == Banner.Actions) ACTIONS_HIDE_MS else BANNER_HIDE_MS)
+                banner = Banner.Hidden
+            }
         }
     }
-    LaunchedEffect(panel, interactions) {
+    LaunchedEffect(panel) {
         if (panel != Panel.None) {
-            delay(PANEL_HIDE_MS)
-            panel = Panel.None
+            snapshotFlow { interactions }.collectLatest {
+                delay(PANEL_HIDE_MS)
+                panel = Panel.None
+            }
         }
     }
     // The centre play/pause: a few seconds after the key, always while paused.
@@ -322,7 +335,10 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     val onKey: (KeyEvent) -> Boolean = handler@{ event ->
         val down = event.type == KeyEventType.KeyDown
         val up = event.type == KeyEventType.KeyUp
-        if (down) interactions++
+        if (down) {
+            interactions++
+            keyHeld = event.nativeKeyEvent.repeatCount > 0
+        }
         if (event.key == Key.Back) return@handler false
         ChannelDigits.digitOf(event.nativeKeyEvent.keyCode)?.let { digit ->
             if (down) {
@@ -509,6 +525,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
                     )
                 },
                 selected = panelIndex,
+                held = { keyHeld },
             ) {
                 val highlightedGuide = remember(state.channels, highlighted, state.categories, state.channelId) {
                     Channels.miniGuide(Channels.filter(state.channels, highlighted, state.categories), state.channelId)
@@ -528,7 +545,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
             exit = slideOutHorizontally(tween(AntresolMotion.MEDIUM_MS)) { -it } + fadeOut(tween(AntresolMotion.MEDIUM_MS)),
             modifier = Modifier.align(Alignment.CenterStart),
         ) {
-            ChannelListPanel(guide = guide, title = filterTitle(state.filter, state.categories), currentId = state.channelId, selected = panelIndex)
+            ChannelListPanel(guide = guide, title = filterTitle(state.filter, state.categories), currentId = state.channelId, selected = panelIndex, held = { keyHeld })
         }
         val ready = stream is LiveStream.Ready && !viewModel.awaitingPicture
         AnimatedVisibility(
@@ -617,11 +634,11 @@ internal data class CategoryEntry(val label: String, val count: Int, val current
  * category's channels) is drawn beside it.
  */
 @Composable
-internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, channels: @Composable () -> Unit) {
+internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, held: () -> Boolean = { false }, channels: @Composable () -> Unit) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 3).coerceAtLeast(0))
     LaunchedEffect(selected) {
         val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-        if (selected !in visible.drop(1).dropLast(1)) listState.animateScrollToItem((selected - 3).coerceAtLeast(0))
+        if (selected !in visible.drop(1).dropLast(1)) listState.show((selected - 3).coerceAtLeast(0), atOnce = held())
     }
     Row(
         Modifier
@@ -658,6 +675,11 @@ internal fun CategoryColumn(options: List<CategoryEntry>, selected: Int, channel
 }
 
 private val CategoryColumnWidth = 240.dp
+
+/** Scrolls a panel list to [index]. A held key's repeats come faster than the animation: then [atOnce]. */
+private suspend fun LazyListState.show(index: Int, atOnce: Boolean) {
+    if (atOnce) scrollToItem(index) else animateScrollToItem(index)
+}
 
 /**
  * The info bar at the bottom: the channel's number large with its name, the programme on air (still,
@@ -875,10 +897,17 @@ private fun ActionButton(icon: ImageVector, selected: Boolean) {
 /**
  * The channel list over the left of the picture (TiviMate): the list the player was opened from by
  * number — number, name with the star, the programme and its progress — [selected] in white; the
- * channel on screen has the live dot.
+ * channel on screen has the live dot. While [held] (a key repeats) the list follows without animating.
  */
 @Composable
-internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, selected: Int, startPadding: androidx.compose.ui.unit.Dp = ScreenPaddingH - 12.dp) {
+internal fun ChannelListPanel(
+    guide: MiniGuide,
+    title: String,
+    currentId: Long,
+    selected: Int,
+    startPadding: androidx.compose.ui.unit.Dp = ScreenPaddingH - 12.dp,
+    held: () -> Boolean = { false },
+) {
     val urls = LocalMediaUrls.current
     val nowMs = rememberNowMs()
     val context = LocalContext.current
@@ -887,8 +916,10 @@ internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, 
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 3).coerceAtLeast(0))
     LaunchedEffect(selected) {
         val visible = listState.layoutInfo.visibleItemsInfo.map { it.index }
-        if (selected !in visible.drop(1).dropLast(1)) listState.animateScrollToItem((selected - 3).coerceAtLeast(0))
+        if (selected !in visible.drop(1).dropLast(1)) listState.show((selected - 3).coerceAtLeast(0), atOnce = held())
     }
+    // Rows read it through their own derived state: a move recomposes the row left and the row reached.
+    val selectedNow = rememberUpdatedState(selected)
     Column(
         modifier = Modifier
             .fillMaxHeight()
@@ -919,7 +950,7 @@ internal fun ChannelListPanel(guide: MiniGuide, title: String, currentId: Long, 
         ) {
             itemsIndexed(guide.channels, key = { _, channel -> channel.id }) { index, channel ->
                 val program = Channels.showing(channel, nowMs)
-                val isSelected = index == selected
+                val isSelected by remember(index) { derivedStateOf { index == selectedNow.value } }
                 val content = if (isSelected) AntresolColors.LabelInverse else AntresolColors.Label
                 Row(
                     Modifier

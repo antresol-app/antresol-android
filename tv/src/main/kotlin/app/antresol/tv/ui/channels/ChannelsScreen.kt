@@ -95,6 +95,8 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.theme.AntresolTextSizes
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -413,18 +415,34 @@ private fun ChannelList(
         if (refocus > 0) focused?.let { rowRequester(it.id).tryRequestFocus(8) }
     }
     var focusedIndex by remember { mutableStateOf(-1) }
-    fun step(delta: Int): Boolean {
+    // A move still under way (scrolling, or waiting for its row) and the row it aims at, ahead of [focusedIndex].
+    var move by remember { mutableStateOf<Job?>(null) }
+    var aimed by remember { mutableIntStateOf(-1) }
+    fun step(delta: Int, held: Boolean): Boolean {
         if (focusedIndex < 0) return false
-        val target = focusedIndex + delta
-        if (target < 0) return false // Up from the first channel: the header.
+        val moving = move?.isActive == true
+        val target = (if (moving) aimed else focusedIndex) + delta
+        if (target < 0) return moving // Up from the first channel: the header, once focus is on that channel.
         if (target >= shown.size) return true
-        scope.launch {
+        aimed = target
+        move?.cancel()
+        // Started here and now: a row in view (or scrolled to at once) takes focus before the next key.
+        move = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val layout = listState.layoutInfo
             val info = layout.visibleItemsInfo.firstOrNull { it.index == target }
             val fullyIn = info != null && info.offset >= 0 && info.offset + info.size <= layout.viewportEndOffset - layout.afterContentPadding
-            // Not all of it in view: scroll so that it has one more row beyond it in the direction of travel.
-            if (!fullyIn) listState.animateScrollToItem((target - if (delta > 0) (layout.visibleItemsInfo.size - 2).coerceAtLeast(0) else 1).coerceAtLeast(0))
-            rowRequester(shown[target].id).tryRequestFocus(6)
+            // Not all of it in view: scroll so that it has one more row beyond it in the direction of travel. At once
+            // for a repeating or hurried key, which an animation would fall behind.
+            if (!fullyIn) {
+                val first = (target - if (delta > 0) (layout.visibleItemsInfo.size - 2).coerceAtLeast(0) else 1).coerceAtLeast(0)
+                if (held || moving) listState.scrollToItem(first) else listState.animateScrollToItem(first)
+            }
+            val row = rowRequester(shown[target].id)
+            try {
+                row.requestFocus()
+            } catch (_: IllegalStateException) {
+                row.tryRequestFocus(6) // Not attached yet.
+            }
         }
         return true
     }
@@ -465,9 +483,10 @@ private fun ChannelList(
                             .focusGroup()
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                val held = event.nativeKeyEvent.repeatCount > 0
                                 when (event.key) {
-                                    Key.DirectionDown -> step(1)
-                                    Key.DirectionUp -> step(-1)
+                                    Key.DirectionDown -> step(1, held)
+                                    Key.DirectionUp -> step(-1, held)
                                     // The list is one column: Left from a channel opens the categories (as in TiviMate).
                                     Key.DirectionLeft -> (focusedIndex >= 0).also { if (it) onCategories() }
                                     else -> false

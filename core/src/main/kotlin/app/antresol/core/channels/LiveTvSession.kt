@@ -167,8 +167,8 @@ data class LiveTvState(
 ) {
     val channel: Channel? get() = channels.firstOrNull { it.id == channelId }
 
-    /** The channels of [filter], in the list's order. */
-    val listed: List<Channel> get() = Channels.filter(channels, filter, categories)
+    /** The channels of [filter], in the list's order; worked out once for a state, the screens read it often. */
+    val listed: List<Channel> by lazy { Channels.filter(channels, filter, categories) }
 
     /**
      * The programme on air at [nowMs] and the one after it: from the guide once loaded, else from

@@ -41,6 +41,7 @@ import app.antresol.core.family.OwnMarkStart
 import app.antresol.core.family.returnToOwnMark
 import app.antresol.core.family.familyApi
 import app.antresol.core.model.AudioTrack
+import app.antresol.core.model.asChoice
 import app.antresol.core.model.DialogueState
 import app.antresol.core.model.EnhanceDialogue
 import app.antresol.core.model.AutoSkip
@@ -468,6 +469,7 @@ open class VideoPlayerViewModel(
 
     /** HLS stops in flight; a new `/api/play` waits for them, so the profile never briefly holds three sessions. */
     private var stopping: Job? = null
+    private var remembering: Job? = null
 
     /** The final write and stop for this player started ([close]). */
     private var closed = false
@@ -1290,7 +1292,19 @@ open class VideoPlayerViewModel(
     /** Plays [track]: a new stream at the current position (external tracks carry their `src`). */
     fun selectAudio(track: AudioTrack) {
         if (track.index == selectedAudioIndex) return
+        rememberAudio(track)
         reopen(currentFileMs(), audioIndex = track.index, audioSrc = track.src.ifEmpty { null })
+    }
+
+    /** A voice picked in a library video is told to the server, as the web player does: it is kept for the series. */
+    private fun rememberAudio(track: AudioTrack) {
+        val id = currentItemId.takeIf { currentWay == null && it > 0 } ?: return
+        val before = remembering
+        // One after another: the last pick wins there too.
+        remembering = appScope.launch {
+            before?.join()
+            attempt { client.rememberAudio(id, track.asChoice()) }
+        }
     }
 
     /** «Усиление диалогов» on or off: the same place, mixed anew. */

@@ -6,6 +6,7 @@ import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.antresol.core.model.AudioTrack
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
@@ -79,6 +80,14 @@ class PlayerRestoreTest {
 
     private fun intentOf(itemId: Long, mode: ResumeMode) =
         Intent(app, VideoPlayerActivity::class.java).putExtra("itemId", itemId).putExtra("resume", mode.name)
+
+    @Test
+    fun aVoicePickedInTheEpisodePlayingIsRemembered() {
+        val player = play(intentOf(episodes[2], ResumeMode.FromStart))
+        waitUntil("it plays") { model(player).phase == PlayerPhase.Playing }
+        model(player).selectAudio(AudioTrack(index = 2, lang = "rus", title = "Studio"))
+        waitUntil("the choice is sent") { fake.requests.contains("PUT /api/items/${episodes[2]}/track-prefs") }
+    }
 
     @Test
     fun theEpisodeThatPlayedLastGoesOn() {

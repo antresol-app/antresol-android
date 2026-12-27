@@ -80,6 +80,7 @@ import app.antresol.core.model.Progress
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.model.Quality
 import app.antresol.core.model.QualityInfo
+import app.antresol.core.model.RememberAudioRequest
 import app.antresol.core.model.RequestCount
 import app.antresol.core.model.RunRequest
 import app.antresol.core.model.RunResult
@@ -96,6 +97,7 @@ import app.antresol.core.model.TitleInfo
 import app.antresol.core.model.TokenRequest
 import app.antresol.core.model.TokenResponse
 import app.antresol.core.model.Track
+import app.antresol.core.model.TrackChoice
 import app.antresol.core.model.TrackList
 import app.antresol.core.model.TrailerList
 import app.antresol.core.model.TrailerPlay
@@ -657,6 +659,10 @@ class AntresolClient(
 
     /** `GET /api/me/playback-prefs`: the profile's audio and subtitle languages. */
     suspend fun playbackPrefs(): PlaybackPrefs = get("api/me/playback-prefs")
+
+    /** `PUT /api/items/{id}/track-prefs`: a voice chosen in an episode, kept for its series (a movie keeps nothing). */
+    suspend fun rememberAudio(itemId: Long, audio: TrackChoice) =
+        sendNoContent("PUT", url("api/items/$itemId/track-prefs"), jsonBody(RememberAudioRequest(audio)))
 
     /** `PUT /api/me/playback-prefs/auto-skip`: changes only the kinds given; returns the profile's prefs. */
     suspend fun setAutoSkip(request: AutoSkipRequest): PlaybackPrefs =

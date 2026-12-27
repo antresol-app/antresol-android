@@ -1,5 +1,7 @@
 package app.antresol.core.api
 
+import app.antresol.core.model.asChoice
+import app.antresol.core.model.AudioTrack
 import app.antresol.core.model.AutoSkipRequest
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.model.OfferCaps
@@ -618,6 +620,18 @@ class AntresolClientTest {
         assertEquals("24", epg.queryParameter("hours"))
         assertEquals("foreign", prefs.subMode)
         assertTrue(prefs.preferCleaned)
+    }
+
+    @Test
+    fun aVoicePickedInAnEpisodeIsSentByLanguageAndTitle() = runTest {
+        repeat(2) { enqueue(code = 204) }
+        client.rememberAudio(12, AudioTrack(index = 2, lang = "rus", title = "Studio").asChoice())
+        client.rememberAudio(12, AudioTrack(index = 2000, lang = "rus", title = "Studio", kind = "cleaned").asChoice())
+
+        val put = server.takeRequest()
+        assertEquals("PUT /api/items/12/track-prefs", "${put.method} ${put.path}")
+        assertEquals("""{"audio":{"lang":"rus","title":"Studio"}}""", put.body.readUtf8())
+        assertEquals("""{"audio":{"lang":"rus","title":"Studio","kind":"cleaned"}}""", server.takeRequest().body.readUtf8())
     }
 
     @Test

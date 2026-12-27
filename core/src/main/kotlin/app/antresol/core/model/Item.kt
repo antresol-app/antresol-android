@@ -122,6 +122,21 @@ data class AudioTrack(
     }
 }
 
+/** A track as `PUT /api/items/{id}/track-prefs` remembers it: by language and title, not by its place in one file. */
+@Serializable
+data class TrackChoice(
+    val lang: String,
+    val title: String,
+    /** `cleaned` for the voice's cleaned version; absent: the track itself. */
+    val kind: String? = null,
+)
+
+/** Body of `PUT /api/items/{id}/track-prefs` for a voice. */
+@Serializable
+internal data class RememberAudioRequest(val audio: TrackChoice)
+
+fun AudioTrack.asChoice() = TrackChoice(lang, title, AudioTrack.KIND_CLEANED.takeIf { isCleaned })
+
 @Serializable
 data class SubTrack(
     /** Stream index; external sidecar files use 1000+. */

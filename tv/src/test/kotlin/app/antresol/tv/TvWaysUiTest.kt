@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assert
@@ -538,6 +539,91 @@ class TvWaysUiTest {
         // Back from deep in the grid returns to its top first.
         key(KeyEvent.KEYCODE_BACK)
         assertFocusedCard("Shelf 1")
+    }
+
+    private fun isOnEpisode(n: Int) =
+        compose.onAllNodes(isFocused() and hasTestTag("episode-1-$n"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Along the episode row to episode [n] of the first season. */
+    private fun toEpisode(n: Int, from: Int) {
+        repeat(kotlin.math.abs(n - from)) { key(if (n > from) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT) }
+        waitFor(isFocused() and hasTestTag("episode-1-$n"))
+        settle()
+    }
+
+    /** The series page, focus on the episode «Play» offers (the second). */
+    private fun openTheEpisodes() {
+        fake.longSeason = 12
+        start()
+        openSeries()
+        waitFor(hasTestTag("ways-more"))
+        settle()
+        repeat(3) { if (!isOnEpisode(2)) key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        waitFor(isFocused() and hasTestTag("episode-1-2"))
+    }
+
+    /** Hold OK, «Open Episode Page» of the menu, and back by [goBack] (Back) or «Go to Show»: focus is on that episode. */
+    private fun intoItsPageAndBack(n: Int, goBack: Boolean) {
+        hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 30)
+        waitFor(hasText("Open Episode Page"))
+        assertFocusedText("Open Episode Page")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("action-series"))
+        settle()
+        if (goBack) {
+            key(KeyEvent.KEYCODE_BACK)
+        } else {
+            repeat(4) {
+                if (compose.onAllNodes(isFocused() and hasTestTag("action-series"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) {
+                    key(KeyEvent.KEYCODE_DPAD_RIGHT)
+                }
+            }
+            waitFor(isFocused() and hasTestTag("action-series"))
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+        waitFor(hasTestTag("episode-1-$n"))
+        settle()
+        val focused = compose.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) }
+        assertTrue("after ${if (goBack) "Back" else "Go to Show"} from episode $n, focus is on $focused", isOnEpisode(n))
+    }
+
+    /**
+     * A tester's report: hold OK on an episode, «Open Episode Page» of the menu (there is one because an addon has ways),
+     * come back: focus stood on the episode to watch, not on the one that was left.
+     */
+    @Test
+    fun backFromAnEpisodesPageOpenedFromTheMenuReturnsToThatEpisode() {
+        openTheEpisodes()
+        toEpisode(3, from = 2)
+        intoItsPageAndBack(3, goBack = true)
+        intoItsPageAndBack(3, goBack = false)
+        toEpisode(1, from = 3)
+        intoItsPageAndBack(1, goBack = true)
+        intoItsPageAndBack(1, goBack = false)
+    }
+
+    /** The same menu only closed: no page left, the focus is on the episode it was opened from. */
+    @Test
+    fun closingAnEpisodesMenuReturnsToThatEpisode() {
+        openTheEpisodes()
+        for ((episode, from) in listOf(3 to 2, 1 to 3)) {
+            toEpisode(episode, from)
+            hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 30)
+            waitFor(hasText("Open Episode Page"))
+            key(KeyEvent.KEYCODE_BACK)
+            settle()
+            assertTrue("closing the menu of episode $episode", isOnEpisode(episode))
+        }
+    }
+
+    /** The same far along a long season, where the row has to come back scrolled to it. */
+    @Test
+    fun backFromAnEpisodeFarAlongALongSeasonReturnsToIt() {
+        openTheEpisodes()
+        toEpisode(9, from = 2)
+        intoItsPageAndBack(9, goBack = true)
+        intoItsPageAndBack(9, goBack = false)
     }
 
     /** Like the web's «Скачать»: OK on a keep way opens the choice and never runs by itself. */

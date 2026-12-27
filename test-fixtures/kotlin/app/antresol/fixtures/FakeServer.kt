@@ -150,6 +150,11 @@ class FakeServer {
 
     @Volatile var catalogCount: Int = 70
 
+    /** The episodes of the library series' first season: 4, or more for a row longer than the screen. */
+    @Volatile var longSeason: Int = 4
+
+    private val seasonOne: List<Long> get() = EPISODE_IDS.take(4) + (5..longSeason).map { MORE_EPISODES + it }
+
     /** The `x/app` requests the addon got, `METHOD path?query body`. */
     val addonCalls = CopyOnWriteArrayList<String>()
 
@@ -1029,7 +1034,7 @@ class FakeServer {
              "genres":["Drama","Comedy"],"rating":"16+","cast":$CAST,
              "seasons":[
                {"id":${SERIES_ID + 1},"number":1,"title":"Season 1","episodes":[
-                 ${EPISODE_IDS.take(4).mapIndexed { i, e -> episodeCard(e, 1, i + 1, progress = if (i == 1) 0.4 else 0.0, watched = i == 0, guide = true) }.joinToString(",")}
+                 ${seasonOne.mapIndexed { i, e -> episodeCard(e, 1, i + 1, progress = if (i == 1) 0.4 else 0.0, watched = i == 0, guide = true) }.joinToString(",")}
                ]},
                {"id":${SERIES_ID + 2},"number":2,"title":"Season 2","episodes":[
                  ${EPISODE_IDS.drop(4).mapIndexed { i, e -> episodeCard(e, 2, i + 1, guide = true) }.joinToString(",")}
@@ -1037,7 +1042,7 @@ class FakeServer {
              ],
              "next":${episodeCard(EPISODE_IDS[1], 1, 2, progress = 0.4, guide = true)}}
         """.trimIndent()
-        in EPISODE_IDS -> """{"id":$id,"kind":"episode","title":"Episode","seriesId":$SERIES_ID,"files":[{"id":${id + 1000},"durationMs":2700000}]}"""
+        in EPISODE_IDS, in MORE_EPISODES..MORE_EPISODES + 99 -> """{"id":$id,"kind":"episode","title":"Episode","seriesId":$SERIES_ID,"files":[{"id":${id + 1000},"durationMs":2700000}]}"""
         else -> """
             {"id":$id,"kind":"movie","title":"Movie ${id - MOVIE_ID + 1}","year":2019,"poster":"/api/images/local/$id/poster",
              ${if (addons) """"tmdbId":${MOVIE_TMDB + (id - MOVIE_ID)},""" else ""}
@@ -1099,6 +1104,9 @@ class FakeServer {
         const val MOVIE_COUNT = 23
         const val SHOW_COUNT = 30
         val EPISODE_IDS = (601L..606L).toList()
+
+        /** The id of episode `n` past the fourth of a [longSeason] is this plus `n`. */
+        private const val MORE_EPISODES = 700L
 
         /** Trailers listed with `play`; the movie's teaser has none (an older server: embedded player). */
         val PLAYABLE_TRAILERS = setOf("movieTrailer1", "seriesTrailer")

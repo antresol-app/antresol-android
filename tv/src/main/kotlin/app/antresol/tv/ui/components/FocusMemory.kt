@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * Remembers which element of a screen had focus (by a stable string key) so that focus comes back
@@ -28,8 +31,14 @@ class FocusMemory(initialKey: String?) {
 
     fun requester(key: String): FocusRequester = requesters[key]
 
+    /**
+     * The page is on its way out: the memory keeps what it was left with. A panel that goes away with the click that
+     * navigates has Android hand its focus to the page's first button, which is not where the viewer was.
+     */
+    var leaving = false
+
     fun onFocused(key: String) {
-        focusedKey = key
+        if (!leaving) focusedKey = key
     }
 
     /** Makes [key] the element to come back to when nothing was focused on this screen yet. */
@@ -48,12 +57,20 @@ class FocusMemory(initialKey: String?) {
     }
 
     /**
-     * Focuses [key] itself, the button that opened what has just closed. [restore] would not do: with nothing focused
-     * Android hands the window's focus to the first button, and that would then be the remembered one. Falls back to
-     * [fallbackKey] when [key] is gone.
+     * Focuses [key] itself, the element that opened what has just closed, unless the page is [leaving]. With the panel
+     * gone and nothing focused, Android hands the window's focus to the first button, which would then be the remembered
+     * one: [restore] would go back to it, and a row asked to take focus would send it on to another card (its focus
+     * restorer reads the memory). So [key] is remembered again right before each request. Falls back to [fallbackKey]
+     * when [key] is gone.
      */
     suspend fun giveBack(key: String, fallbackKey: String): Boolean =
-        requesters.tryRequestFocus(key) || requesters.tryRequestFocus(fallbackKey)
+        requesters.tryRequestFocus(key, allowed = { remember(key) }) || requesters.tryRequestFocus(fallbackKey, allowed = { remember(fallbackKey) })
+
+    private fun remember(key: String): Boolean {
+        if (leaving) return false
+        focusedKey = key
+        return true
+    }
 
     /** Focuses the remembered element right now, if there is one and it is composed. */
     fun focusRemembered(): Boolean {
@@ -79,6 +96,19 @@ val LocalFocusMemories = staticCompositionLocalOf<MutableSet<FocusMemory>?> { nu
 fun rememberFocusMemory(): FocusMemory {
     val memory = rememberSaveable(saver = FocusMemory.Saver) { FocusMemory(null) }
     val pageMemories = LocalFocusMemories.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // The entry a page navigates away from is paused at once, before anything of it is taken down.
+    DisposableEffect(memory, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> memory.leaving = true
+                Lifecycle.Event.ON_RESUME -> memory.leaving = false
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     DisposableEffect(memory, pageMemories) {
         pageMemories?.add(memory)
         onDispose { pageMemories?.remove(memory) }

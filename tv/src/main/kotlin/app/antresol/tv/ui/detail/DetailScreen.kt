@@ -297,13 +297,12 @@ private fun DetailContent(
             lastPanel = panel
         } else if (hadPanel) {
             hadPanel = false
-            focus.restore(
-                when (lastPanel) {
-                    PlaylistPanel.Trailers -> TRAILER_KEY
-                    PlaylistPanel.Family -> FAMILY_KEY
-                    else -> PLAYLIST_KEY
-                },
-            )
+            val opener = when (lastPanel) {
+                PlaylistPanel.Trailers -> TRAILER_KEY
+                PlaylistPanel.Family -> FAMILY_KEY
+                else -> PLAYLIST_KEY
+            }
+            focus.giveBack(opener, opener)
         }
         if (picker != null) {
             hadPicker = true

@@ -135,12 +135,22 @@ fun AntresolClient.inputPlaybackApi(id: String): PlaybackApi {
     }
 }
 
+/** The most voice names a progress report carries. */
+private const val MAX_VOICES = 50
+
 /**
  * Progress of a stream an addon serves itself (`PUT x/app/progress`), under the addon's [session];
  * stopping it closes that session. There is no keepalive: the addon's streams have none. [ended]
- * says the video played to its end (the write then carries `finished`).
+ * says the video played to its end (the write then carries `finished`). [call] is the run that made
+ * the stream: whether its voice was picked by hand, and from which ones.
  */
-fun AntresolClient.wayPlaybackApi(addonId: String, request: RunRequest, session: String, ended: () -> Boolean): PlaybackApi {
+fun AntresolClient.wayPlaybackApi(
+    addonId: String,
+    request: RunRequest,
+    session: String,
+    call: WayCall? = null,
+    ended: () -> Boolean,
+): PlaybackApi {
     val client = pinned()
     return object : PlaybackApi {
         override suspend fun saveProgress(itemId: Long, positionMs: Long, durationMs: Long) {
@@ -157,6 +167,9 @@ fun AntresolClient.wayPlaybackApi(addonId: String, request: RunRequest, session:
                     positionMs = positionMs,
                     durationMs = durationMs,
                     finished = finished.takeIf { it },
+                    byHand = call?.byHand?.takeIf { it },
+                    // An addon reads a small body only.
+                    voices = call?.voices?.take(MAX_VOICES)?.takeIf { it.isNotEmpty() },
                 ),
             )
         }

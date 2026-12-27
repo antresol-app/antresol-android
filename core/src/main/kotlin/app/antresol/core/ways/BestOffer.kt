@@ -433,12 +433,16 @@ class BestOffer(
             if (byHand || tried.size >= MAX_STARTS || subjectFlow.value != subject) null else nextStream(rowsNow(), tried)
         }
         ways.startRefs(
-            rows.map { WayCall(it.way, subject.target, subject.season, subject.episode) to it.offer.ref },
+            rows.map { WayCall(it.way, subject.target, subject.season, subject.episode, byHand = byHand, voices = voicesOf(it)) to it.offer.ref },
             sayFailure = byHand,
             fetches = { !byHand && !row.offer.prepares && todayFetches(rowsNow(), todayKey()) },
             otherwise = today,
         )
     }
+
+    /** The voices [row]'s addon offers. */
+    private fun voicesOf(row: OfferRow): List<String> = rowsNow().filter { it.offer.addonId == row.offer.addonId }
+        .map { it.offer.voice }.filter { it.isNotBlank() }.distinct()
 
     companion object {
         const val ASK_AFTER_MS = 800L

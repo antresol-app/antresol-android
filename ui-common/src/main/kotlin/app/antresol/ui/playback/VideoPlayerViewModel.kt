@@ -1026,7 +1026,7 @@ open class VideoPlayerViewModel(
         val opened = VideoSource(response, client.urls.playback(play.url, key), playlist = play.isPlaylist)
         stateDuration(play.durationMs)
         reporter = PlaybackReporter(
-            api = client.wayPlaybackApi(direct.addonId, direct.request, play.session) { endedPlayback },
+            api = client.wayPlaybackApi(direct.addonId, direct.request, play.session, direct.call) { endedPlayback },
             scope = viewModelScope,
             itemId = 0L,
             durationMs = play.durationMs,

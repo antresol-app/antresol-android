@@ -32,6 +32,10 @@ data class WayCall(
     val episode: Int? = null,
     /** Where the video starts, seconds: set when the choice is made from a player that is already playing it. */
     val startSec: Double? = null,
+    /** The viewer picked what plays: its voice is their choice, as the progress reports say. */
+    val byHand: Boolean = false,
+    /** The names of the voices there were to choose from, when known. */
+    val voices: List<String> = emptyList(),
 ) {
     internal fun request(ref: String? = null, quick: Boolean? = null, maxHeight: Int? = null) = RunRequest(
         way = way.id,
@@ -419,7 +423,8 @@ class WaysController(
         }
     }
 
-    private suspend fun runFinal(call: WayCall, ref: String) {
+    private suspend fun runFinal(open: WayCall, ref: String) {
+        val call = open.copy(byHand = true, voices = emptyList())
         try {
             val request = call.request(ref = ref, maxHeight = maxHeight())
             val result = api.run(call.way.addonId, request)

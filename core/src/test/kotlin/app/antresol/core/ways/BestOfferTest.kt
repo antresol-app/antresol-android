@@ -376,6 +376,22 @@ class BestOfferTest {
     }
 
     @Test
+    fun whatPlaysSaysWhetherItWasPickedByHandAndFromWhichVoices() = runTest {
+        val p = page { api, _ -> api.answers = { answer(offer("a", voice = "One"), offer("b", voice = "Two"), offer("c", voice = "")) } }
+        after(1_000)
+        p.press()
+        runCurrent()
+        val auto = (p.ways.outcomes.first() as WayOutcome.Play).playback.call!!
+        assertFalse(auto.byHand)
+        assertEquals(listOf("One", "Two"), auto.voices)
+        p.best.pick(p.best.state.value.rows[1]) { }
+        runCurrent()
+        val picked = (p.ways.outcomes.first() as WayOutcome.Play).playback.call!!
+        assertTrue(picked.byHand)
+        assertEquals(listOf("One", "Two"), picked.voices)
+    }
+
+    @Test
     fun aRowPickedByHandIsTheTitlesChoiceFromThenOn() = runTest {
         val defaults = MemoryWayDefaults()
         val p = page(defaults = defaults) { api, _ -> api.answers = { answer(offer("a", voice = "Dub"), offer("b", 720, voice = "Original")) } }

@@ -6,6 +6,7 @@ import app.antresol.core.model.RunResult
 import app.antresol.core.model.WayPlay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
@@ -55,8 +56,11 @@ class WayNextTest {
 
     @Test
     fun theNextCallStartsFromTheBeginning() {
-        val call = WayCall(watch, series, season = 1, episode = 1, startSec = 812.0)
+        val call = WayCall(watch, series, season = 1, episode = 1, startSec = 812.0, byHand = true, voices = listOf("One"))
         val next = WayNext.callFor(call, ep(1, 2))
+        // the next episode's voice is nobody's pick
+        assertFalse(next.byHand)
+        assertEquals(emptyList<String>(), next.voices)
         assertEquals(1, next.season)
         assertEquals(2, next.episode)
         assertNull(next.startSec)

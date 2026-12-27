@@ -46,7 +46,7 @@ object WayNext {
     }
 
     /** The call of [entry], the episode after the one [call] plays: the same way and title, from the start. */
-    fun callFor(call: WayCall, entry: GuideEntry): WayCall = call.copy(season = entry.season, episode = entry.number, startSec = null)
+    fun callFor(call: WayCall, entry: GuideEntry): WayCall = call.copy(season = entry.season, episode = entry.number, startSec = null, byHand = false, voices = emptyList())
 
     /**
      * A quick run of [call] (the addon picks the release: the one this profile or the household chose, else its

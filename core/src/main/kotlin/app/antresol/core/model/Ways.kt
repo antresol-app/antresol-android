@@ -330,6 +330,10 @@ data class WayProgressBody(
     val positionMs: Long,
     val durationMs: Long,
     val finished: Boolean? = null,
+    /** The viewer picked the voice (the server's voice memory); absent: the app chose. */
+    val byHand: Boolean? = null,
+    /** The names there were to choose from, when known. */
+    val voices: List<String>? = null,
 )
 
 /**

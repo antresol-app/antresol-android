@@ -177,7 +177,10 @@ class WaysControllerTest {
         val run = api.runRequests.single()
         assertEquals("q1080", run.ref)
         assertNull(run.quick)
-        assertEquals("in-9", ((c.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input).id)
+        val played = (c.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input
+        assertEquals("in-9", played.id)
+        // A row picked at the end of the steps is the viewer's pick.
+        assertTrue(played.call!!.byHand)
     }
 
     /** A catalogue title that is no TMDB one: its way's sheet starts from the addon's ref, with no TMDB id anywhere. */

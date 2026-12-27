@@ -93,4 +93,19 @@ class WayPlaybackApiTest {
         val stop = server.takeRequest()
         assertEquals("DELETE /api/addons/alpha/x/app/play/sess1", "${stop.method} ${stop.path}")
     }
+
+    @Test
+    fun aVoicePickedByHandIsReportedWithTheOnesThereWereToChooseFrom() = runTest {
+        val request = RunRequest("watch", "series", 1399, season = 1, episode = 4)
+        val call = WayCall(way("watch"), WayTarget("series", 1399, inLibrary = false), 1, 4, byHand = true, voices = (1..60).map { "v$it" })
+        client.wayPlaybackApi("alpha", request, "sess1", call) { false }.saveProgress(0, 10_000, 600_000)
+        val sent = body()
+        assertTrue(sent["byHand"]!!.jsonPrimitive.boolean)
+        assertEquals("an addon reads a small body only", 50, (sent["voices"]!! as List<*>).size)
+
+        client.wayPlaybackApi("alpha", request, "sess1", call.copy(byHand = false, voices = emptyList())) { false }.saveProgress(0, 10_000, 600_000)
+        val plain = body()
+        assertNull(plain["byHand"])
+        assertNull(plain["voices"])
+    }
 }

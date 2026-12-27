@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.onFocusChanged
@@ -70,6 +71,9 @@ private val PANEL_PADDING = 20.dp
 
 /** The narrowest a [MenuOption.column] is. */
 private val PANEL_COLUMN = 54.dp
+
+/** True while a closing panel hands the focus back to the page; an [OptionsPanel] keeps it inside otherwise. */
+val LocalPanelLetsGo = compositionLocalOf<() -> Boolean> { { false } }
 
 /**
  * An opaque panel on the right, over a dimmed page, with a list of choices; picking one applies it
@@ -122,6 +126,7 @@ fun OptionsPanel(
         }
     }
     BackHandler(onBack = onDismiss)
+    val letsGo = LocalPanelLetsGo.current
     Box(
         Modifier
             .fillMaxSize()
@@ -151,7 +156,7 @@ fun OptionsPanel(
                 .testTag("options-panel")
                 .focusRequester(panelFocus)
                 .onFocusChanged { inPanel = it.hasFocus }
-                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -420,6 +425,7 @@ fun TextFieldPanel(
     }
     val submit = { if (text.isNotBlank()) onSubmit(text.trim()) }
     BackHandler(onBack = onDismiss)
+    val letsGo = LocalPanelLetsGo.current
     Box(
         Modifier
             .fillMaxSize()
@@ -440,7 +446,7 @@ fun TextFieldPanel(
                 .padding(start = PANEL_PADDING, end = ScreenPaddingH, top = 36.dp, bottom = 36.dp)
                 .testTag("options-panel")
                 .onFocusChanged { inPanel = it.hasFocus }
-                .focusProperties { exit = { FocusRequester.Cancel } }
+                .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
                 .focusGroup(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

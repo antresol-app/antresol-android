@@ -724,6 +724,25 @@ class TvWaysUiTest {
         }
     }
 
+    /** A report from a real TV: the menu closed, the row of episodes stood lower than before until the next key. */
+    @Test
+    fun closingAnEpisodesMenuLeavesThePageWhereItWas() {
+        openTheEpisodes()
+        for ((episode, from) in listOf(3 to 2, 1 to 3)) {
+            toEpisode(episode, from)
+            settle()
+            val before = topOf("episode-1-$episode")
+            hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 30)
+            waitFor(hasText("Open Episode Page"))
+            settle()
+            key(KeyEvent.KEYCODE_BACK)
+            settle()
+            assertEquals("episode $episode after its menu", before, topOf("episode-1-$episode"), 1f)
+        }
+    }
+
+    private fun topOf(tag: String): Float = compose.onNode(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+
     /** The same far along a long season, where the row has to come back scrolled to it. */
     @Test
     fun backFromAnEpisodeFarAlongALongSeasonReturnsToIt() {

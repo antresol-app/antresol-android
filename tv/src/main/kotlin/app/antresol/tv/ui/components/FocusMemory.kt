@@ -71,6 +71,14 @@ class FocusMemory(initialKey: String?) {
     suspend fun giveBack(key: String, fallbackKey: String): Boolean =
         requesters.tryRequestFocus(key, allowed = { remember(key) }) || requesters.tryRequestFocus(fallbackKey, allowed = { remember(fallbackKey) })
 
+    /**
+     * [giveBack] at once, for an element that is on screen under what is about to close. Had the panel gone first, the
+     * first button would get the focus for a moment, and the page would go on scrolling towards it.
+     */
+    fun giveBackNow(key: String) {
+        if (remember(key)) requesters.requestFocus(key)
+    }
+
     private fun remember(key: String): Boolean {
         if (leaving) return false
         focusedKey = key

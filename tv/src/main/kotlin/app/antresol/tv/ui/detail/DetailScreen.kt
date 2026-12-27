@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,6 +96,7 @@ import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.FocusMemory
 import app.antresol.tv.ui.components.InsteadButton
 import app.antresol.tv.ui.components.LoadingView
+import app.antresol.tv.ui.components.LocalPanelLetsGo
 import app.antresol.ui.playback.MenuOption
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.PillButton
@@ -279,6 +281,9 @@ private fun DetailContent(
     val defaultWay = offer.watch.defaultWay(wayDefaultKey)
     val picker = ways.pickerState()
     var waysPanel by remember { mutableStateOf<WaysPanel?>(null) }
+    // A closing panel lets the focus out, so the page gets it back before the panel is gone.
+    var lettingGo by remember { mutableStateOf(false) }
+    val panelLetsGo = remember { { lettingGo } }
     val pageScope = androidx.compose.runtime.rememberCoroutineScope()
     var wayNotice by remember { mutableStateOf<String?>(null) }
     // Where focus goes back to when what a way opened closes.
@@ -623,41 +628,47 @@ private fun DetailContent(
         if (panel == PlaylistPanel.Family && familyKind != null) {
             FamilyPanel(viewModel.family.members, familyKind, chapters, onJump = jumpFamily, onDismiss = { panel = null })
         }
-        WayPanels(
-            panel = waysPanel,
-            picker = picker,
-            states = wayStates,
-            defaultKey = wayDefaultKey,
-            offers = offers,
-            watchWays = offer.watch,
-            onPickOffer = { row, returnKey ->
-                wayNotice = null
-                wayReturnKey = returnKey
-                // Failing, and the next one too: the title's way, as without offers.
-                bestOffer?.pick(row) { runWay(row.way, null, null, false, returnKey, false) }
-            },
-            onPanel = { next ->
-                // What a panel hands focus back to: the button (or episode) that opened it.
-                val closing = waysPanel
-                waysPanel = next
-                if (next == null && picker == null) {
-                    val key = when (closing) {
+        CompositionLocalProvider(LocalPanelLetsGo provides panelLetsGo) {
+            WayPanels(
+                panel = waysPanel,
+                picker = picker,
+                states = wayStates,
+                defaultKey = wayDefaultKey,
+                offers = offers,
+                watchWays = offer.watch,
+                onPickOffer = { row, returnKey ->
+                    wayNotice = null
+                    wayReturnKey = returnKey
+                    // Failing, and the next one too: the title's way, as without offers.
+                    bestOffer?.pick(row) { runWay(row.way, null, null, false, returnKey, false) }
+                },
+                onPanel = { next ->
+                    // What a panel hands focus back to: the button (or episode) that opened it.
+                    val key = when (val closing = waysPanel) {
                         is WaysPanel.Offers -> closing.returnKey
                         is WaysPanel.Menu -> closing.returnKey
                         is WaysPanel.Keep -> keepKey(closing.way)
                         null -> WAYS_KEY
                     }
-                    pageScope.launch { focus.giveBack(key, WAYS_KEY) }
-                }
-            },
-            // A way picked in the menu becomes the title's way; «Audio & quality…» chooses by hand with the checked one.
-            onRun = { way, season, episode, returnKey -> runWay(way, season, episode, false, returnKey, true) },
-            onChoose = { way, season, episode, returnKey -> runWay(way, season, episode, true, returnKey, false) },
-            onOpenEpisode = { episode -> episode.card?.let { onOpen(it.toCard()) } },
-            onCancel = { way -> ways?.cancel(way) },
-            onPickerChoose = { row -> ways?.choose(row) },
-            onPickerBack = { ways?.back() },
-        )
+                    val closes = next == null && picker == null
+                    // Before the panel goes: the page does not move.
+                    if (closes) {
+                        lettingGo = true
+                        focus.giveBackNow(key)
+                        lettingGo = false
+                    }
+                    waysPanel = next
+                    if (closes) pageScope.launch { focus.giveBack(key, WAYS_KEY) }
+                },
+                // A way picked in the menu becomes the title's way; «Audio & quality…» chooses by hand with the checked one.
+                onRun = { way, season, episode, returnKey -> runWay(way, season, episode, false, returnKey, true) },
+                onChoose = { way, season, episode, returnKey -> runWay(way, season, episode, true, returnKey, false) },
+                onOpenEpisode = { episode -> episode.card?.let { onOpen(it.toCard()) } },
+                onCancel = { way -> ways?.cancel(way) },
+                onPickerChoose = { row -> ways?.choose(row) },
+                onPickerBack = { ways?.back() },
+            )
+        }
     }
 }
 

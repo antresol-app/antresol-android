@@ -2,6 +2,7 @@ package app.antresol.ui.ways
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.antresol.core.model.OfferChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,6 +27,19 @@ class DeviceWayDefaultsTest {
         assertEquals("beta/other", defaults.get("series", 603))
         defaults.set("movie", 603, "alpha/second")
         assertEquals("alpha/second", DeviceWayDefaults(context).get("movie", 603))
+    }
+
+    @Test
+    fun aPickedOfferIsRememberedWithItsWayUntilTheWayIsChosenAgain() {
+        var now = 1_000L
+        val defaults = DeviceWayDefaults(context) { now++ }
+        val choice = OfferChoice("alpha", "watch", "Dubbed", 2160, "HDR")
+        defaults.setOffer("movie", 603, "alpha/watch", choice)
+        assertEquals("alpha/watch", DeviceWayDefaults(context).get("movie", 603))
+        assertEquals(choice, DeviceWayDefaults(context).offer("movie", 603))
+        assertNull(defaults.offer("series", 603))
+        defaults.set("movie", 603, "alpha/second")
+        assertNull(DeviceWayDefaults(context).offer("movie", 603))
     }
 
     @Test

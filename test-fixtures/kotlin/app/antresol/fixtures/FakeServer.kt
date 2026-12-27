@@ -130,6 +130,18 @@ class FakeServer {
     /** The stream the addon serves lists two qualities and the `ref` that plays it in either (a choice in the player). */
     @Volatile var wayQualities: Boolean = false
 
+    /**
+     * The answer of `POST /api/title/{kind}/{tmdbId}/offers` by the ask's number (0 first), see [offerJson]; null: a server
+     * without the call (404).
+     */
+    @Volatile var offers: ((Int) -> String)? = null
+
+    /** The offers asks, `path body`, in order. */
+    val offerAsks = CopyOnWriteArrayList<String>()
+
+    /** The runs with one of these refs fail (502). */
+    val failingRefs: MutableSet<String> = java.util.concurrent.CopyOnWriteArraySet()
+
     /** The `x/app` requests the addon got, `METHOD path?query body`. */
     val addonCalls = CopyOnWriteArrayList<String>()
 
@@ -350,6 +362,12 @@ class FakeServer {
                         """{$stream,"startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
                             "subtitles":[$subtitles],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
+                }
+                if (request.method == "POST" && path.matches(Regex("/api/title/(movie|series)/\\d+/offers"))) {
+                    val number = offerAsks.size
+                    offerAsks += "$path ${request.body.readUtf8()}"
+                    val answer = offers ?: return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
+                    return json(if (kid) """{"offers":[],"more":false}""" else answer(number))
                 }
                 // A kid has no addons; the title page is the one thing it gets of them (with its `kidRequest`).
                 if (kid && path.startsWith("/api/title/")) return addon(request.method.orEmpty(), path, "")
@@ -672,6 +690,7 @@ class FakeServer {
                 else -> json("""{"title":"Nothing","rows":[],"empty":"Nothing found"}""")
             }
             path == "/api/addons/alpha/x/app/run" -> when {
+                bodyOf("ref") in failingRefs -> MockResponse().setResponseCode(502).setHeader("Content-Type", "application/json").setBody("""{"error":"The source did not answer"}""")
                 runFailure != null && bodyOf("way") != "keep" ->
                     runFailure!!.let { (status, words) -> MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody("""{"error":"$words"}""") }
                 runDelayMs > 0 && bodyOf("way") != "keep" -> json(if (wayRemembered) """{"input":"in-1"}""" else """{"pick":true}""").setBodyDelay(runDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -831,6 +850,20 @@ class FakeServer {
         }
         return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
     }
+
+    /** One offer of `alpha`'s way [way] as the server ranks it. */
+    fun offerJson(
+        ref: String,
+        resolution: Int = 1080,
+        voice: String = "Dubbed",
+        label: String = "Source",
+        hdr: Boolean = false,
+        start: String = "now",
+        way: String = "watch",
+    ): String = """{"addonId":"alpha","label":"$label","way":"$way","ref":"$ref","class":$resolution,"plays":"yes","start":"$start","hdr":$hdr,"voice":"$voice"}"""
+
+    /** An offers answer of [offers] (see [offerJson]). */
+    fun offersAnswer(vararg offers: String, more: Boolean = false): String = """{"offers":[${offers.joinToString(",")}],"more":$more}"""
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 

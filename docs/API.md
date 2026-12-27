@@ -1294,6 +1294,23 @@ of the button.
 **Titles off the library.** A search result with `inLibrary` opens the library card `libraryItemId`; any other opens
 the page made from `GET /api/title/{kind}/{tmdbId}`, which shows the ways whose `scope` is `any` or `outside`.
 
+### What «Play» starts off the library (offers)
+
+`POST /api/title/{kind}/{tmdbId}/offers` `{caps, season?, episode?}` → `{offers: [{addonId, label, way, ref, class, start,
+hdr?, dv?, voice?, voiceLang?, dub?, original?, studio?}], more}`, ranked by the server, best first. `caps`:
+`{videoCodecs, maxHeight?, maxHeights?: {codec: height}, hdr?, dvProfiles?, hevcTS?}`; the screen's size is never told (a
+stick names the 1080p of its interface while it shows video in 4K). The apps ask 0.8 s after the page opened, again every
+1.5 s while `more`, at most 20 s, only while the page is shown, and keep an answer 5 minutes. An offer counts when a way
+to watch here has its `addonId` and `way`; it starts with that way's `run` and its `ref`.
+
+«Play» says under it what it starts (`class`, HDR or Dolby Vision, voice; unknown parts left out) and starts it. In this
+order: the offer picked by hand for the title, else the way picked for it (today's `quick` run); a title watched in
+already goes on with today's `quick` run; else the first offer (`start: prepare` only once nothing more may come).
+Pressed before the answer it waits at most 2.5 s, then does what it would with what is there. A start the app chose that
+fails gives way once to another that streams (`start: now`), then to the `quick` run; a row picked by hand says its
+failure. The arrow lists at most 6 rows; a row is the title's choice from then on, what «Play» starts by itself never is.
+A server without the call (404) or an addon with nothing to offer changes nothing.
+
 ### Search cards
 
 An addon may answer a search text with *cards*: things it can do with that very text. They come in the `cards` of

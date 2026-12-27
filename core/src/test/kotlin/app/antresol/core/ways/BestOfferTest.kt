@@ -1,0 +1,476 @@
+package app.antresol.core.ways
+
+import app.antresol.core.api.ApiException
+import app.antresol.core.library.EpisodeGuide
+import app.antresol.core.model.AddonWay
+import app.antresol.core.model.OfferCaps
+import app.antresol.core.model.OfferChoice
+import app.antresol.core.model.OffersRequest
+import app.antresol.core.model.OffersResponse
+import app.antresol.core.model.RankedOffer
+import app.antresol.core.model.RunResult
+import app.antresol.core.model.SeasonCount
+import app.antresol.core.model.TitleInfo
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+/** A scripted [OffersApi]: every ask recorded with the time it went out. */
+private class FakeOffersApi(private val now: () -> Long) : OffersApi {
+    override var owner: String = "server token"
+
+    /** By the ask's number. */
+    var answers: (Int) -> OffersResponse = { OffersResponse() }
+    var failure: Exception? = null
+    var answerAfterMs = 0L
+    var inContinue = false
+    var continueAfterMs = 0L
+    val asks = mutableListOf<Pair<Long, OffersRequest>>()
+    var continueAsks = 0
+
+    override suspend fun offers(kind: String, tmdbId: Long, request: OffersRequest): OffersResponse {
+        val number = asks.size
+        asks += now() to request
+        if (answerAfterMs > 0) delay(answerAfterMs)
+        failure?.let { throw it }
+        return answers(number)
+    }
+
+    override suspend fun inContinue(kind: String, tmdbId: Long): Boolean {
+        continueAsks++
+        if (continueAfterMs > 0) delay(continueAfterMs)
+        return inContinue
+    }
+}
+
+private fun offer(ref: String, resolution: Int = 1080, voice: String = "Dub $ref", way: String = "watch", addon: String = "alpha", start: String = "now", hdr: Boolean = false) =
+    RankedOffer(addonId = addon, label = "Source", way = way, ref = ref, resolution = resolution, voice = voice, start = start, hdr = hdr)
+
+private fun answer(vararg offers: RankedOffer, more: Boolean = false) = OffersResponse(offers.toList(), more)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BestOfferTest {
+    private val movie = WayTarget("movie", 603, inLibrary = false, title = "The Matrix")
+    private val watch = way("watch", episodes = true)
+
+    private class Page(
+        val api: FakeOffersApi,
+        val runs: FakeWaysApi,
+        val ways: WaysController,
+        val best: BestOffer,
+        val defaults: WayDefaults,
+    ) {
+        var todays = 0
+        val press = { best.press { todays++ } }
+        val refs get() = runs.runRequests.map { it.ref }
+    }
+
+    private fun TestScope.page(
+        vararg offered: AddonWay = arrayOf(watch),
+        cache: OfferCache? = null,
+        defaults: WayDefaults = MemoryWayDefaults(),
+        subject: OfferSubject? = OfferSubject(movie),
+        setUp: (FakeOffersApi, FakeWaysApi) -> Unit = { _, _ -> },
+    ): Page {
+        val now = { testScheduler.currentTime }
+        val api = FakeOffersApi(now)
+        val runs = FakeWaysApi().apply { this.runs = { RunResult(input = "in-1") } }
+        setUp(api, runs)
+        val ways = WaysController(runs, FakeSource(AddonWays(offered.toList(), emptyList())), backgroundScope, defaults = defaults)
+        ways.attach(subject?.target ?: movie)
+        val best = BestOffer(api, ways, backgroundScope, caps = { OfferCaps(videoCodecs = listOf("h264")) }, cache = cache ?: OfferCache(now), clock = now)
+        best.attach(subject)
+        runCurrent()
+        return Page(api, runs, ways, best, defaults)
+    }
+
+    private fun TestScope.after(ms: Long) {
+        advanceTimeBy(ms)
+        runCurrent()
+    }
+
+    @Test
+    fun asksAfter800msAndAgainEvery1500msWhileThereIsMoreForAtMost20s() = runTest {
+        val p = page { api, _ -> api.answers = { answer(offer("a"), more = true) } }
+        after(799)
+        assertEquals(0, p.api.asks.size)
+        after(1)
+        assertEquals(listOf(800L), p.api.asks.map { it.first })
+        after(60_000)
+        val times = p.api.asks.map { it.first }
+        assertEquals(listOf(800L, 2300L, 3800L), times.take(3))
+        assertTrue("the last ask is within 20 s of the first: $times", times.last() - times.first() <= 20_000)
+        assertEquals(14, times.size)
+    }
+
+    @Test
+    fun aFinalAnswerIsAskedOnce() = runTest {
+        val p = page { api, _ -> api.answers = { answer(offer("a")) } }
+        after(30_000)
+        assertEquals(1, p.api.asks.size)
+        assertEquals(OfferCaps(videoCodecs = listOf("h264")), p.api.asks.single().second.caps)
+        assertNull(p.api.asks.single().second.season)
+    }
+
+    @Test
+    fun asksOnlyWhileThePageIsShown() = runTest {
+        val p = page { api, _ -> api.answers = { answer(offer("a"), more = true) } }
+        after(2_300)
+        assertEquals(2, p.api.asks.size)
+        p.best.pause()
+        after(60_000)
+        assertEquals(2, p.api.asks.size)
+        p.best.resume()
+        runCurrent()
+        assertEquals(3, p.api.asks.size)
+        after(60_000)
+        // the time spent before the pause counts
+        assertTrue("${p.api.asks.size}", p.api.asks.size in 13..15)
+    }
+
+    @Test
+    fun anAnswerIsKeptFiveMinutes() = runTest {
+        val cache = OfferCache { testScheduler.currentTime }
+        val first = page(cache = cache) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        assertEquals(1, first.api.asks.size)
+        val again = page(cache = cache) { api, _ -> api.answers = { answer(offer("b")) } }
+        assertEquals("a", again.best.state.value.shown?.offer?.ref)
+        after(2_000)
+        assertEquals(0, again.api.asks.size)
+        after(OfferCache.KEEP_MS)
+        val later = page(cache = cache) { api, _ -> api.answers = { answer(offer("b")) } }
+        after(1_000)
+        assertEquals("b", later.best.state.value.shown?.offer?.ref)
+        assertEquals(1, later.api.asks.size)
+    }
+
+    @Test
+    fun playStartsTheBestOfferAsTheServerRankedIt() = runTest {
+        val p = page { api, _ -> api.answers = { answer(offer("best", 2160, hdr = true), offer("second")) } }
+        after(1_000)
+        assertEquals("best", p.best.state.value.shown?.offer?.ref)
+        p.press()
+        runCurrent()
+        val request = p.runs.runRequests.single()
+        assertEquals("best", request.ref)
+        assertEquals("watch", request.way)
+        assertNull(request.quick)
+        assertNull(request.season)
+        assertEquals("in-1", ((p.ways.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input).id)
+        assertEquals(0, p.todays)
+        // Play's own start is not a choice by hand.
+        assertNull(p.defaults.get("movie", 603))
+        assertNull(p.defaults.offer("movie", 603))
+    }
+
+    @Test
+    fun offersOfWaysNotOfferedHereAreLeftOutAndRowsThatReadTheSameAreOne() = runTest {
+        val twins = (1..9).map { offer("r$it", voice = "Voice $it") }.toTypedArray()
+        val p = page { api, _ ->
+            api.answers = { answer(offer("x", way = "gone"), offer("y", addon = "beta"), offer("a", voice = "Same"), offer("b", voice = "Same"), *twins) }
+        }
+        after(1_000)
+        val rows = p.best.state.value.rows
+        assertEquals(listOf("a", "r1", "r2", "r3", "r4", "r5"), rows.map { it.offer.ref })
+        assertEquals("a", p.best.state.value.shown?.offer?.ref)
+    }
+
+    @Test
+    fun aPressBeforeTheAnswerWaitsAndStartsWhatComes() = runTest {
+        val p = page { api, _ ->
+            api.answers = { answer(offer("a")) }
+            api.answerAfterMs = 1_000
+        }
+        p.press()
+        runCurrent()
+        // asked at once, not after the page's 0.8 s
+        assertEquals(listOf(0L), p.api.asks.map { it.first })
+        assertTrue(p.best.state.value.waiting)
+        assertTrue(p.runs.runRequests.isEmpty())
+        after(1_000)
+        assertFalse(p.best.state.value.waiting)
+        assertEquals(listOf("a"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aPressWaitsAtMost2500msThenDoesAsWithoutOffers() = runTest {
+        val p = page { api, _ -> api.answerAfterMs = 10_000 }
+        p.press()
+        after(2_499)
+        assertEquals(0, p.todays)
+        after(1)
+        assertEquals(1, p.todays)
+        assertFalse(p.best.state.value.waiting)
+        after(20_000)
+        assertEquals("the late answer starts nothing", 1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun leavingThePageDropsAPressThatWaits() = runTest {
+        val p = page { api, _ -> api.answerAfterMs = 10_000 }
+        p.press()
+        after(100)
+        p.best.pause()
+        after(5_000)
+        assertEquals(0, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aFailedStartTriesTheNextOfferOnceThenDoesAsWithoutOffers() = runTest {
+        val p = page { api, runs ->
+            api.answers = { answer(offer("a"), offer("b"), offer("c")) }
+            runs.runFailure = ApiException(502, "no")
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("a", "b"), p.refs)
+        assertEquals(1, p.todays)
+        assertNull(p.ways.busy.value)
+    }
+
+    @Test
+    fun theNextOfferPlaysWhenTheFirstDoesNot() = runTest {
+        val p = page { api, runs ->
+            api.answers = { answer(offer("a"), offer("b")) }
+            runs.runs = { if (it.ref == "a") RunResult(pick = true) else RunResult(input = "in-2") }
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("a", "b"), p.refs)
+        assertEquals(0, p.todays)
+        assertEquals("in-2", ((p.ways.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input).id)
+    }
+
+    @Test
+    fun aFetchNeverStartsInThePlaceOfWhatFailed() = runTest {
+        val p = page { api, runs ->
+            api.answers = { answer(offer("a"), offer("fetch", start = "prepare"), offer("c")) }
+            runs.runFailure = ApiException(502, "no")
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("a", "c"), p.refs)
+        assertEquals(1, p.todays)
+    }
+
+    @Test
+    fun aRowPickedByHandThatFailsSaysSoAndNothingElsePlays() = runTest {
+        val failure = ApiException(502, "no")
+        val p = page { api, runs ->
+            api.answers = { answer(offer("a"), offer("b"), offer("c")) }
+            runs.runFailure = failure
+        }
+        after(1_000)
+        var todays = 0
+        p.best.pick(p.best.state.value.rows[1]) { todays++ }
+        runCurrent()
+        assertEquals(listOf("b"), p.refs)
+        assertEquals(0, todays)
+        assertEquals(WayOutcome.Failed(failure), p.ways.outcomes.first())
+        assertNull(p.ways.busy.value)
+    }
+
+    @Test
+    fun aRowPickedByHandTheAddonCannotPlayByItsRefDoesAsWithoutOffers() = runTest {
+        val p = page { api, runs ->
+            api.answers = { answer(offer("a")) }
+            runs.runs = { RunResult(pick = true) }
+        }
+        after(1_000)
+        var todays = 0
+        p.best.pick(p.best.state.value.rows[0]) { todays++ }
+        runCurrent()
+        assertEquals(1, todays)
+    }
+
+    @Test
+    fun aRowPickedByHandIsTheTitlesChoiceFromThenOn() = runTest {
+        val defaults = MemoryWayDefaults()
+        val p = page(defaults = defaults) { api, _ -> api.answers = { answer(offer("a", voice = "Dub"), offer("b", 720, voice = "Original")) } }
+        after(1_000)
+        p.best.pick(p.best.state.value.rows[1]) { }
+        runCurrent()
+        assertEquals(listOf("b"), p.refs)
+        assertEquals(OfferChoice("alpha", "watch", "Original", 720, ""), defaults.offer("movie", 603))
+        assertEquals("alpha/watch", defaults.get("movie", 603))
+        assertEquals("b", p.best.state.value.shown?.offer?.ref)
+
+        // Later the server ranks another first, and the choice's ref is another one: it is found by what it is.
+        val later = page(defaults = defaults, cache = OfferCache()) { api, _ ->
+            api.answers = { answer(offer("new", 2160, voice = "Dub"), offer("b2", 720, voice = "Original")) }
+        }
+        after(1_000)
+        assertEquals("b2", later.best.state.value.shown?.offer?.ref)
+        later.press()
+        runCurrent()
+        assertEquals(listOf("b2"), later.refs)
+    }
+
+    @Test
+    fun aChosenOfferThatIsNotThereAnyMorePlaysAsWithoutOffers() = runTest {
+        val defaults = MemoryWayDefaults().apply { setOffer("movie", 603, "alpha/watch", OfferChoice("alpha", "watch", "Gone", 720, "")) }
+        val p = page(defaults = defaults) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        assertNull(p.best.state.value.shown)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+    }
+
+    @Test
+    fun aWayChosenByHandWinsOverTheRanking() = runTest {
+        val defaults = MemoryWayDefaults().apply { set("movie", 603, "alpha/watch") }
+        val p = page(defaults = defaults) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        assertNull("no second line for it", p.best.state.value.shown)
+        assertEquals("the list is there", 1, p.best.state.value.rows.size)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aWayNoAddonHasAnyMoreIsNoChoice() = runTest {
+        val defaults = MemoryWayDefaults().apply { set("movie", 603, "beta/watch") }
+        val p = page(defaults = defaults) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        assertEquals("a", p.best.state.value.shown?.offer?.ref)
+    }
+
+    @Test
+    fun aTitleInProgressGoesOnAsBefore() = runTest {
+        val p = page { api, _ ->
+            api.answers = { answer(offer("a")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        assertNull(p.best.state.value.shown)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aSeriesSeenByTheGuideGoesOnAsBeforeWithoutAskingHome() = runTest {
+        val series = WayTarget("series", 1399, inLibrary = false)
+        val p = page(subject = OfferSubject(series, 1, 1, seen = true)) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        assertNull(p.best.state.value.shown)
+        assertEquals(0, p.api.continueAsks)
+        assertEquals(1, p.api.asks.single().second.season)
+        assertEquals(1, p.api.asks.single().second.episode)
+    }
+
+    @Test
+    fun anOfferOfAnEpisodeRunsThatEpisode() = runTest {
+        val series = WayTarget("series", 1399, inLibrary = false)
+        val p = page(subject = OfferSubject(series, 1, 2)) { api, _ -> api.answers = { answer(offer("a")) } }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.runs.runRequests.single().season)
+        assertEquals(2, p.runs.runRequests.single().episode)
+    }
+
+    @Test
+    fun aPressWaitsForHomeToSayWhetherTheTitleIsInProgress() = runTest {
+        val p = page { api, _ ->
+            api.answers = { answer(offer("a")) }
+            api.continueAfterMs = 1_500
+            api.inContinue = true
+        }
+        after(900)
+        p.press()
+        runCurrent()
+        assertTrue(p.best.state.value.waiting)
+        after(700)
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun anOlderServerChangesNothing() = runTest {
+        for (status in listOf(404, 405)) {
+            val p = page { api, _ -> api.failure = ApiException(status, "not found") }
+            after(5_000)
+            assertEquals(1, p.api.asks.size)
+            assertTrue(p.best.state.value.rows.isEmpty())
+            assertNull(p.best.state.value.shown)
+            p.press()
+            runCurrent()
+            assertEquals(1, p.todays)
+            assertFalse(p.best.state.value.waiting)
+        }
+    }
+
+    @Test
+    fun noOffersAndNoMoreToComePlaysAtOnce() = runTest {
+        val p = page()
+        after(1_000)
+        p.press()
+        assertEquals(1, p.todays)
+        assertFalse(p.best.state.value.waiting)
+    }
+
+    @Test
+    fun aFetchDoesNotStartByItselfWhileAStreamMayStillCome() = runTest {
+        val p = page { api, _ ->
+            api.answers = { n -> if (n == 0) answer(offer("fetch", start = "prepare"), more = true) else answer(offer("stream"), offer("fetch", start = "prepare")) }
+        }
+        after(900)
+        assertEquals("fetch", p.best.state.value.shown?.offer?.ref)
+        p.press()
+        runCurrent()
+        assertTrue(p.best.state.value.waiting)
+        after(1_500)
+        assertEquals(listOf("stream"), p.refs)
+    }
+
+    @Test
+    fun aPageWithoutOffersDoesNotAsk() = runTest {
+        val p = page(subject = null)
+        after(5_000)
+        assertEquals(0, p.api.asks.size)
+        p.press()
+        assertEquals(1, p.todays)
+    }
+
+    @Test
+    fun rowsThatComeLaterAreAddedBelow() {
+        val rows = { list: List<String> -> list.map { OfferRow(offer(it, voice = it), watch) } }
+        val open = rows(listOf("b", "c"))
+        assertEquals(listOf("b", "c", "a"), open.addBelow(rows(listOf("a", "b", "c"))).map { it.offer.ref })
+        assertEquals("never more than six", 6, open.addBelow(rows((1..9).map { "r$it" })).size)
+    }
+
+    @Test
+    fun aSeriesAsksForItsFirstAiredEpisode() {
+        val info = TitleInfo(tmdbId = 9, kind = "series", title = "Show", seasons = listOf(SeasonCount(1, 3)))
+        val guide = EpisodeGuide.forTitle(info, null, LocalDate.of(2026, 12, 27))
+        val target = WayTarget("series", 9, inLibrary = false)
+        assertEquals(OfferSubject(target, 1, 1), offerSubject(target, guide))
+        assertEquals(OfferSubject(movie), offerSubject(movie, guide))
+        assertNull(offerSubject(movie.copy(inLibrary = true), guide))
+        assertNull(offerSubject(null, guide))
+        assertNull(offerSubject(target, EpisodeGuide(emptyList(), fromServer = false)))
+    }
+}

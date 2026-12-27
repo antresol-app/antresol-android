@@ -48,6 +48,18 @@ internal object UnstatedSizes {
         return measured.upper >= rate
     }
 
+    /**
+     * Whether the decoder [name] would be given a film of [width]x[height]: a size its performance points name by the
+     * rate they give it, one they leave out by [allows] (and not one it was [refuse]d), else by its limits.
+     */
+    fun takes(name: String, video: VideoCapabilities, width: Int, height: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return video.isSizeSupported(width, height)
+        val points = video.supportedPerformancePoints
+        if (points.isNullOrEmpty()) return video.isSizeSupported(width, height)
+        if (points.any { it.covers(PerformancePoint(width, height, 1)) }) return points.any { it.covers(PerformancePoint(width, height, FILM_RATE)) }
+        return name !in refused && allows(video, width, height, UNKNOWN_RATE)
+    }
+
     /** [decoder] did not manage such a size. [failed]: with an error, not by dropping frames. */
     fun refuse(decoder: String, failed: Boolean) {
         refused += decoder
@@ -63,6 +75,9 @@ internal object UnstatedSizes {
     }
 
     private const val UNKNOWN_RATE = 30.0
+
+    /** The slowest a film comes: what a named size has to keep up with. */
+    private const val FILM_RATE = 24
 }
 
 /**

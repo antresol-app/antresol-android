@@ -255,6 +255,72 @@ class PhoneWaysUiTest {
         assertTrue(run, run.contains("\"way\":\"keep\"") && run.contains("\"ref\":\"q-1080\"") && !run.contains("quick"))
     }
 
+    private fun openTitleOffTheLibrary() {
+        searchFor("far")
+        waitFor(titled("Far Away Film"))
+        settle()
+        compose.onAllNodes(titled("Far Away Film"), useUnmergedTree = true).onFirst().performClick()
+        waitFor(hasTestTag("way-primary"))
+        waitFor(hasTestTag("way-keep-keep"))
+    }
+
+    private fun runs() = fake.addonCalls.filter { it.startsWith("POST app/run") }
+
+    private fun twoOffers() = fake.offersAnswer(
+        fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed", label = "First source"),
+        fake.offerJson("o-next", resolution = 1080, voice = "Original", label = "Second source"),
+    )
+
+    /** What can start a title off the library: «Play» says what it starts and starts it; the list beside it picks another. */
+    @Test
+    fun playStartsTheBestOfferAndARowOfTheListIsTheTitlesChoice() {
+        fake.offers = { twoOffers() }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
+        settle()
+        shot("offers-phone-title")
+        compose.onNode(hasTestTag("ways-more")).performClick()
+        waitFor(hasTestTag("offers-sheet"))
+        waitFor(hasText("Second source"))
+        waitFor(hasText("Audio & quality…"))
+        settle()
+        shot("offers-phone-list")
+        compose.onNode(hasTestTag("offer-row-1")).performClick()
+        waitUntil { runs().isNotEmpty() }
+        assertTrue(runs().single(), runs().single().contains("\"ref\":\"o-next\""))
+        assertEquals("alpha/watch", app.wayDefaults.get("movie", FakeServer.OUTSIDE_TMDB))
+        assertEquals("Original", app.wayDefaults.offer("movie", FakeServer.OUTSIDE_TMDB)?.sound)
+    }
+
+    @Test
+    fun aTapOnPlayRunsTheBestOfferAndStoresNothing() {
+        fake.offers = { twoOffers() }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · Dubbed"))
+        compose.onNode(hasTestTag("way-primary")).performClick()
+        waitUntil { runs().isNotEmpty() }
+        assertTrue(runs().single(), runs().single().contains("\"ref\":\"o-best\"") && !runs().single().contains("quick"))
+        assertNull(app.wayDefaults.get("movie", FakeServer.OUTSIDE_TMDB))
+    }
+
+    /** A way picked in the list of ways is the title's from then on: the main button runs it (it took the first before). */
+    @Test
+    fun theMainButtonRunsTheWayChosenByHand() {
+        fake.secondWay = true
+        start()
+        openTitleOffTheLibrary()
+        compose.onNode(hasTestTag("ways-more")).performClick()
+        waitFor(hasTestTag("way-watch2"))
+        compose.onNode(hasTestTag("way-watch2")).performClick()
+        waitFor(hasTestTag("way-step-sheet"))
+        assertEquals("alpha/watch2", app.wayDefaults.get("movie", FakeServer.OUTSIDE_TMDB))
+        waitFor(hasText("Second source"))
+        assertTrue("no offers on this server: no list of them", compose.onAllNodes(hasTestTag("offers-sheet")).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test
     fun withoutAddonsNothingNewShowsAndTheProtocolIsNotAsked() {
         start(addons = false)

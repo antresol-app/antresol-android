@@ -19,9 +19,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.antresol.ui.components.opticalOffset
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
 
@@ -34,7 +37,9 @@ fun PrimaryPillButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
-) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Label, AntresolColors.LabelInverse, null, onLongClick)
+    /** A second, small line under [text] (what «Play» starts). It fits the pill's own height: the pill does not grow. */
+    detail: String? = null,
+) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Label, AntresolColors.LabelInverse, null, onLongClick, detail)
 
 /** The dark glass pill ("Details", "Want to Watch"). */
 @Composable
@@ -68,6 +73,7 @@ private fun PillButton(
     content: Color,
     border: Color?,
     onLongClick: (() -> Unit)? = null,
+    detail: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -84,12 +90,25 @@ private fun PillButton(
             .then(if (border != null) Modifier.border(1.dp, border, AntresolShapes.pill) else Modifier)
             .focusClickable(AntresolShapes.pill, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
             // 14 dp keeps "Перемешать" whole in a half-width pill on a 360 dp phone.
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = if (detail == null) 12.dp else 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
-        Text(text, style = Antresol.typography.button.copy(color = content), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (detail == null) {
+            Text(text, style = Antresol.typography.button.copy(color = content), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            // Shrinks to the pill's width: a long voice ends in an ellipsis.
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(text, style = Antresol.typography.button.copy(color = content, lineHeight = AntresolTextSizes.phonePillLine), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    detail,
+                    style = Antresol.typography.caption.copy(color = content.copy(alpha = 0.68f), lineHeight = AntresolTextSizes.phonePillDetailLine, fontWeight = FontWeight.Medium),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

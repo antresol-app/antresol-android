@@ -147,6 +147,7 @@ import app.antresol.ui.channels.channelsApi
 import app.antresol.ui.language.UiLanguageModel
 import app.antresol.ui.language.uiLanguageApi
 import app.antresol.ui.playback.DeviceCaps
+import app.antresol.core.model.OfferCaps
 import app.antresol.ui.playback.ResumeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -269,6 +270,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     val playVideo: (Long, ResumeMode) -> Unit = { id, mode -> VideoPlayerActivity.start(context, id, mode) }
     // From a page that shows a Family member's own mark: the player does not offer it again.
     val playVideoMarkShown: (Long, ResumeMode) -> Unit = { id, mode -> VideoPlayerActivity.start(context, id, mode, asksOwnMark = false) }
+    // What the server is told this device plays when a title's offers are asked.
+    val offerCaps: suspend () -> OfferCaps = {
+        withContext(Dispatchers.Default) { runCatching { DeviceCaps.offerCaps(context.applicationContext, client.dataSaverOn) }.getOrDefault(OfferCaps()) }
+    }
     // A way may pick a quality by what the phone shows: only its decoder limits it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
         withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(context.applicationContext).maxHeight }.getOrNull() }
@@ -339,7 +344,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     composable<HomeRoute> {
                         ProvidePosterTransition {
                             HomeScreen(
-                                viewModel = viewModel { HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight) },
+                                viewModel = viewModel { HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults) },
                                 onOpen = open,
                                 onContinue = continueCard,
                                 // Videos play (resuming); a hero album or book opens its page.
@@ -432,7 +437,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             val route = entry.toRoute<DetailRoute>()
                             if (route.kind in Kind.VIDEO) {
                                 VideoDetailScreen(
-                                    viewModel = viewModel { ItemDetailViewModel(client, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews) },
+                                    viewModel = viewModel { ItemDetailViewModel(client, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews, wayDefaults = app.wayDefaults, offerCaps = offerCaps) },
                                     onOpen = open,
                                     onBack = back,
                                     onPlay = playVideo,
@@ -455,7 +460,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             val route = entry.toRoute<TitleRoute>()
                             VideoDetailScreen(
                                 viewModel = viewModel {
-                                    ItemDetailViewModel(client, 0, app.pendingWrites, title = TitleRef(route.kind, route.tmdbId), waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews)
+                                    ItemDetailViewModel(client, 0, app.pendingWrites, title = TitleRef(route.kind, route.tmdbId), waysSource = app.ways, maxHeight = wayMaxHeight, episodeViews = app.episodeViews, wayDefaults = app.wayDefaults, offerCaps = offerCaps)
                                 },
                                 onOpen = open,
                                 onBack = back,

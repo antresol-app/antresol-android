@@ -51,6 +51,9 @@ open class AntresolMobileApp : Application(), ImageLoaderFactory {
     /** What the addons of the signed-in profile offer (ways to watch, searches); asked once per sign-in. */
     val ways = WaysCatalog { session.client }
 
+    /** What each title plays with «Play»: the way or offer the viewer picked, kept on this device. */
+    val wayDefaults: app.antresol.core.ways.WayDefaults by lazy { app.antresol.ui.ways.DeviceWayDefaults(this) }
+
     /** The view of each series' episode guide («Как в релизах» or «Как в TMDB»), kept on this device. */
     val episodeViews: app.antresol.core.library.EpisodeViewMemory by lazy { app.antresol.ui.format.DeviceEpisodeViewMemory(this) }
 

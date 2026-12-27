@@ -306,6 +306,13 @@
     <string name="card_open">Открыть</string>
     <string name="way_empty_step">Выбирать не из чего</string>
     <string name="way_menu_audio_quality">Озвучка и качество…</string>
+
+    <!-- A title's offers (the list beside «Watch») -->
+    <string name="offer_needs_preparing">нужно подготовить</string>
+    <string name="offer_original">Оригинал</string>
+    <string name="offer_dub">Дубляж</string>
+    <string name="offer_multi">Многоголосый</string>
+    <string name="offer_single">Одноголосый</string>
     <string name="player_way_source">Озвучка и источник…</string>
     <string name="error_input_not_ready">Видео ещё не готово. Попробуйте через минуту.</string>
     <string name="episode_open_page">Открыть страницу серии</string>

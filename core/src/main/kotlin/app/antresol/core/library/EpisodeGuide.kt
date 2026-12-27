@@ -49,6 +49,8 @@ data class GuideEpisode(
      * the number. [season] and [number] are TMDB's in both: they name the episode to the server, the ways and the keys.
      */
     val animeNumber: Int? = null,
+    /** The profile has a place in this episode by the server's guide (it is not watched to the end). */
+    val started: Boolean = false,
 ) {
     val isPlayable: Boolean get() = state == EpisodeState.Downloaded && card != null
 
@@ -107,6 +109,13 @@ data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean,
             ?: list.firstOrNull { it.libraryEpisodes.isNotEmpty() }
             ?: list.firstOrNull()
     }
+
+    /** The profile has watched, or has a place, somewhere in the regular seasons. */
+    val seen: Boolean get() = seasons.any { season -> season.number > 0 && season.episodes.any { it.watched || it.started || it.progress > 0.0 } }
+
+    /** The episode a title's «Play» starts on when nothing of the series was watched: the first regular one that has aired. */
+    fun firstAired(): GuideEpisode? = seasons.filter { it.number > 0 }.sortedBy { it.number }
+        .firstNotNullOfOrNull { season -> season.episodes.firstOrNull { it.state != EpisodeState.Upcoming } }
 
     /**
      * Switching to [view] from the season [from]: the id of the season of the new view that holds the episode [from]
@@ -211,7 +220,10 @@ data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean,
                 rows += if (card != null) {
                     // A file holding two episodes is the same card on both rows.
                     downloaded(card, entry.season).let {
-                        it.copy(number = entry.number, title = card.title.ifBlank { entry.name }, airDate = airDate, isNew = entry.new && !it.watched)
+                        it.copy(
+                            number = entry.number, title = card.title.ifBlank { entry.name }, airDate = airDate, isNew = entry.new && !it.watched,
+                            started = !it.watched && (entry.positionSec ?: 0) > 0,
+                        )
                     }
                 } else {
                     GuideEpisode(
@@ -224,6 +236,7 @@ data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean,
                         watched = entry.watched,
                         progress = 0.0,
                         isNew = entry.new && !entry.watched && airDate != null && !airDate.isAfter(today),
+                        started = !entry.watched && (entry.positionSec ?: 0) > 0,
                     )
                 }
             }

@@ -58,6 +58,11 @@ import app.antresol.core.library.EpisodeState
 import app.antresol.core.library.GuideView
 import app.antresol.core.library.GuideEpisode
 import app.antresol.core.model.WayRun
+import app.antresol.core.ways.BestOfferState
+import app.antresol.core.ways.OfferRow
+import app.antresol.core.ways.offerSubject
+import app.antresol.ui.ways.OfferTexts
+import app.antresol.ui.ways.offersState
 import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WayTarget
@@ -183,8 +188,12 @@ fun DetailScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (resumedOnce) viewModel.refresh() else resumedOnce = true
         viewModel.ways?.resume()
+        viewModel.bestOffer?.resume()
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.ways?.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        viewModel.ways?.pause()
+        viewModel.bestOffer?.pause()
+    }
     Box(Modifier.fillMaxSize().testTag("page/detail")) {
         when (val state = viewModel.state) {
             LoadState.Loading -> LoadingView()
@@ -224,6 +233,9 @@ private class DetailActions(
  * back to [returnKey] when it closes, and the menu of a keep way.
  */
 private sealed interface WaysPanel {
+    /** What can start the title, best first. */
+    data class Offers(val returnKey: String) : WaysPanel
+
     data class Menu(val ways: List<AddonWay>, val returnKey: String, val episode: GuideEpisode? = null) : WaysPanel
 
     data class Keep(val way: AddonWay) : WaysPanel
@@ -263,6 +275,14 @@ private fun DetailContent(
     val wayTarget = model.wayTarget()
     val resourcesOfPage = LocalContext.current.resources
     ways.Attach(wayTarget, resourcesOfPage, onPlay = actions.playWay, onText = { wayNotice = it })
+    // What can start a title off the library: asked while some way could run it.
+    val bestOffer = viewModel.bestOffer
+    val offers = bestOffer.offersState()
+    val guide = model.video?.guide
+    val offerSubject = remember(wayTarget, guide, offer.watch.isEmpty()) {
+        if (guide == null || offer.watch.isEmpty()) null else offerSubject(wayTarget, guide)
+    }
+    LaunchedEffect(bestOffer, offerSubject) { bestOffer?.attach(offerSubject) }
     val runWay: (AddonWay, Int?, Int?, Boolean, String, Boolean) -> Unit = { way, season, episode, choose, returnKey, makeDefault ->
         wayNotice = null
         wayReturnKey = returnKey
@@ -289,7 +309,7 @@ private fun DetailContent(
             hadPicker = true
         } else if (hadPicker && waysPanel == null) {
             hadPicker = false
-            focus.restore(wayReturnKey)
+            focus.giveBack(wayReturnKey, WAYS_KEY)
         }
     }
     val context = LocalContext.current
@@ -416,8 +436,17 @@ private fun DetailContent(
                                         keep = offer.keep,
                                         states = wayStates,
                                         busy = wayBusy,
-                                        onPlay = { way -> runWay(way, null, null, false, WAY_PRIMARY_KEY, false) },
-                                        onMenu = { returnKey -> waysPanel = WaysPanel.Menu(offer.watch, returnKey) },
+                                        detail = offers.shown?.let { OfferTexts.line(resourcesOfPage, it.offer) }?.ifEmpty { null },
+                                        waiting = offers.waiting,
+                                        onPlay = { way ->
+                                            val today = { runWay(way, null, null, false, WAY_PRIMARY_KEY, false) }
+                                            wayNotice = null
+                                            wayReturnKey = WAY_PRIMARY_KEY
+                                            bestOffer?.press(today) ?: today()
+                                        },
+                                        onMenu = { returnKey ->
+                                            waysPanel = if (offers.rows.isEmpty()) WaysPanel.Menu(offer.watch, returnKey) else WaysPanel.Offers(returnKey)
+                                        },
                                         onChoose = { way, returnKey -> runWay(way, null, null, true, returnKey, false) },
                                         onKeep = { way ->
                                             val state = wayStates[way.key]
@@ -569,17 +598,26 @@ private fun DetailContent(
             picker = picker,
             states = wayStates,
             defaultKey = wayDefaultKey,
+            offers = offers,
+            watchWays = offer.watch,
+            onPickOffer = { row, returnKey ->
+                wayNotice = null
+                wayReturnKey = returnKey
+                // Failing, and the next one too: the title's way, as without offers.
+                bestOffer?.pick(row) { runWay(row.way, null, null, false, returnKey, false) }
+            },
             onPanel = { next ->
                 // What a panel hands focus back to: the button (or episode) that opened it.
                 val closing = waysPanel
                 waysPanel = next
                 if (next == null && picker == null) {
                     val key = when (closing) {
+                        is WaysPanel.Offers -> closing.returnKey
                         is WaysPanel.Menu -> closing.returnKey
                         is WaysPanel.Keep -> keepKey(closing.way)
                         null -> WAYS_KEY
                     }
-                    pageScope.launch { focus.restore(key) }
+                    pageScope.launch { focus.giveBack(key, WAYS_KEY) }
                 }
             },
             // A way picked in the menu becomes the title's way; «Audio & quality…» chooses by hand with the checked one.
@@ -853,9 +891,11 @@ private fun VideoActions(
         }
         if (primaryWay != null && ways != null) {
             // Only a run of this very button (the title itself) shows «Opening…»; one of an episode does not.
-            val working = ways.busy?.isFor(primaryWay, null, null) == true
+            // Waiting for the offers, or a run of the title itself; one of an episode does not count.
+            val working = ways.waiting || ways.busy?.isFor(null, null) == true
             PillButton(
                 text = if (working) stringResource(R.string.way_busy) else stringResource(R.string.action_play),
+                detail = ways.detail,
                 onClick = { ways.onPlay(primaryWay) },
                 // Hold OK: the menu of the ways, as the chevron beside it.
                 onLongClick = { ways.onMenu(WAY_PRIMARY_KEY) },
@@ -1138,6 +1178,10 @@ private class WaysRowState(
     val keep: List<AddonWay>,
     val states: Map<String, app.antresol.core.model.WayState>,
     val busy: WayRun?,
+    /** What «Play» starts («4K HDR · Dubbed»); null when nothing is known. */
+    val detail: String?,
+    /** «Play» was pressed and waits for the offers. */
+    val waiting: Boolean,
     val onPlay: (AddonWay) -> Unit,
     /** Opens the menu of the ways; the key is what focus returns to. */
     val onMenu: (String) -> Unit,
@@ -1152,6 +1196,9 @@ private fun WayPanels(
     picker: app.antresol.core.ways.WayPicker?,
     states: Map<String, app.antresol.core.model.WayState>,
     defaultKey: String?,
+    offers: BestOfferState,
+    watchWays: List<AddonWay>,
+    onPickOffer: (OfferRow, String) -> Unit,
     onPanel: (WaysPanel?) -> Unit,
     onRun: (AddonWay, Int?, Int?, String) -> Unit,
     onChoose: (AddonWay, Int?, Int?, String) -> Unit,
@@ -1161,6 +1208,21 @@ private fun WayPanels(
     onPickerBack: () -> Unit,
 ) {
     when (panel) {
+        is WaysPanel.Offers -> OffersPanel(
+            state = offers,
+            onPick = { onPickOffer(it, panel.returnKey) },
+            // One way: its own sheet at once; several: the ways, as without offers.
+            onOther = {
+                val only = watchWays.singleOrNull()
+                if (only == null) {
+                    onPanel(WaysPanel.Menu(watchWays, panel.returnKey))
+                } else {
+                    onChoose(only, null, null, panel.returnKey)
+                    onPanel(null)
+                }
+            },
+            onDismiss = { onPanel(null) },
+        )
         is WaysPanel.Menu -> {
             val episode = panel.episode
             val ticked = panel.ways.defaultWay(defaultKey)

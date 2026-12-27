@@ -48,6 +48,8 @@ import app.antresol.core.model.ManagedCreateRequest
 import app.antresol.core.model.Me
 import app.antresol.core.model.MediaKey
 import app.antresol.core.model.Offer
+import app.antresol.core.model.OffersRequest
+import app.antresol.core.model.OffersResponse
 import app.antresol.core.model.Page
 import app.antresol.core.model.PairApproveRequest
 import app.antresol.core.model.PairApproved
@@ -433,6 +435,13 @@ class AntresolClient(
      */
     suspend fun adoptTitle(kind: String, tmdbId: Long, userId: Long, addonId: String) =
         sendNoContent("POST", url(titlePath(kind, tmdbId, "adopt")), jsonBody(AdoptTitleBody(userId, addonId)))
+
+    /**
+     * `POST /api/title/{kind}/{tmdbId}/offers`: the ways the addons can play a title on this device, best first (nobody for
+     * a kid). Asking changes nothing on the server. An older core answers 404 or 405.
+     */
+    suspend fun titleOffers(kind: String, tmdbId: Long, request: OffersRequest): OffersResponse =
+        send("POST", url(titlePath(kind, tmdbId, "offers")), jsonBody(request))
 
     /** The core's path of a movie or show by its TMDB id; anything else never becomes a path. */
     private fun titlePath(kind: String, tmdbId: Long, rest: String): String {

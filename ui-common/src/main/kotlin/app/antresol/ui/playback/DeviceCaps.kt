@@ -1,16 +1,20 @@
 package app.antresol.ui.playback
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
 import android.os.Build
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioCapabilities
+import app.antresol.core.model.OfferCaps
 import app.antresol.core.model.PlaybackCaps
 import app.antresol.core.playback.CodecSupport
+import app.antresol.core.playback.DataSaver
 
 /**
  * The `/api/play` caps of this device for ExoPlayer: decoders from [MediaCodecList] (HEVC, VP9, AV1,
@@ -33,6 +37,50 @@ object DeviceCaps {
      */
     fun current(context: Context): PlaybackCaps =
         CodecSupport.caps(decoders(), passthrough(context), decoderHeight()?.takeIf { it >= MIN_PLAUSIBLE_HEIGHT }, dvDecoderProfiles())
+
+    /**
+     * What the server is told when a title's offers are asked: the codecs, Dolby Vision profiles and height of
+     * [current], the tallest picture each decoder is given ([UnstatedSizes] counted), whether the screen shows HDR and
+     * that HEVC plays in MPEG-TS segments. With [dataSaver] the height is the saver's. Slow on first use, like [current].
+     * The screen's size is not told: a stick names the 1080p its interface is drawn in while it shows video in 4K.
+     */
+    fun offerCaps(context: Context, dataSaver: Boolean = false): OfferCaps {
+        val caps = current(context)
+        return OfferCaps(
+            videoCodecs = caps.videoCodecs,
+            maxHeight = DataSaver.maxHeight(caps.maxHeight, dataSaver),
+            maxHeights = maxHeights(caps.videoCodecs).ifEmpty { null },
+            hdr = screenShowsHdr(context),
+            dvProfiles = caps.dvProfiles,
+            hevcTS = true.takeIf { "hevc" in caps.videoCodecs },
+        )
+    }
+
+    private fun maxHeights(codecs: List<String>): Map<String, Int> {
+        val decoders = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder && it.isHardware() }
+        }.getOrDefault(emptyList())
+        return buildMap {
+            for (codec in codecs) {
+                val mime = CodecSupport.VIDEO_MIMES[codec] ?: continue
+                val tallest = decoders.mapNotNull { info ->
+                    runCatching {
+                        val type = info.supportedTypes.firstOrNull { it.equals(mime, ignoreCase = true) } ?: return@runCatching null
+                        val video = info.getCapabilitiesForType(type).videoCapabilities ?: return@runCatching null
+                        OFFER_SIZES.firstOrNull { (w, h) -> UnstatedSizes.takes(info.name, video, w, h) }?.second
+                    }.getOrNull()
+                }.maxOrNull()
+                if (tallest != null) put(codec, tallest)
+            }
+        }
+    }
+
+    /** Null when the screen does not say. */
+    @Suppress("DEPRECATION") // the per-mode list that replaces it (API 34) is empty on many TV devices
+    private fun screenShowsHdr(context: Context): Boolean? = runCatching {
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        display.hdrCapabilities?.supportedHdrTypes?.isNotEmpty()
+    }.getOrNull()
 
     /** Slow on first use, like [current]. */
     internal fun hasDolbyVisionDecoder(): Boolean = dvDecoderProfiles().isNotEmpty()
@@ -117,4 +165,5 @@ object DeviceCaps {
     private const val NO_LIMIT = -1
     private val SIZE_LIMITED_MIMES = setOf("video/avc", "video/hevc")
     private val STANDARD_SIZES = listOf(3840 to 2160, 1920 to 1080, 1280 to 720)
+    private val OFFER_SIZES = listOf(3840 to 2160, 2560 to 1440, 1920 to 1080, 1280 to 720)
 }

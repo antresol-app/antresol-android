@@ -129,6 +129,8 @@ object CachePolicy {
         if (path.startsWith("api/me/devices/") && path != "api/me/devices/current/history") return null
         if (!path.startsWith(API)) return Change.ALL
         val parts = path.removePrefix(API).split('/')
+        // Asking what can play a title is a question, not a write: a page that asks again and again must not forget Home.
+        if (parts.size == 4 && parts[0] == "title" && parts[3] == "offers") return null
         val id = parts.getOrNull(1)?.toLongOrNull()
         return when (parts[0]) {
             // `api/play/{fileId}` opens a play session; `api/play/input/{id}` too, its `progress` is a place off the library.

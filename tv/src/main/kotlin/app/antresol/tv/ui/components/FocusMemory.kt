@@ -47,6 +47,14 @@ class FocusMemory(initialKey: String?) {
         return requesters.tryRequestFocus(fallbackKey, allowed = allowed)
     }
 
+    /**
+     * Focuses [key] itself, the button that opened what has just closed. [restore] would not do: with nothing focused
+     * Android hands the window's focus to the first button, and that would then be the remembered one. Falls back to
+     * [fallbackKey] when [key] is gone.
+     */
+    suspend fun giveBack(key: String, fallbackKey: String): Boolean =
+        requesters.tryRequestFocus(key) || requesters.tryRequestFocus(fallbackKey)
+
     /** Focuses the remembered element right now, if there is one and it is composed. */
     fun focusRemembered(): Boolean {
         val key = focusedKey ?: return false

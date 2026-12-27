@@ -70,6 +70,10 @@ import app.antresol.core.model.Kind
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.Trailer
 import app.antresol.core.model.KidAsk
+import app.antresol.core.ways.offerSubject
+import app.antresol.core.ways.defaultWay
+import app.antresol.ui.ways.OfferTexts
+import app.antresol.ui.ways.offersState
 import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.wayOfAddon
@@ -157,7 +161,11 @@ fun VideoDetailScreen(
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         viewModel.ways?.resume()
-        onPauseOrDispose { viewModel.ways?.pause() }
+        viewModel.bestOffer?.resume()
+        onPauseOrDispose {
+            viewModel.ways?.pause()
+            viewModel.bestOffer?.pause()
+        }
     }
     val snackbar = remember { SnackbarHostState() }
     NoticeSnackbar(viewModel.notice, snackbar, viewModel::consumeNotice)
@@ -265,6 +273,10 @@ private fun VideoDetailContent(
     val runWay: (AddonWay, Int?, Int?, Boolean) -> Unit = { way, season, episode, choose ->
         wayTarget?.let { ways?.start(WayCall(way, it, season, episode), choose) }
     }
+    // A way picked in the list of ways is the title's way from now on.
+    val pickWay: (AddonWay, Int?, Int?) -> Unit = { way, season, episode ->
+        wayTarget?.let { ways?.start(WayCall(way, it, season, episode), makeDefault = true) }
+    }
     // A sheet opened for a run stays until the run answered (a player, a notice or the choice).
     LaunchedEffect(wayBusy, waysSheet?.started) {
         if (waysSheet?.started == true && ways?.busy?.value == null) waysSheet = null
@@ -281,7 +293,17 @@ private fun VideoDetailContent(
     val watchWays = offer.watch
     // The way remembered for this title: the page and Home choose an addon's way by the same rule (`wayOfAddon`).
     val wayDefaultKey = ways?.defaultKey?.collectAsState()?.value
-    val primaryWay = watchWays.firstOrNull().takeIf { detail.playTarget == null }
+    // Nothing of the library plays: «Play» runs the way chosen for the title, else the first.
+    val primaryWay = watchWays.defaultWay(wayDefaultKey).takeIf { detail.playTarget == null }
+    // What can start a title off the library: asked while some way could run it.
+    val bestOffer = viewModel.bestOffer
+    val offers = bestOffer.offersState()
+    val offerSubject = remember(wayTarget, guide, watchWays.isEmpty()) {
+        if (watchWays.isEmpty()) null else offerSubject(wayTarget, guide)
+    }
+    LaunchedEffect(bestOffer, offerSubject) { bestOffer?.attach(offerSubject) }
+    var offersSheet by remember { mutableStateOf(false) }
+    val resources = LocalContext.current.resources
     // «Вернуться к своей отметке»: a Family member's own mark in the library item, or in an addon's history of a title off it.
     LaunchedEffect(wayTarget, offer) { if (detail.outsideLibrary) viewModel.loadAddonOwnMark(wayTarget) }
     val ownMark = detail.ownMark ?: viewModel.addonOwnMark.takeIf { detail.outsideLibrary }
@@ -308,13 +330,18 @@ private fun VideoDetailContent(
     }
     val rowWays = WaysRowState(
         primary = primaryWay,
-        showMore = watchWays.size > (if (primaryWay != null) 1 else 0),
+        showMore = watchWays.size > (if (primaryWay != null) 1 else 0) || offers.rows.isNotEmpty(),
+        detail = offers.shown?.let { OfferTexts.line(resources, it.offer) },
+        waiting = offers.waiting,
         keep = offer.keep,
         states = wayStates,
         busy = wayBusy,
-        onRun = { way -> runWay(way, null, null, false) },
+        onRun = { way ->
+            val today = { runWay(way, null, null, false) }
+            bestOffer?.press(today) ?: today()
+        },
         onChoose = { way -> runWay(way, null, null, true) },
-        onMore = { waysSheet = WaysChoice(watchWays, null, null) },
+        onMore = { if (offers.rows.isEmpty()) waysSheet = WaysChoice(watchWays, null, null) else offersSheet = true },
         onKeep = { way ->
             val state = wayStates[way.key]
             if (state?.active == true && state.cancel) keepMenu = way else runWay(way, null, null, false)
@@ -348,6 +375,23 @@ private fun VideoDetailContent(
             onDismiss = { familySheet = false },
         )
     }
+    if (offersSheet) {
+        OffersSheet(
+            state = offers,
+            onPick = { row ->
+                offersSheet = false
+                // Failing, and the next one too: the title's way, as without offers.
+                bestOffer?.pick(row) { runWay(row.way, null, null, false) }
+            },
+            // One way: its own sheet at once; several: the ways, as without offers.
+            onOther = {
+                offersSheet = false
+                val only = watchWays.singleOrNull()
+                if (only == null) waysSheet = WaysChoice(watchWays, null, null) else runWay(only, null, null, true)
+            },
+            onDismiss = { offersSheet = false },
+        )
+    }
     waysSheet?.let { choice ->
         WaysSheet(
             ways = choice.ways,
@@ -355,7 +399,7 @@ private fun VideoDetailContent(
             isBusy = { way -> wayBusy?.isFor(way, choice.season, choice.episode) == true },
             onRun = { way ->
                 waysSheet = choice.copy(started = true)
-                runWay(way, choice.season, choice.episode, false)
+                pickWay(way, choice.season, choice.episode)
             },
             onChoose = { way ->
                 waysSheet = choice.copy(started = true)
@@ -676,16 +720,20 @@ private fun PlayRow(
             } else if (primary != null && ways != null) {
                 // Nothing of the library plays: the first way of the addons is the main button.
                 // Only a run of this very button (the title itself) shows «Opening…»; one of an episode does not.
-                val working = ways.busy?.isFor(primary, null, null) == true
+                val working = ways.waiting || ways.busy?.isFor(null, null) == true
                 val current = own?.addonCurrent
+                // With something known to start: «Play» and, under it, what it starts.
+                val detail = ways.detail?.ifEmpty { null }.takeIf { family == null || current == null }
                 val label = when {
+                    ways.detail != null && (family == null || current == null) -> stringResource(UiR.string.action_play)
                     family == null || current == null -> primary.label
                     current.episode > 0 -> FamilyTexts.viaFamily(resources, family, 0L, stringResource(UiR.string.detail_resume_episode, current.season, current.episode))
                     else -> FamilyTexts.viaFamily(resources, family, current.positionMs, stringResource(UiR.string.action_resume))
                 }
                 PrimaryPillButton(
                     text = if (working) stringResource(UiR.string.way_busy) else label,
-                    icon = wayIcon(primary.icon),
+                    detail = detail,
+                    icon = if (ways.detail != null) AntresolIcons.Play else wayIcon(primary.icon),
                     enabled = ways.busy == null,
                     onClick = { ways.onRun(primary) },
                     onLongClick = { ways.onChoose(primary) },
@@ -758,6 +806,10 @@ private class WaysRowState(
     val keep: List<AddonWay>,
     val states: Map<String, app.antresol.core.model.WayState>,
     val busy: app.antresol.core.model.WayRun?,
+    /** What «Play» starts («4K HDR · Dubbed», "" when nothing of it is known); null without an offer. */
+    val detail: String?,
+    /** «Play» was pressed and waits for the offers. */
+    val waiting: Boolean,
     val onRun: (AddonWay) -> Unit,
     val onChoose: (AddonWay) -> Unit,
     val onMore: () -> Unit,

@@ -27,6 +27,13 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.StepRow
 import app.antresol.core.model.WayState
+import app.antresol.core.ways.BestOfferState
+import app.antresol.core.ways.OfferRow
+import app.antresol.ui.ways.OfferTexts
+import app.antresol.ui.ways.rememberHeldRows
 import app.antresol.core.ways.WayPicker
 import app.antresol.mobile.ui.components.MobileIcons
 import app.antresol.mobile.ui.components.focusClickable
@@ -111,6 +122,98 @@ private fun WayRow(way: AddonWay, working: Boolean, onRun: () -> Unit, onChoose:
             modifier = Modifier.weight(1f),
         )
         if (working) CircularProgressIndicator(strokeWidth = 2.dp, color = AntresolColors.LabelSecondary, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * What can start a title off the library, best first: the picture, the voice and, quiet at the end, where it comes from or
+ * that it has to be prepared first (under the voice where both do not fit one line); the one «Play» starts is checked. A
+ * tap plays a row and makes it the title's choice. Under a line, [onOther]: today's sheet of the ways. Rows that come
+ * while the sheet is open are added below.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun OffersSheet(state: BestOfferState, onPick: (OfferRow) -> Unit, onOther: () -> Unit, onDismiss: () -> Unit) {
+    val resources = LocalContext.current.resources
+    val rows = rememberHeldRows(state.rows)
+    val quality = Antresol.typography.body.copy(color = AntresolColors.Label, fontWeight = FontWeight.SemiBold)
+    // The column of the pictures is one width: its longest word's.
+    val measurer = rememberTextMeasurer()
+    val widest = rows.maxOfOrNull { measurer.measure(OfferTexts.quality(it.offer), quality, maxLines = 1).size.width } ?: 0
+    val column = with(LocalDensity.current) { widest.toDp() }.coerceAtLeast(54.dp)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = AntresolColors.BackgroundElevated,
+        shape = AntresolShapes.sheet,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp)
+                .testTag("offers-sheet"),
+        ) {
+            Text(
+                stringResource(UiR.string.way_watch_title),
+                style = Antresol.typography.sectionTitle,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            rows.forEachIndexed { index, row ->
+                val checked = row.face == state.shown?.face
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusClickable(AntresolShapes.control) { onPick(row) }
+                        .then(if (checked) Modifier.semantics { selected = true } else Modifier)
+                        .testTag("offer-row-$index")
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(Modifier.size(20.dp)) {
+                        if (checked) Icon(MobileIcons.Check, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(20.dp))
+                    }
+                    Text(OfferTexts.quality(row.offer), style = quality, maxLines = 1, modifier = Modifier.width(column))
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            OfferTexts.voice(resources, row.offer),
+                            style = Antresol.typography.body.copy(color = AntresolColors.Label),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
+                        Text(
+                            OfferTexts.source(resources, row.offer),
+                            style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Box(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).fillMaxWidth().height(1.dp).background(AntresolColors.Hairline))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusClickable(AntresolShapes.control, onClick = onOther)
+                    .testTag("offers-other")
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Spacer(Modifier.size(20.dp))
+                Text(
+                    stringResource(UiR.string.way_menu_audio_quality),
+                    style = Antresol.typography.body.copy(color = AntresolColors.Label),
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(AntresolIcons.ChevronRight, contentDescription = null, tint = AntresolColors.LabelTertiary, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 

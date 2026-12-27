@@ -30,6 +30,12 @@ data class MenuOption(
     val leading: (@Composable (tint: Color) -> Unit)? = null,
     val action: String? = null,
     val onLongSelect: (() -> Unit)? = null,
+    /** A short word of its own before [label], in a column the rows share (an offer's picture: «4K HDR»). */
+    val column: String? = null,
+    /** A quiet word at the row's far end (where an offer comes from). */
+    val trail: String? = null,
+    /** What the row is while the list grows: focus stays on it when rows are added above. */
+    val key: String? = null,
     val onSelect: () -> Unit,
 )
 

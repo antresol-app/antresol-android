@@ -100,4 +100,11 @@ object AntresolTextSizes {
 
     /** Phone: the seconds inside a skip button. */
     val phoneSkipSeconds = 10.sp
+
+    /** A button with a second line under its word («Watch», then what it starts): the lines, and the TV's small one. */
+    val tvPillLine = 18.sp
+    val tvPillDetail = 12.sp
+    val tvPillDetailLine = 15.sp
+    val phonePillLine = 19.sp
+    val phonePillDetailLine = 17.sp
 }

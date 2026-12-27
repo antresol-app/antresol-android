@@ -46,7 +46,13 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TvWaysUiTest {
-    @get:Rule
+    /** A TV is never in touch mode: Android then gives the window's focus back the moment nothing has it. Set before the activity. */
+    @get:Rule(order = 0)
+    val remote = object : org.junit.rules.ExternalResource() {
+        override fun before() = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+    }
+
+    @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val fake = FakeServer()
@@ -278,6 +284,130 @@ class TvWaysUiTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitUntil { fake.addonCalls.any { it.startsWith("POST app/cancel") } }
         assertFalse(fake.keepActive)
+    }
+
+    private fun twoOffers(more: Boolean = false) = fake.offersAnswer(
+        fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed", label = "First source"),
+        fake.offerJson("o-next", resolution = 1080, voice = "Original", label = "Second source"),
+        more = more,
+    )
+
+    private fun runs() = fake.addonCalls.filter { it.startsWith("POST app/run") }
+
+    /** What can start a title off the library: «Play» says what it starts and starts it, with no choice on the way. */
+    @Test
+    fun playStartsTheBestOfferAndSaysWhatItIs() {
+        fake.offers = { twoOffers() }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · Dubbed"))
+        assertFocusedText("Play")
+        settle()
+        shot("offers-tv-title")
+        assertTrue(fake.offerAsks.single().startsWith("/api/title/movie/${FakeServer.OUTSIDE_TMDB}/offers"))
+        assertTrue(fake.offerAsks.single().contains("\"videoCodecs\""))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
+        val run = runs().single()
+        assertTrue(run, run.contains("\"ref\":\"o-best\"") && !run.contains("quick"))
+    }
+
+    /** The list beside «Play»: a row plays that offer and is the title's choice from then on. */
+    @Test
+    fun aRowOfTheListPlaysItAndIsTheTitlesChoice() {
+        fake.offers = { twoOffers() }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · Dubbed"))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // Play → the chevron
+        assertFocusedDescription("More ways to watch")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFocusedText("Dubbed") // opened on the one «Play» starts
+        waitFor(hasText("Second source"))
+        waitFor(hasText("Audio & quality…"))
+        settle()
+        shot("offers-tv-list")
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocusedText("Original")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
+        assertTrue(runs().single().contains("\"ref\":\"o-next\""))
+        assertEquals("alpha/watch", app.wayDefaults.get("movie", FakeServer.OUTSIDE_TMDB))
+        assertEquals("Original", app.wayDefaults.offer("movie", FakeServer.OUTSIDE_TMDB)?.sound)
+    }
+
+    /** Offers still coming while the list is open: the row under focus stays where it is, new ones are added below. */
+    @Test
+    fun rowsThatComeWhileTheListIsOpenAreAddedBelowWithoutMovingTheFocus() {
+        val later = java.util.concurrent.atomic.AtomicBoolean()
+        fake.offers = { _ ->
+            if (!later.get()) {
+                fake.offersAnswer(fake.offerJson("o-first", resolution = 1080, voice = "Dubbed"), more = true)
+            } else {
+                fake.offersAnswer(
+                    fake.offerJson("o-better", resolution = 2160, voice = "Original"),
+                    fake.offerJson("o-first", resolution = 1080, voice = "Dubbed"),
+                )
+            }
+        }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("1080p · Dubbed"))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFocusedText("Dubbed")
+        later.set(true)
+        runFor(2_500)
+        waitFor(hasText("Original"))
+        settle()
+        assertFocusedText("Dubbed")
+        val dubbed = compose.onNode(hasText("Dubbed"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val original = compose.onNode(hasText("Original"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the new row is below", original.top > dubbed.top)
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedDescription("More ways to watch")
+        // Closed, the button says what the server ranks first now.
+        waitFor(hasText("4K · Original"))
+    }
+
+    /** «Audio & quality…» under the rows: today's sheet of the one way. */
+    @Test
+    fun audioAndQualityUnderTheRowsOpensTheWaysSheet() {
+        fake.offers = { twoOffers() }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · Dubbed"))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFocusedText("Dubbed")
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
+        assertFocusedText("Audio & quality…")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Source One"))
+        assertFocusedText("Source One")
+        assertTrue(runs().isEmpty())
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedDescription("More ways to watch")
+    }
+
+    /** A server without the call, or an addon with nothing to offer: «Play» is as it was. */
+    @Test
+    fun withoutOffersPlayIsAsBefore() {
+        start()
+        openTitleOffTheLibrary()
+        runFor(2_000)
+        assertEquals(1, fake.offerAsks.size)
+        assertFocusedText("Play")
+        assertTrue(compose.onAllNodes(hasText("·", substring = true) and hasText("Dubbed", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // the menu of the ways, not a list of offers
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFocusedText("Watch from a source")
+        key(KeyEvent.KEYCODE_BACK)
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertFocusedText("Play")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Source One")) // the quick run answers «pick»
+        assertTrue(runs().single().contains("\"quick\":true"))
     }
 
     /** Like the web's «Скачать»: OK on a keep way opens the choice and never runs by itself. */

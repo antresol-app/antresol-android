@@ -35,6 +35,37 @@ class DeviceCapsHeightTest {
         assertEquals(true, "hevc" in caps.videoCodecs)
     }
 
+    @Test
+    fun theOffersAreToldWhatEachDecoderTakes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ShadowMediaCodecList.addCodec(
+            MediaCodecInfoBuilder.newBuilder().setName("c2.vendor.hevc.decoder").setIsHardwareAccelerated(true)
+                .setCapabilities(hevc(CodecProfileLevel.HEVCMainTierLevel51)).build(),
+        )
+        ShadowMediaCodecList.addCodec(
+            MediaCodecInfoBuilder.newBuilder().setName("c2.vendor.avc.decoder").setIsHardwareAccelerated(true)
+                .setCapabilities(avc(CodecProfileLevel.AVCLevel42)).build(),
+        )
+
+        val caps = DeviceCaps.offerCaps(context)
+
+        assertEquals(mapOf("h264" to 1080, "hevc" to 2160), caps.maxHeights)
+        assertEquals(true, caps.hevcTS)
+        assertEquals(2160, caps.maxHeight)
+        // Nothing of the screen's size: only what the decoders take, and the saver's limit when it is on.
+        assertEquals(480, DeviceCaps.offerCaps(context, dataSaver = true).maxHeight)
+    }
+
+    private fun avc(avcLevel: Int): CodecCapabilities {
+        val level = CodecProfileLevel().apply {
+            profile = CodecProfileLevel.AVCProfileHigh
+            level = avcLevel
+        }
+        val format = MediaFormat().apply { setString(MediaFormat.KEY_MIME, MediaFormat.MIMETYPE_VIDEO_AVC) }
+        return MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(format)
+            .setProfileLevels(arrayOf(level)).setColorFormats(intArrayOf(CodecCapabilities.COLOR_FormatYUV420Flexible)).build()
+    }
+
     private fun hevc(tierLevel: Int): CodecCapabilities {
         val level = CodecProfileLevel().apply {
             profile = CodecProfileLevel.HEVCProfileMain10

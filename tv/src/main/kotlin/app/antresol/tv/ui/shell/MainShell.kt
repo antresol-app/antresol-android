@@ -117,6 +117,7 @@ import app.antresol.core.ways.WayTicket
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.PlaybackDisplay
 import app.antresol.core.model.Offer
+import app.antresol.core.model.OfferCaps
 import app.antresol.core.model.RunRequest
 import app.antresol.ui.sendto.OfferPlayer
 import kotlin.coroutines.cancellation.CancellationException
@@ -309,6 +310,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     // A way may pick a quality by what the TV plays: the decoder limits it (as the player does).
     val wayMaxHeight: suspend () -> Int? = {
         withContext(Dispatchers.Default) { runCatching { DeviceCaps.current(app).maxHeight }.getOrNull() }
+    }
+    // What the server is told this TV plays when a title's offers are asked.
+    val offerCaps: suspend () -> OfferCaps = {
+        withContext(Dispatchers.Default) { runCatching { DeviceCaps.offerCaps(app, client.dataSaverOn) }.getOrDefault(OfferCaps()) }
     }
     // What an addon's way answered with plays in the same player.
     val playWay: (WayPlayback) -> Unit = { playback ->
@@ -748,7 +753,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 page<DetailRoute>(contentFocus) { entry ->
                     val route = entry.toRoute<DetailRoute>()
                     DetailScreen(
-                        viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews) },
+                        viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews, offerCaps = offerCaps) },
                         audio = audio,
                         onOpen = open,
                         onOpenSeries = { seriesId ->
@@ -775,7 +780,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     val route = entry.toRoute<TitleRoute>()
                     DetailScreen(
                         viewModel = viewModel {
-                            DetailViewModel(client, audio, route.kind, 0, app.pendingWrites, tmdbId = route.tmdbId, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews)
+                            DetailViewModel(client, audio, route.kind, 0, app.pendingWrites, tmdbId = route.tmdbId, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews, offerCaps = offerCaps)
                         },
                         audio = audio,
                         onOpen = open,

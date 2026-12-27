@@ -5,11 +5,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.WayRun
 import app.antresol.core.model.WayState
+import app.antresol.core.ways.BestOffer
+import app.antresol.core.ways.BestOfferState
+import app.antresol.core.ways.OfferRow
 import app.antresol.core.ways.WayOffer
+import app.antresol.core.ways.addBelow
 import app.antresol.core.ways.WayOutcome
 import app.antresol.core.ways.WayPicker
 import app.antresol.core.ways.WayPlayback
@@ -27,6 +32,20 @@ fun WaysController?.offerState(): WayOffer = this?.offer?.collectAsState()?.valu
 /** The state of the title's keep ways, by way key. */
 @Composable
 fun WaysController?.statesState(): Map<String, WayState> = this?.states?.collectAsState()?.value ?: emptyMap()
+
+/** The offers of the title, as the page draws them. */
+@Composable
+fun BestOffer?.offersState(): BestOfferState = this?.state?.collectAsState()?.value ?: BestOfferState()
+
+/** [rows] while a list of them is open: what is there stays where it is, newer ones are added below. */
+@Composable
+fun rememberHeldRows(rows: List<OfferRow>): List<OfferRow> {
+    val held = remember { mutableListOf<OfferRow>() }
+    val merged = held.addBelow(rows)
+    held.clear()
+    held.addAll(merged)
+    return merged
+}
 
 /** The quick run that waits for the addon: which way, for which title or episode (see [WayRun.isFor]). */
 @Composable

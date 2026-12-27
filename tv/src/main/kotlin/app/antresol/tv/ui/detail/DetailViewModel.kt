@@ -36,6 +36,9 @@ import app.antresol.core.model.Track
 import app.antresol.core.model.TitleInfo
 import app.antresol.core.model.Trailer
 import app.antresol.core.requests.requestsApi
+import app.antresol.core.model.OfferCaps
+import app.antresol.core.ways.BestOffer
+import app.antresol.core.ways.offersApi
 import app.antresol.core.ways.MemoryWayDefaults
 import app.antresol.core.ways.WayDefaults
 import app.antresol.core.ways.WayTarget
@@ -172,6 +175,8 @@ class DetailViewModel(
     wayDefaults: WayDefaults = MemoryWayDefaults(),
     /** The view each series' episode guide was left in (kept on this device); forgotten with the page by default. */
     val episodeViews: EpisodeViewMemory = MemoryEpisodeViewMemory(),
+    /** What this TV plays, as told when a title's offers are asked. */
+    offerCaps: suspend () -> OfferCaps = { OfferCaps() },
 ) : ViewModel() {
     var state: LoadState<DetailModel> by mutableStateOf(LoadState.Loading)
         private set
@@ -190,6 +195,9 @@ class DetailViewModel(
 
     /** The addons' ways for this page (buttons, the choice panel, state rings); null without a source of them. */
     val ways: WaysController? = waysSource?.let { WaysController(client.waysApi(), it, viewModelScope, maxHeight, defaults = wayDefaults) }
+
+    /** What can start a title off the library, and what «Play» does with it; null without ways. */
+    val bestOffer: BestOffer? = ways?.let { BestOffer(client.offersApi(), it, viewModelScope, offerCaps) }
 
     /** A kid profile's «Попросить у родителя» on the page of a title off the library; null on any other page. */
     val request: TitleRequest? = if (tmdbId > 0) TitleRequest(client.requestsApi(), viewModelScope) else null

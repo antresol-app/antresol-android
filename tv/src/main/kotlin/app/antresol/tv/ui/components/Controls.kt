@@ -39,6 +39,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +67,9 @@ private const val PANEL_FOCUS_FRAMES = 10
 
 /** Between a side panel's rows and its edge away from the screen's. */
 private val PANEL_PADDING = 20.dp
+
+/** The narrowest a [MenuOption.column] is. */
+private val PANEL_COLUMN = 54.dp
 
 /**
  * An opaque panel on the right, over a dimmed page, with a list of choices; picking one applies it
@@ -94,7 +99,14 @@ fun OptionsPanel(
     closeOnSelect: Boolean = true,
     /** What starts the focus again: the title, or another one for a panel that shows one list after another. */
     focusKey: Any = title,
+    /** Between the rows and the panel's edge away from the screen's. */
+    edgePadding: Dp = PANEL_PADDING,
 ) {
+    // The column before the labels is one width for every row: its longest word's.
+    val measurer = rememberTextMeasurer()
+    val columnStyle = Antresol.typography.bodyEmphasis
+    val widest = options.mapNotNull { it.column }.maxOfOrNull { measurer.measure(it, columnStyle, maxLines = 1).size.width }
+    val columnWidth = widest?.let { with(LocalDensity.current) { it.toDp() }.coerceAtLeast(PANEL_COLUMN) }
     val focus = remember(focusKey) { FocusRequester() }
     val panelFocus = remember(focusKey) { FocusRequester() }
     // Scrolled so the row to focus is composed (a lazy row below the fold cannot take focus).
@@ -131,8 +143,8 @@ fun OptionsPanel(
                 .width(width + (ScreenPaddingH - PANEL_PADDING))
                 .background(AntresolColors.BackgroundElevated)
                 .padding(
-                    start = if (fromStart) ScreenPaddingH else PANEL_PADDING,
-                    end = if (fromStart) PANEL_PADDING else ScreenPaddingH,
+                    start = if (fromStart) ScreenPaddingH else edgePadding,
+                    end = if (fromStart) edgePadding else ScreenPaddingH,
                     top = 36.dp,
                     bottom = 36.dp,
                 )
@@ -148,7 +160,7 @@ fun OptionsPanel(
                 Text(note, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 12.dp), maxLines = noteLines, overflow = TextOverflow.Ellipsis)
             }
             LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(options) { index, option ->
+                itemsIndexed(options, key = { index, option -> option.key ?: index }) { index, option ->
                     // A thin line between groups of choices (not focusable either).
                     if (option.divider && index > 0) {
                         Box(
@@ -169,6 +181,7 @@ fun OptionsPanel(
                     }
                     MenuRow(
                         option = option,
+                        columnWidth = columnWidth,
                         onLongClick = option.onLongSelect?.let { longSelect ->
                             {
                                 // The held OK goes on after the panel is gone: its release must not click what opens next.
@@ -190,7 +203,13 @@ fun OptionsPanel(
 }
 
 @Composable
-private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null) {
+private fun MenuRow(
+    option: MenuOption,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    columnWidth: Dp? = null,
+) {
     Surface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -213,7 +232,17 @@ private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier 
                     if (option.selected) Icon(AntresolIcons.Check, contentDescription = null, tint = LocalContentColor.current)
                 }
             }
-            Column(Modifier.weight(1f, fill = false)) {
+            option.column?.let { word ->
+                Text(
+                    word,
+                    style = Antresol.typography.bodyEmphasis,
+                    color = LocalContentColor.current,
+                    maxLines = 1,
+                    modifier = Modifier.width(columnWidth ?: PANEL_COLUMN),
+                )
+            }
+            // Beside columns a row's chevron, like a trail, is at the far end.
+            Column(Modifier.weight(1f, fill = option.trail != null || (option.more && columnWidth != null))) {
                 Text(
                     option.label,
                     style = Antresol.typography.bodyEmphasis,
@@ -239,6 +268,9 @@ private fun MenuRow(option: MenuOption, onClick: () -> Unit, modifier: Modifier 
                         .border(1.dp, LocalContentColor.current.copy(alpha = 0.5f), AntresolShapes.badge)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
+            }
+            option.trail?.let { end ->
+                Text(end, style = Antresol.typography.body, color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 1)
             }
             if (option.more) {
                 Icon(AntresolIcons.ChevronRight, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))

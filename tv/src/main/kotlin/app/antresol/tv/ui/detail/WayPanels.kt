@@ -2,6 +2,7 @@ package app.antresol.tv.ui.detail
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -9,6 +10,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.WayState
+import app.antresol.core.ways.BestOfferState
+import app.antresol.core.ways.OfferRow
 import app.antresol.core.ways.WayPicker
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.PillButton
@@ -17,6 +20,8 @@ import app.antresol.ui.components.WayRing
 import app.antresol.ui.components.wayIcon
 import app.antresol.ui.playback.MenuOption
 import app.antresol.ui.userMessage
+import app.antresol.ui.ways.OfferTexts
+import app.antresol.ui.ways.rememberHeldRows
 
 /**
  * The ways to watch a title or an episode, as a panel on the right: a row per way with its short hint, the one
@@ -47,6 +52,40 @@ fun WaysMenuPanel(
         // The checked way first; on a page with leading rows (the episode's own page) from the top.
         focusIndex = if (leading.isEmpty()) rows.indexOfFirst { it.selected }.coerceAtLeast(0) else 0,
         width = 400.dp,
+    )
+}
+
+/**
+ * What can start the title, best first, one line a row: the picture, the voice and, quiet at the end, where it comes from
+ * or that it has to be prepared first; the one «Play» starts is checked. OK on a row plays it and makes it the title's
+ * choice. Under a line, [onOther]: today's sheet of the ways. Rows that come while the list is open are added below.
+ */
+@Composable
+fun OffersPanel(state: BestOfferState, onPick: (OfferRow) -> Unit, onOther: () -> Unit, onDismiss: () -> Unit) {
+    val resources = LocalContext.current.resources
+    val rows = rememberHeldRows(state.rows)
+    // Opened on the one «Play» starts.
+    val focusIndex = remember { rows.indexOfFirst { it.face == state.shown?.face }.coerceAtLeast(0) }
+    val options = rows.map { row ->
+        MenuOption(
+            label = OfferTexts.voice(resources, row.offer),
+            selected = row.face == state.shown?.face,
+            column = OfferTexts.quality(row.offer),
+            trail = OfferTexts.source(resources, row.offer),
+            key = row.face,
+        ) {
+            onDismiss()
+            onPick(row)
+        }
+    } + MenuOption(stringResource(R.string.way_menu_audio_quality), selected = false, more = true, divider = true, key = "other", onSelect = onOther)
+    OptionsPanel(
+        title = stringResource(R.string.way_watch_title),
+        options = options,
+        onDismiss = onDismiss,
+        focusIndex = focusIndex,
+        width = 528.dp,
+        edgePadding = 12.dp,
+        closeOnSelect = false,
     )
 }
 

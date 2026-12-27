@@ -2,6 +2,7 @@ package app.antresol.core.ways
 
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.AddonWay
+import app.antresol.core.model.OfferChoice
 import app.antresol.core.model.RunRequest
 import app.antresol.core.model.RunResult
 import app.antresol.core.model.StepRequest
@@ -115,6 +116,7 @@ class WaysController(
     private val statesFlow = MutableStateFlow<Map<String, WayState>>(emptyMap())
     private val busyFlow = MutableStateFlow<WayRun?>(null)
     private val defaultFlow = MutableStateFlow<String?>(null)
+    private val offerChoiceFlow = MutableStateFlow<OfferChoice?>(null)
     private val pickerFlow = MutableStateFlow<WayPicker?>(null)
     private val results = Channel<WayOutcome>(Channel.UNLIMITED)
 
@@ -139,6 +141,9 @@ class WaysController(
     /** The [AddonWay.key] remembered for the attached title as the one «Play» runs, or null: the first way. */
     val defaultKey: StateFlow<String?> = defaultFlow.asStateFlow()
 
+    /** The offer picked by hand for the attached title, or null. */
+    val offerChoice: StateFlow<OfferChoice?> = offerChoiceFlow.asStateFlow()
+
     /** The open choice sheet, or null. */
     val picker: StateFlow<WayPicker?> = pickerFlow.asStateFlow()
 
@@ -149,6 +154,7 @@ class WaysController(
     fun attach(target: WayTarget) {
         this.target = target
         defaultFlow.value = defaults.get(target.kind, target.tmdbId)
+        offerChoiceFlow.value = defaults.offer(target.kind, target.tmdbId)
         loadJob?.cancel()
         loadJob = scope.launch {
             val all = source.get()
@@ -254,7 +260,79 @@ class WaysController(
     /** Remembers [call]'s way as the one «Play» runs for its title (and its episodes) from now on. */
     private fun rememberDefault(call: WayCall) {
         defaults.set(call.target.kind, call.target.tmdbId, call.way.key)
-        if (call.target.kind == target?.kind && call.target.tmdbId == target?.tmdbId) defaultFlow.value = call.way.key
+        if (call.target.kind == target?.kind && call.target.tmdbId == target?.tmdbId) {
+            defaultFlow.value = call.way.key
+            offerChoiceFlow.value = null
+        }
+    }
+
+    /** An offer the viewer picked by hand: [choice] is the title's from now on, and [way] the title's way. */
+    fun rememberOffer(way: AddonWay, choice: OfferChoice) {
+        val t = target ?: return
+        defaults.setOffer(t.kind, t.tmdbId, way.key, choice)
+        defaultFlow.value = way.key
+        offerChoiceFlow.value = choice
+    }
+
+    /**
+     * Starts the first of [attempts] (a call and the ref of an offer) the addon plays: one that fails, or answers nothing
+     * to play, gives way to the next. When none starts, [otherwise] runs (today's way), and says what it has to say.
+     * [sayFailure]: the viewer asked for this very offer, so a failure the server or the addon answered is said
+     * ([WayOutcome.Failed]) and nothing else starts in its place.
+     */
+    fun startRefs(attempts: List<Pair<WayCall, String>>, sayFailure: Boolean = false, otherwise: () -> Unit) {
+        if (busyFlow.value != null || attempts.isEmpty()) return
+        // The title's own button is the one that is busy, whatever episode the offer is of.
+        fun WayCall.titleRun() = run.copy(season = null, episode = null)
+        busyFlow.value = attempts.first().first.titleRun()
+        quickJob = scope.launch {
+            var failure: Exception? = null
+            var started = false
+            try {
+                for ((call, ref) in attempts) {
+                    busyFlow.value = call.titleRun()
+                    failure = null
+                    started = try {
+                        startRef(call, ref)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failure = e
+                        if (isGone(e)) {
+                            source.invalidate()
+                            target?.let(::attach)
+                        }
+                        false
+                    }
+                    if (started) break
+                }
+            } finally {
+                busyFlow.value = null
+            }
+            val said = failure.takeIf { sayFailure }
+            when {
+                started -> Unit
+                said != null -> results.trySend(WayOutcome.Failed(said))
+                else -> otherwise()
+            }
+        }
+    }
+
+    /** Runs the offer [ref]; false when the answer asks for nothing the app can do. */
+    private suspend fun startRef(call: WayCall, ref: String): Boolean {
+        val request = call.request(ref = ref, maxHeight = maxHeight())
+        val outcome = outcomeOf(call, request, api.run(call.way.addonId, request)) ?: return false
+        results.trySend(outcome)
+        if (outcome is WayOutcome.Done) refreshStates()
+        return true
+    }
+
+    /** What a run's answer asks for; null when it asks for nothing the app can do (a choice, or an unknown answer). */
+    private fun outcomeOf(call: WayCall, request: RunRequest, result: RunResult): WayOutcome? = when {
+        result.input != null -> WayOutcome.Play(WayPlayback.Input(result.input, call.display, call))
+        result.play != null -> WayOutcome.Play(WayPlayback.Direct(call.way.addonId, request, result.play, call.display, call))
+        result.done != null -> WayOutcome.Done(result.done)
+        else -> null
     }
 
     /** A row of the open sheet: the last step's rows run the way, the others open the next step. */
@@ -332,7 +410,10 @@ class WaysController(
     private suspend fun runFinal(call: WayCall, ref: String) {
         try {
             val request = call.request(ref = ref, maxHeight = maxHeight())
-            deliver(call, request, api.run(call.way.addonId, request), fromPicker = true)
+            val result = api.run(call.way.addonId, request)
+            // A row picked at the end of the steps is a choice by hand: the title plays by it from now on.
+            if (!call.way.isKeep) rememberDefault(call)
+            deliver(call, request, result, fromPicker = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -347,15 +428,10 @@ class WaysController(
 
     /** Hands on what the run answered; returns the failure it reported to [outcomes] (the quick run's caller may act on it), else null. */
     private fun deliver(call: WayCall, request: RunRequest, result: RunResult, fromPicker: Boolean, onPick: (() -> Unit)? = null): Exception? {
-        val outcome: WayOutcome? = when {
-            result.input != null -> WayOutcome.Play(WayPlayback.Input(result.input, call.display, call))
-            result.play != null -> WayOutcome.Play(WayPlayback.Direct(call.way.addonId, request, result.play, call.display, call))
-            result.done != null -> WayOutcome.Done(result.done)
-            result.pick && !fromPicker -> {
-                if (onPick != null) onPick() else openPicker(call)
-                return null
-            }
-            else -> null
+        val outcome = outcomeOf(call, request, result)
+        if (outcome == null && result.pick && !fromPicker) {
+            if (onPick != null) onPick() else openPicker(call)
+            return null
         }
         if (outcome == null) {
             val unexpected = ApiException(200, "Unexpected server response")

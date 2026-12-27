@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
@@ -29,6 +32,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
@@ -56,6 +60,8 @@ fun PillButton(
     contentDescription: String? = null,
     /** 0…1 of the pill shaded from the left: a countdown that presses the button when it is full. */
     progress: Float? = null,
+    /** A second, small line under [text] (what «Play» starts). It fits the pill's own height: the pill does not grow. */
+    detail: String? = null,
 ) {
     val iconOnly = text.isEmpty() && icon != null
     Surface(
@@ -96,8 +102,8 @@ fun PillButton(
                 .padding(
                     start = if (iconOnly) 14.dp else if (icon != null || leading != null) 20.dp else 26.dp,
                     end = if (iconOnly) 14.dp else 26.dp,
-                    top = 11.dp,
-                    bottom = 11.dp,
+                    top = if (detail == null) 11.dp else 5.dp,
+                    bottom = if (detail == null) 11.dp else 5.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -107,7 +113,27 @@ fun PillButton(
             } else if (icon != null) {
                 Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = LocalContentColor.current)
             }
-            if (!iconOnly) Text(text, style = Antresol.typography.button, color = LocalContentColor.current, maxLines = 1)
+            if (!iconOnly) {
+                if (detail == null) {
+                    Text(text, style = Antresol.typography.button, color = LocalContentColor.current, maxLines = 1)
+                } else {
+                    Column {
+                        Text(text, style = Antresol.typography.button.copy(lineHeight = AntresolTextSizes.tvPillLine), color = LocalContentColor.current, maxLines = 1)
+                        Text(
+                            detail,
+                            style = Antresol.typography.caption.copy(
+                                fontSize = AntresolTextSizes.tvPillDetail,
+                                lineHeight = AntresolTextSizes.tvPillDetailLine,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = LocalContentColor.current.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = DETAIL_MAX_WIDTH),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -136,6 +162,9 @@ private fun pillBorder(rest: Border) = ClickableSurfaceDefaults.border(
     pressedBorder = Border.None,
     disabledBorder = Border.None,
 )
+
+/** The widest a pill's second line is: past it, it ends in an ellipsis. */
+private val DETAIL_MAX_WIDTH = 320.dp
 
 /** Height of a [ChoiceRow]. */
 val CHOICE_ROW_HEIGHT = 38.dp

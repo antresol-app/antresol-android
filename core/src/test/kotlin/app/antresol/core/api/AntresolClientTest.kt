@@ -2,6 +2,8 @@ package app.antresol.core.api
 
 import app.antresol.core.model.AutoSkipRequest
 import app.antresol.core.model.DeviceInfo
+import app.antresol.core.model.OfferCaps
+import app.antresol.core.model.OffersRequest
 import app.antresol.core.model.PlayRequest
 import app.antresol.core.model.PlaybackCaps
 import app.antresol.core.model.PlaylistPatch
@@ -54,6 +56,37 @@ class AntresolClientTest {
     }
 
     private fun takeJson(request: RecordedRequest): JsonObject = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+
+    @Test
+    fun titleOffersSendsTheCapsAndReadsTheRankedRows() = runTest {
+        enqueue(
+            """{"offers":[{"addonId":"alpha","label":"Source","way":"watch","ref":"r1","class":2160,"plays":"yes","start":"prepare",
+                "height":2160,"codec":"hevc","hdr":true,"dv":false,"ts":false,"bitrateKbps":20000,"sizeBytes":1000,
+                "voice":"","voiceLang":"ru","dub":"multi","original":false,"studio":"Studio","server":false,"note":""}],"more":true}""",
+        )
+        val answer = client.titleOffers(
+            "series", 1399,
+            OffersRequest(OfferCaps(videoCodecs = listOf("h264", "hevc"), maxHeights = mapOf("h264" to 1080), dvProfiles = emptyList()), 1, 2),
+        )
+        val offer = answer.offers.single()
+        assertEquals(2160, offer.resolution)
+        assertTrue(offer.prepares)
+        assertEquals("multi", offer.dub)
+        assertTrue(answer.more)
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/title/series/1399/offers", request.path)
+        val body = takeJson(request)
+        assertEquals(1, body["season"]!!.jsonPrimitive.int)
+        assertEquals(2, body["episode"]!!.jsonPrimitive.int)
+        val caps = body["caps"]!!.jsonObject
+        assertEquals(1080, caps["maxHeights"]!!.jsonObject["h264"]!!.jsonPrimitive.int)
+        // Empty is «no Dolby Vision», absent is «not said».
+        assertEquals("[]", caps["dvProfiles"].toString())
+        assertFalse("maxHeight" in caps)
+        assertFalse("hdr" in caps)
+    }
 
     @Test
     fun signInSendsDeviceObjectAndStoresToken() = runTest {

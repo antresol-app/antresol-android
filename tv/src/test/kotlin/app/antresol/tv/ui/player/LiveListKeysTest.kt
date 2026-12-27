@@ -50,15 +50,15 @@ class LiveListKeysTest {
         override suspend fun prefs() = PlaybackPrefs()
     }
 
-    /** The player with its channel list open on channel 1. The clock is driven by hand: the spinner never idles. */
-    private fun openList(): LivePlayerViewModel {
-        val viewModel = LivePlayerViewModel(ApplicationProvider.getApplicationContext(), AntresolClient("http://server.test"), channelId = 1, api = api)
+    /** The player with its channel list open on [channel]. The clock is driven by hand: the spinner never idles. */
+    private fun openList(channel: Int = 1): LivePlayerViewModel {
+        val viewModel = LivePlayerViewModel(ApplicationProvider.getApplicationContext(), AntresolClient("http://server.test"), channelId = channel.toLong(), api = api)
         compose.mainClock.autoAdvance = false
         compose.setContent { AntresolTvTheme { LivePlayerScreen(viewModel) } }
         repeat(10) { frames(100) }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         frames(1_000)
-        assertEquals("1", selectedNumber())
+        assertEquals("$channel", selectedNumber())
         return viewModel
     }
 
@@ -94,6 +94,57 @@ class LiveListKeysTest {
         assertTrue("$step: the selected row $bounds is not whole in $list", bounds.top >= list.top - 1f && bounds.bottom <= list.bottom + 1f && bounds.height > 99f)
     }
 
+    /** The row of the panel the selection is drawn in, 0 at the top (a row and its gap: 68 dp at xhdpi). */
+    private fun slot(): Int {
+        val list = compose.onNodeWithTag("mini-guide-list").fetchSemanticsNode().boundsInRoot
+        return ((selectedRow()!!.boundsInRoot.top - list.top) / 136f).toInt()
+    }
+
+    /** One press and a single frame: the list has moved in the same frame as the selection. */
+    private fun step(code: Int): Pair<String?, Int> {
+        send(KeyEvent.ACTION_DOWN, code)
+        send(KeyEvent.ACTION_UP, code)
+        frames(16)
+        return selectedNumber() to slot()
+    }
+
+    // Six rows fit: the middle one is the third.
+
+    @Test
+    fun theSelectionGoesDownToTheMiddleAndStaysThere() {
+        openList()
+        assertEquals(0, slot())
+        assertEquals("2" to 1, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("3" to 2, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("4" to 2, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("5" to 2, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("4" to 2, step(KeyEvent.KEYCODE_DPAD_UP))
+        // Back to the top edge: the list stops, the selection goes on.
+        assertEquals("3" to 2, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("2" to 1, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("1" to 0, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("1" to 0, step(KeyEvent.KEYCODE_DPAD_UP))
+    }
+
+    @Test
+    fun theListOpensWithTheChannelInTheMiddle() {
+        openList(channel = 100)
+        assertEquals(2, slot())
+    }
+
+    @Test
+    fun atTheEndTheSelectionGoesOnToTheLastRow() {
+        openList(channel = 198)
+        assertEquals(3, slot())
+        assertEquals("199" to 4, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("200" to 5, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("200" to 5, step(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertEquals("199" to 4, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("198" to 3, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("197" to 2, step(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("196" to 2, step(KeyEvent.KEYCODE_DPAD_UP))
+    }
+
     /** A key held: the first down, then its repeats with one frame each, as on a slow stick. */
     private fun hold(code: Int, repeats: Int) {
         send(KeyEvent.ACTION_DOWN, code)
@@ -102,6 +153,8 @@ class LiveListKeysTest {
             send(KeyEvent.ACTION_DOWN, code, repeat = i)
             frames(16)
             assertSelectedInList("repeat $i")
+            // Away from the ends it does not leave the middle.
+            if (selectedNumber()!!.toInt() > 2) assertEquals("repeat $i", 2, slot())
         }
         send(KeyEvent.ACTION_UP, code)
         frames(500)

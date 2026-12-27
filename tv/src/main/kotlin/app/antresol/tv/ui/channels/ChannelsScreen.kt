@@ -2,7 +2,10 @@ package app.antresol.tv.ui.channels
 
 import app.antresol.ui.channels.ChannelLogo
 import app.antresol.ui.channels.channelNumberWidth
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +27,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -48,6 +53,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -75,7 +81,6 @@ import app.antresol.tv.ui.components.LoadingView
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.SegmentedPills
-import app.antresol.tv.ui.components.VerticalShelfScrolling
 import app.antresol.tv.ui.components.listRowColors
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.R
@@ -96,7 +101,6 @@ import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.theme.AntresolTextSizes
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -374,7 +378,7 @@ private fun CategoriesPanel(viewModel: ChannelsViewModel, onDismiss: () -> Unit)
  * (right), both the page's full height under the header. The header stays where it is: only the list
  * scrolls, inside its panel.
  */
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun ChannelList(
     viewModel: ChannelsViewModel,
@@ -395,17 +399,17 @@ private fun ChannelList(
     var focusedId by rememberSaveable(viewModel.filter.key) { mutableStateOf(last?.id ?: shown.firstOrNull()?.id) }
     // Where focus starts: the last channel (a TV turns on where it was left), else the first.
     val startIndex = shown.indexOfFirst { it.id == last?.id }.coerceAtLeast(0)
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (startIndex > 3) startIndex - 1 else 0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
     val startFocus = remember(viewModel.filter.key) { FocusRequester() }
     // The first time focus comes into the list (from the navigation), it lands on the last channel.
     var entered by rememberSaveable(viewModel.filter.key) { mutableStateOf(false) }
     LaunchedEffect(viewModel.filter.key, shown.isNotEmpty()) {
         if (shown.isEmpty()) return@LaunchedEffect
-        // Another category: the list scrolls to the start channel first, so that its row exists to take focus.
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == startIndex }) listState.scrollToItem(if (startIndex > 3) startIndex - 1 else 0)
+        // The start channel is at the middle of the list (below), also after another category, so its row exists to take focus.
         if (canTakeFocus()) entered = startFocus.tryRequestFocus()
     }
-    val focused = shown.firstOrNull { it.id == focusedId } ?: shown.firstOrNull()
+    val focusedAt = shown.indexOfFirst { it.id == focusedId }.coerceAtLeast(0)
+    val focused = shown.getOrNull(focusedAt)
     val scope = rememberCoroutineScope()
     // Up/Down walk the list one channel at a time (scrolled first, so the row is there to focus).
     val rowFocus = remember { mutableMapOf<Long, FocusRequester>() }
@@ -415,28 +419,16 @@ private fun ChannelList(
         if (refocus > 0) focused?.let { rowRequester(it.id).tryRequestFocus(8) }
     }
     var focusedIndex by remember { mutableStateOf(-1) }
-    // A move still under way (scrolling, or waiting for its row) and the row it aims at, ahead of [focusedIndex].
-    var move by remember { mutableStateOf<Job?>(null) }
-    var aimed by remember { mutableIntStateOf(-1) }
-    fun step(delta: Int, held: Boolean): Boolean {
+    // The scroll offset that puts a row at the middle of the list; at its ends the list stops at its edge.
+    var middle by remember { mutableIntStateOf(0) }
+    fun step(delta: Int): Boolean {
         if (focusedIndex < 0) return false
-        val moving = move?.isActive == true
-        val target = (if (moving) aimed else focusedIndex) + delta
-        if (target < 0) return moving // Up from the first channel: the header, once focus is on that channel.
+        val target = focusedIndex + delta
+        if (target < 0) return false // Up from the first channel: the header.
         if (target >= shown.size) return true
-        aimed = target
-        move?.cancel()
-        // Started here and now: a row in view (or scrolled to at once) takes focus before the next key.
-        move = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val layout = listState.layoutInfo
-            val info = layout.visibleItemsInfo.firstOrNull { it.index == target }
-            val fullyIn = info != null && info.offset >= 0 && info.offset + info.size <= layout.viewportEndOffset - layout.afterContentPadding
-            // Not all of it in view: scroll so that it has one more row beyond it in the direction of travel. At once
-            // for a repeating or hurried key, which an animation would fall behind.
-            if (!fullyIn) {
-                val first = (target - if (delta > 0) (layout.visibleItemsInfo.size - 2).coerceAtLeast(0) else 1).coerceAtLeast(0)
-                if (held || moving) listState.scrollToItem(first) else listState.animateScrollToItem(first)
-            }
+        // Scrolled first and measured at once, then focused, all before the next key: with or without a frame in between.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            listState.scrollToItem(target, middle)
             val row = rowRequester(shown[target].id)
             try {
                 row.requestFocus()
@@ -466,7 +458,16 @@ private fun ChannelList(
                     .background(AntresolColors.BackgroundRaised),
             ) {
                 val rowHeight = ((maxHeight - PanelPadding * 2) / shown.size.coerceAtLeast(1)).coerceIn(CompactRowHeight, TallRowHeight)
-                VerticalShelfScrolling {
+                // The focused channel stands at the middle and the list moves under it, however it got the focus or
+                // its place (opening, coming back, another category, a new star).
+                val offset = with(LocalDensity.current) { PanelPadding.roundToPx() - (maxHeight.roundToPx() - rowHeight.roundToPx()) / 2 }
+                DisposableEffect(viewModel.filter.key, focusedAt, offset) {
+                    middle = offset
+                    listState.requestScrollToItem(focusedAt, offset)
+                    onDispose {}
+                }
+                // Focus does not scroll the list: it would pull the row off the middle.
+                CompositionLocalProvider(LocalBringIntoViewSpec provides StayPut) {
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(PanelPadding),
@@ -483,10 +484,9 @@ private fun ChannelList(
                             .focusGroup()
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                val held = event.nativeKeyEvent.repeatCount > 0
                                 when (event.key) {
-                                    Key.DirectionDown -> step(1, held)
-                                    Key.DirectionUp -> step(-1, held)
+                                    Key.DirectionDown -> step(1)
+                                    Key.DirectionUp -> step(-1)
                                     // The list is one column: Left from a channel opens the categories (as in TiviMate).
                                     Key.DirectionLeft -> (focusedIndex >= 0).also { if (it) onCategories() }
                                     else -> false
@@ -526,6 +526,12 @@ private fun ChannelList(
             if (focused != null) ProgrammeCard(focused, nowMs, Modifier.weight(1f - ListShare).fillMaxHeight())
         }
     }
+}
+
+/** A list that places its focused row itself. */
+@OptIn(ExperimentalFoundationApi::class)
+private val StayPut = object : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f
 }
 
 /** The panel's inner margin: the first and last row keep this far from its edge. */

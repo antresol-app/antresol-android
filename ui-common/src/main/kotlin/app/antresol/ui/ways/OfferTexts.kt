@@ -38,10 +38,14 @@ object OfferTexts {
     /**
      * «4K HDR · Дубляж», the line under «Watch»; "" when nothing of it is known. [lacking] is the series' habitual voice
      * no offer is in: said in the sound's place, before the voice that will play. [offer] null: nothing known to start.
+     * [searching]: a press waits for a better one to come.
      */
-    fun line(resources: Resources, offer: RankedOffer?, lacking: String = ""): String = listOf(
-        offer?.let(::quality).orEmpty(),
-        if (lacking.isEmpty()) "" else resources.getString(R.string.offer_no_habit, lacking),
-        offer?.let { voice(resources, it) }.orEmpty(),
-    ).filter { it.isNotEmpty() }.joinToString(" · ")
+    fun line(resources: Resources, offer: RankedOffer?, lacking: String = "", searching: Boolean = false): String {
+        if (searching) return resources.getString(R.string.offer_searching)
+        return listOf(
+            offer?.let(::quality).orEmpty(),
+            if (lacking.isEmpty()) "" else resources.getString(R.string.offer_no_habit, lacking),
+            offer?.let { voice(resources, it) }.orEmpty(),
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
 }

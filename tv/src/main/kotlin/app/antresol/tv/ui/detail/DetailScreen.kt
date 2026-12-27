@@ -467,7 +467,7 @@ private fun DetailContent(
                                         keep = offer.keep,
                                         states = wayStates,
                                         busy = wayBusy,
-                                        detail = OfferTexts.line(resourcesOfPage, offers.shown?.offer, offers.lacking).ifEmpty { null },
+                                        detail = OfferTexts.line(resourcesOfPage, offers.shown?.offer, offers.lacking, offers.searching).ifEmpty { null },
                                         waiting = offers.waiting,
                                         instead = offers.instead,
                                         onInstead = { bestOffer?.playInstead() },

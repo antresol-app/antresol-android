@@ -332,7 +332,7 @@ private fun VideoDetailContent(
     val rowWays = WaysRowState(
         primary = primaryWay,
         showMore = watchWays.size > (if (primaryWay != null) 1 else 0) || offers.rows.isNotEmpty(),
-        detail = OfferTexts.line(resources, offers.shown?.offer, offers.lacking).ifEmpty { null },
+        detail = OfferTexts.line(resources, offers.shown?.offer, offers.lacking, offers.searching).ifEmpty { null },
         waiting = offers.waiting,
         instead = offers.instead,
         onInstead = { bestOffer?.playInstead() },

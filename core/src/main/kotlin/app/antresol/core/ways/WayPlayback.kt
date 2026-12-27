@@ -133,9 +133,11 @@ fun AntresolClient.inputPlaybackApi(id: String): PlaybackApi {
 
         override suspend fun stopSession(session: String) = client.hlsStop(session)
 
-        // The server refuses a position past the duration (plus a few seconds); a player's duration is an estimate.
-        private suspend fun write(positionMs: Long, durationMs: Long, keepalive: Boolean) =
-            client.inputProgress(id, InputProgressBody(positionMs, max(durationMs, positionMs), keepalive))
+        // The server refuses a position past the duration (plus a few seconds); a player's duration is an estimate. With
+        // none known nothing is said: a position that is its own duration reads as played to the end.
+        private suspend fun write(positionMs: Long, durationMs: Long, keepalive: Boolean) {
+            if (durationMs > 0) client.inputProgress(id, InputProgressBody(positionMs, max(durationMs, positionMs), keepalive))
+        }
     }
 }
 

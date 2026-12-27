@@ -49,9 +49,15 @@ class WayPlaybackApiTest {
     @Test
     fun anInputPositionNeverPassesItsDuration() = runTest {
         // The server refuses a position more than 5 s past the duration; a player's duration is an estimate.
-        client.inputPlaybackApi("in-1").saveProgress(0, 70_000, 0)
+        client.inputPlaybackApi("in-1").saveProgress(0, 70_000, 69_000)
         val sent = body()
         assertEquals("70000", sent["durationMs"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun anInputOfUnknownLengthIsNotReportedAsPlayedToItsEnd() = runTest {
+        client.inputPlaybackApi("in-1").saveProgress(0, 70_000, 0)
+        assertEquals(0, server.requestCount)
     }
 
     @Test

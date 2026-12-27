@@ -7,6 +7,7 @@ import app.antresol.core.library.GuideEpisode
 import app.antresol.core.library.GuideSeason
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.OfferCaps
+import app.antresol.core.model.OfferStart
 import app.antresol.core.model.OfferChoice
 import app.antresol.core.model.OffersRequest
 import app.antresol.core.model.OffersResponse
@@ -215,17 +216,34 @@ class BestOfferTest {
     }
 
     @Test
-    fun aPressWaitsAtMost2500msThenDoesAsWithoutOffers() = runTest {
-        val p = page { api, _ -> api.answerAfterMs = 10_000 }
+    fun aServerThatNeverAnswersEndsInTheUsualRunAfter20s() = runTest {
+        val p = page { api, _ -> api.answerAfterMs = 60_000 }
         p.press()
         after(2_499)
+        assertFalse(p.best.state.value.searching)
+        after(1)
+        assertTrue(p.best.state.value.searching)
+        after(17_499)
         assertEquals(0, p.todays)
         after(1)
         assertEquals(1, p.todays)
         assertFalse(p.best.state.value.waiting)
-        after(20_000)
+        assertFalse(p.best.state.value.searching)
+        after(60_000)
         assertEquals("the late answer starts nothing", 1, p.todays)
         assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aStreamThatComesLateIsPlayedNotTheFetchKnownSoFar() = runTest {
+        val slow = offer("slow").copy(start = OfferStart.PREPARE)
+        val p = page { api, _ -> api.answers = { if (api.asks.size < 5) answer(slow, more = true) else answer(offer("late"), slow) } }
+        p.press()
+        after(4_000)
+        assertTrue(p.runs.runRequests.isEmpty())
+        after(4_000)
+        assertEquals(listOf("late"), p.refs)
+        assertEquals(0, p.todays)
     }
 
     @Test

@@ -115,6 +115,8 @@ data class BestOfferState(
     val shown: OfferRow? = null,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean = false,
+    /** That wait has gone on for a while: a stream may still come, so nothing slower is started yet. */
+    val searching: Boolean = false,
     /** The series' habitual voice when no offer is in it and nothing more is asked; "" otherwise. */
     val lacking: String = "",
     /** The stream offered beside a slow start in the habit's voice while it is under way; null: none. */
@@ -239,6 +241,7 @@ class BestOffer(
 
     private val asked = MutableStateFlow(Asked())
     private val waitingFlow = MutableStateFlow(false)
+    private val searchingFlow = MutableStateFlow(false)
     private val stateFlow = MutableStateFlow(BestOfferState())
     private val subjectFlow = MutableStateFlow<OfferSubject?>(null)
 
@@ -258,7 +261,8 @@ class BestOffer(
     init {
         scope.launch {
             val own = combine(ways.offerChoice, ways.defaultKey, ways.starting, ::Triple)
-            combine(subjectFlow, asked, ways.offer, own, waitingFlow) { subject, a, offered, choice, waiting ->
+            val waits = combine(waitingFlow, searchingFlow, ::Pair)
+            combine(subjectFlow, asked, ways.offer, own, waits) { subject, a, offered, choice, (waiting, searching) ->
                 val rows = rows(a.offers, offered.watch)
                 val shown = when (val plan = plan(subject, a, rows, choice.first, choice.second)) {
                     is PlayPlan.Start -> plan.row
@@ -266,7 +270,7 @@ class BestOffer(
                     PlayPlan.Today -> null
                 }
                 val lacking = a.habit?.takeIf { !it.here && !a.asking && shown?.offer?.habit != true }?.voice.orEmpty()
-                BestOfferState(list(rows), shown, waiting, lacking, choice.third?.instead)
+                BestOfferState(list(rows), shown, waiting, waiting && searching, lacking, choice.third?.instead)
             }.collect { stateFlow.value = it }
         }
     }
@@ -277,6 +281,7 @@ class BestOffer(
         stopAsking()
         pressJob?.cancel()
         waitingFlow.value = false
+        searchingFlow.value = false
         continueJob?.cancel()
         subjectFlow.value = subject
         asked.value = Asked(asking = subject != null)
@@ -391,9 +396,15 @@ class BestOffer(
         return plan(subjectFlow.value, a, rowsNow(), ways.offerChoice.value, ways.defaultKey.value)
     }
 
+    /** What a press would do now is a long fetch, or a way that may find nothing, while a stream may still come. */
+    private fun holdOn(): Boolean {
+        val plan = planNow() as? PlayPlan.Wait ?: return false
+        return asked.value.asking && (plan.row == null || plan.row != liveHabit(rowsNow()))
+    }
+
     /**
      * «Play»: starts the offer the page shows, else [today]. Pressed before the answer, it waits for it at most
-     * [PLAY_WAITS_MS], then does what it would do with what is there.
+     * [PLAY_WAITS_MS] (up to [ASK_FOR_MS] while it is better to [holdOn]), then does what it would do with what is there.
      */
     fun press(today: () -> Unit) {
         if (waitingFlow.value || ways.busy.value != null) return
@@ -409,6 +420,13 @@ class BestOffer(
             withTimeoutOrNull(PLAY_WAITS_MS) {
                 combine(asked, ways.offer) { _, _ -> planNow() }.first { it !is PlayPlan.Wait }
             }
+            if (holdOn()) {
+                searchingFlow.value = true
+                withTimeoutOrNull(ASK_FOR_MS - PLAY_WAITS_MS) {
+                    combine(asked, ways.offer) { _, _ -> holdOn() }.first { !it }
+                }
+                searchingFlow.value = false
+            }
             waitingFlow.value = false
             act(planNow(), today)
         }
@@ -422,6 +440,7 @@ class BestOffer(
         if (ways.busy.value != null) return
         pressJob?.cancel()
         waitingFlow.value = false
+        searchingFlow.value = false
         ways.rememberOffer(row.way, row.offer.asChoice())
         start(row, byHand = true, today)
     }

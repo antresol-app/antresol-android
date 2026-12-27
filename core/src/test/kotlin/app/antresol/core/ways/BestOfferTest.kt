@@ -624,6 +624,128 @@ class BestOfferTest {
         assertTrue(p.runs.runRequests.isEmpty())
     }
 
+    /** Alpha offers nothing; beta's offers come in two answers while [first] fails to start. */
+    private fun TestScope.lateStreams(late: Boolean = true) = page(watch, way("watch", addon = "beta", episodes = true)) { api, runs ->
+        val first = offer("first", addon = "beta")
+        api.answers = {
+            when {
+                api.asks.size < 3 -> answer(first, more = true)
+                late -> answer(first, offer("late", addon = "beta"))
+                else -> answer(first)
+            }
+        }
+        runs.runs = { if (it.ref == "first") throw ApiException(502, "no") else RunResult(input = "in-1") }
+    }
+
+    @Test
+    fun aStartWhoseStreamsFailedWaitsForTheNextToCome() = runTest {
+        val p = lateStreams()
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("first"), p.refs)
+        assertNotNull("the start is still under way", p.ways.busy.value)
+        after(5_000)
+        assertEquals(listOf("first", "late"), p.refs)
+        assertEquals(0, p.todays)
+        assertNull(p.ways.busy.value)
+        assertEquals("in-1", ((p.ways.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input).id)
+    }
+
+    @Test
+    fun whenNoneComesAWayThatOfferedNothingIsNotRunAndTheFailureIsSaid() = runTest {
+        val p = lateStreams(late = false)
+        after(1_000)
+        p.press()
+        after(5_000)
+        assertEquals(listOf("first"), p.refs)
+        assertEquals(0, p.todays)
+        assertNull(p.ways.busy.value)
+        assertEquals("no", (p.ways.outcomes.first() as WayOutcome.Failed).error.message)
+    }
+
+    @Test
+    fun theWaitForTheNextStreamEndsAt20sFromTheFirstStart() = runTest {
+        // The answer that would end the asking hangs.
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, runs ->
+            api.answers = { answer(offer("first", addon = "beta"), more = true) }
+            runs.runFailure = ApiException(502, "no")
+        }
+        after(1_000)
+        p.api.answerAfterMs = 60_000
+        p.press()
+        after(19_999)
+        assertNotNull(p.ways.busy.value)
+        after(1)
+        assertNull(p.ways.busy.value)
+        assertEquals(listOf("first"), p.refs)
+    }
+
+    @Test
+    fun leavingThePageEndsTheWaitForTheNextStream() = runTest {
+        val p = lateStreams()
+        after(1_000)
+        p.press()
+        runCurrent()
+        p.best.pause()
+        runCurrent()
+        assertNull(p.ways.busy.value)
+        p.best.resume()
+        after(30_000)
+        assertEquals(listOf("first"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aRowPickedByHandEndsTheWaitForTheNextStream() = runTest {
+        val p = lateStreams()
+        after(1_000)
+        p.press()
+        runCurrent()
+        p.best.pick(p.best.state.value.rows.single().let { it.copy(offer = it.offer.copy(ref = "picked")) }) {}
+        after(30_000)
+        assertEquals(listOf("first", "picked"), p.refs)
+    }
+
+    @Test
+    fun aBegunTitleTakesAStreamWhenTodaysWayOffersNothing() = runTest {
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, _ ->
+            api.answers = { answer(offer("stream", addon = "beta")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        assertEquals("stream", p.best.state.value.shown?.offer?.ref)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("stream"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aBegunTitleWaitsWhileTodaysWayMayStillOffer() = runTest {
+        fun TestScope.begun(last: OffersResponse) = page(watch, way("watch", addon = "beta", episodes = true)) { api, _ ->
+            api.answers = { if (api.asks.size < 4) answer(offer("stream", addon = "beta"), more = true) else last }
+            api.inContinue = true
+        }
+        // its way offers a stream after all: today's run
+        val own = begun(answer(offer("stream", addon = "beta"), offer("own")))
+        after(1_000)
+        own.press()
+        runCurrent()
+        assertEquals(0, own.todays)
+        after(6_000)
+        assertEquals(1, own.todays)
+        assertTrue(own.runs.runRequests.isEmpty())
+
+        // it offers nothing: the stream of the other way
+        val none = begun(answer(offer("stream", addon = "beta")))
+        after(1_000)
+        none.press()
+        after(6_000)
+        assertEquals(listOf("stream"), none.refs)
+        assertEquals(0, none.todays)
+    }
+
     private fun TestScope.seriesPage(
         answers: (Int) -> OffersResponse,
         defaults: WayDefaults = MemoryWayDefaults(),

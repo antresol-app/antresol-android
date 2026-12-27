@@ -158,10 +158,14 @@ internal sealed interface PlayPlan {
     data class Wait(val row: OfferRow? = null) : PlayPlan
 }
 
-/** Whether today's run of the way [key] could only start a long fetch: all it offers has to be fetched first. */
-internal fun todayFetches(rows: List<OfferRow>, key: String?): Boolean {
+/**
+ * Whether today's run of the way [key] could only start a long fetch, or find nothing: all it offers has to be fetched
+ * first, or it offers nothing and no more is coming ([asking] false).
+ */
+internal fun todayFetches(rows: List<OfferRow>, key: String?, asking: Boolean = false): Boolean {
+    if (key == null) return false
     val own = rows.filter { it.way.key == key }
-    return own.isNotEmpty() && own.all { it.offer.prepares }
+    return if (own.isEmpty()) !asking else own.all { it.offer.prepares }
 }
 
 /** The stream to try after [tried] failed: the best one left, of an addon that has not failed when it has one as good. */
@@ -179,8 +183,9 @@ internal fun liveHabit(rows: List<OfferRow>): OfferRow? = rows.firstOrNull()
  * What «Play» does. A choice by hand wins: the offer picked for the title ([chosen]), else a way picked for it ([chosenWay]:
  * today's run of that way). A title already watched in ([started], null while that is asked) goes on as before, unless the
  * habit's voice plays while it is fetched ([liveHabit]; [habitHere]: the server says an offer may be in it), or that run
- * could only start a long fetch ([todayFetches]) while something streams; and only when the offers are of what it goes on
- * with ([goesOn]). Else the best offer. [asking]: an answer may still come or grow.
+ * could only start a long fetch or find nothing ([todayFetches]) while something streams; and only when the offers are of
+ * what it goes on with ([goesOn]). While its way has offered nothing yet ([todayUnknown]) and may, it waits. Else the
+ * best offer. [asking]: an answer may still come or grow.
  */
 internal fun playPlan(
     rows: List<OfferRow>,
@@ -191,6 +196,7 @@ internal fun playPlan(
     todayFetches: Boolean = false,
     goesOn: Boolean = true,
     habitHere: Boolean = false,
+    todayUnknown: Boolean = false,
 ): PlayPlan {
     if (chosen != null) {
         rows.find(chosen)?.let { return PlayPlan.Start(it) }
@@ -204,7 +210,9 @@ internal fun playPlan(
         liveHabit(rows)?.let { return if (stream == null && asking) PlayPlan.Wait(it) else PlayPlan.Start(it) }
         // The habit's voice may still come.
         if (habitHere && asking && rows.none { it.offer.habit }) return PlayPlan.Wait()
-        return if (todayFetches && stream != null) PlayPlan.Start(stream) else PlayPlan.Today
+        if (todayFetches && stream != null) return PlayPlan.Start(stream)
+        // Today's way may still offer a stream, or nothing at all.
+        return if (todayUnknown && asking) PlayPlan.Wait() else PlayPlan.Today
     }
     val best = rows.firstOrNull()
     // Nothing to rank and nothing more to come: nothing to wait for either.
@@ -250,6 +258,9 @@ class BestOffer(
     private var continueJob: Job? = null
     private var pressJob: Job? = null
 
+    /** A start whose streams failed waits for one more to come ([lookFor]). */
+    private var looking = false
+
     /** Time spent asking while the page was shown, before the current stretch ([since], 0 while not asking). */
     private var spent = 0L
     private var since = 0L
@@ -279,6 +290,7 @@ class BestOffer(
     fun attach(subject: OfferSubject?) {
         if (subject == subjectFlow.value) return
         stopAsking()
+        stopLooking()
         pressJob?.cancel()
         waitingFlow.value = false
         searchingFlow.value = false
@@ -305,6 +317,7 @@ class BestOffer(
     fun pause() {
         visible = false
         stopAsking()
+        stopLooking()
         pressJob?.cancel()
         waitingFlow.value = false
     }
@@ -313,6 +326,12 @@ class BestOffer(
         askJob?.cancel()
         if (since != 0L) spent += clock() - since
         since = 0
+    }
+
+    /** Gives up a start that waits for one more stream; an addon's answer under way is not touched. */
+    private fun stopLooking() {
+        if (looking) ways.cancelStart()
+        looking = false
     }
 
     private fun askContinue(subject: OfferSubject) {
@@ -383,7 +402,11 @@ class BestOffer(
         // a way picked once that no addon offers any more is no choice
         val chosenWay = wayKey != null && ways.offer.value.watch.any { it.key == wayKey }
         val started: Boolean? = if (subject.seen) true else a.inContinue
-        return playPlan(rows, a.asking, chosen, chosenWay, started, todayFetches(rows, todayKey()), subject.goesOn, a.habit?.here == true)
+        val today = todayKey()
+        return playPlan(
+            rows, a.asking, chosen, chosenWay, started, todayFetches(rows, today, a.asking), subject.goesOn, a.habit?.here == true,
+            todayUnknown = today != null && rows.none { it.way.key == today },
+        )
     }
 
     /** The way today's run takes: the one the page's «Play» names. */
@@ -437,6 +460,7 @@ class BestOffer(
      * else plays in its place ([today] only when the addon answered nothing to play).
      */
     fun pick(row: OfferRow, today: () -> Unit) {
+        stopLooking()
         if (ways.busy.value != null) return
         pressJob?.cancel()
         waitingFlow.value = false
@@ -457,23 +481,50 @@ class BestOffer(
     /**
      * [row]. When the app chose it ([byHand] false), the streams after it that fail to start give way to each other, at most
      * [MAX_STARTS] in all, then [today]: a long fetch never starts in the place of what failed, so a today's run that could
-     * only fetch is not done and the failure is said.
+     * only fetch, or whose way offered nothing, is not done and the failure is said. With no stream left to try, one that
+     * may still come is waited for, until [ASK_FOR_MS] after the first start.
      */
     private fun start(row: OfferRow, byHand: Boolean, today: () -> Unit) {
         val subject = subjectFlow.value ?: return today()
         val tried = mutableListOf<OfferRow>()
-        val rows = generateSequence(row) { failed ->
-            tried += failed
-            if (byHand || tried.size >= MAX_STARTS || subjectFlow.value != subject) null else nextStream(rowsNow(), tried)
-        }
+        var current = row
+        val until = clock() + ASK_FOR_MS
         fun call(it: OfferRow, picked: Boolean) =
             WayCall(it.way, subject.target, subject.season, subject.episode, byHand = picked, voices = voicesOf(it))
+        fun attempt(it: OfferRow) = call(it, byHand).copy(instead = instead(it) { other -> call(other, true) }) to it.offer.ref
         ways.startRefs(
-            rows.map { call(it, byHand).copy(instead = instead(it) { other -> call(other, true) }) to it.offer.ref },
+            attempt(row),
+            next = {
+                tried += current
+                val found = if (byHand || tried.size >= MAX_STARTS || subjectFlow.value != subject) {
+                    null
+                } else {
+                    nextStream(rowsNow(), tried) ?: lookFor(tried, until)
+                }
+                found?.let {
+                    current = it
+                    attempt(it)
+                }
+            },
             sayFailure = byHand,
             fetches = { !byHand && !row.offer.prepares && todayFetches(rowsNow(), todayKey()) },
             otherwise = today,
         )
+    }
+
+    /** A stream to try after [tried] that comes while the server says more may, at the latest at [until]; null: none did. */
+    private suspend fun lookFor(tried: List<OfferRow>, until: Long): OfferRow? {
+        if (!visible || !asked.value.asking) return null
+        looking = true
+        return try {
+            withTimeoutOrNull(until - clock()) {
+                combine(asked, ways.offer) { a, _ -> nextStream(rowsNow(), tried) to a.asking }
+                    .first { (found, asking) -> found != null || !asking }
+                    .first
+            }
+        } finally {
+            looking = false
+        }
     }
 
     /** A slow start in the habit's voice: the best stream is offered beside it. */
@@ -490,7 +541,7 @@ class BestOffer(
     fun playInstead() {
         val other = ways.starting.value?.instead ?: return
         ways.cancelStart()
-        ways.startRefs(sequenceOf(other.call to other.ref), fetches = { true }, otherwise = {})
+        ways.startRefs(other.call to other.ref, fetches = { true }, otherwise = {})
     }
 
     /** The voices [row]'s addon offers. */

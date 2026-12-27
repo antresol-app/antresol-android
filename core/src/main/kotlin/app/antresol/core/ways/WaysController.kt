@@ -148,6 +148,7 @@ class WaysController(
     private var loadJob: Job? = null
     private var pollJob: Job? = null
     private var quickJob: Job? = null
+    private var refsJob: Job? = null
     private var pickerJob: Job? = null
 
     /** The ways of the title ([attach]ed), by role. */
@@ -301,28 +302,30 @@ class WaysController(
     }
 
     /**
-     * Starts the first of [attempts] (a call and the ref of an offer) the addon plays: one that fails, or answers nothing
-     * to play, gives way to the next, which is taken from the sequence only then. When none starts, [otherwise] runs
+     * Starts [first] (a call and the ref of an offer). One the addon fails, or answers with nothing to play, gives way to
+     * what [next] says, which may wait for it: the start stays busy meanwhile. When there is no next one, [otherwise] runs
      * (today's way), and says what it has to say; unless that would only start a long fetch ([fetches]): then the first
      * failure is said. [sayFailure]: the viewer asked for this very offer, so a failure the server or the addon answered
      * is said ([WayOutcome.Failed]) and nothing else starts in its place.
      */
     fun startRefs(
-        attempts: Sequence<Pair<WayCall, String>>,
+        first: Pair<WayCall, String>,
+        next: suspend () -> Pair<WayCall, String>? = { null },
         sayFailure: Boolean = false,
         fetches: () -> Boolean = { false },
         otherwise: () -> Unit,
     ) {
         if (busyFlow.value != null) return
-        val first = attempts.firstOrNull() ?: return
         // The title's own button is the one that is busy, whatever episode the offer is of.
         fun WayCall.titleRun() = run.copy(season = null, episode = null)
         busyFlow.value = first.first.titleRun()
-        quickJob = scope.launch {
+        val job = scope.launch {
             var failure: Exception? = null
             var started = false
             try {
-                for ((call, ref) in attempts) {
+                var attempt: Pair<WayCall, String>? = first
+                while (attempt != null) {
+                    val (call, ref) = attempt
                     busyFlow.value = call.titleRun()
                     startingFlow.value = call
                     started = try {
@@ -338,7 +341,9 @@ class WaysController(
                         }
                         false
                     }
-                    if (started) break
+                    // What failed is not under way while the next one is looked for.
+                    if (!started) startingFlow.value = null
+                    attempt = if (started) null else next()
                 }
             } finally {
                 // A start given up ([cancelStart]) has let go already: another one may be under way.
@@ -355,12 +360,14 @@ class WaysController(
                 else -> otherwise()
             }
         }
+        quickJob = job
+        refsJob = job
     }
 
-    /** Gives up the start of [startRefs] that waits for the addon: what it would answer is not wanted. */
+    /** Gives up the start of [startRefs]: what the addon would answer is not wanted, nor the next attempt. */
     fun cancelStart() {
-        if (startingFlow.value == null) return
-        quickJob?.cancel()
+        if (refsJob?.isActive != true) return
+        refsJob?.cancel()
         startingFlow.value = null
         busyFlow.value = null
     }

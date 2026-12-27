@@ -3,6 +3,8 @@
 
     scripts/fake-server.py [--port 8421] [--host 0.0.0.0] [--trailer <YouTube id>] [--rebuild-after <pages>] [--addons] [--kid] [--requests] [--family] [--resume-family] [--lyrics] [--long-titles]
     scripts/fake-server.py --addons --cards
+    scripts/fake-server.py --addons --offers --catalog [--lang ru] [--long-titles]
+    scripts/fake-server.py --addons --long-season 12
 
 It answers what test-fixtures' FakeServer answers (passwordless profiles, one with a photo, home, grids, a film and
 a series page, trailers) with the same JSON, plus live channels and the programme guide. In an
@@ -50,6 +52,14 @@ answered with search cards (core's sample: one idle, one working, one in the lib
 apps drop). A card's button opens a choice of a quality; picking one starts a run that takes half a minute and ends
 with «Open» (`GET .../state?ref=`), unless it is cancelled.
 
+With --offers (and --addons) a title off the library has offers (`POST /api/title/{kind}/{tmdbId}/offers`): four rows,
+one of them to be prepared first; with --long-titles the first row's voice is a long one, and with --lang ru the title and
+its page are a long Russian one. With --catalog (and --addons) the addon has a catalogue for films and series: genres, sorts,
+30 titles a page with an empty page after the first; a title opens the page of the film off the library, the second one has
+no TMDB title and opens the way's steps.
+
+With --long-season N the first season of «The Test Show» has N episodes (a row longer than the screen).
+
 With --requests the server has kids' requests open («Попросить»): a kid profile (--kid) searches the catalogue
 (`GET /api/requests/search`: a film and a series off the library, a film above its age limit, one album), asks
 (`POST /api/requests`), and sees its own requests (`GET /api/requests/mine`) and the state of a title on its page
@@ -92,7 +102,10 @@ PROFILES = [{"id": 1, "name": "Alex", "avatar": "grad-3", "photo": ME["photo"], 
 SERIES, MOVIE, EPISODES = 500, 100, list(range(601, 607))
 SERIES_TMDB, MOVIE_TMDB, OUTSIDE_TMDB = 1399, 603, 9001
 # --addons: the protocol of one addon, "alpha"; what its ways remember and do is kept for the run.
-addon = {"on": False, "remembered": False, "keep": {"since": None}}
+addon = {"on": False, "remembered": False, "keep": {"since": None}, "offers": False, "catalog": False, "long": False}
+# --long-season: the episodes of the first season past the fourth are numbered by these ids.
+season_one = {"episodes": 4}
+MORE_EPISODES = 700
 # --cards: what each search card's way "fetch" is doing, by the card's ref: when its run started, or None (cancelled).
 cards = {"on": False, "runs": {}}
 CARDS_SAMPLE = Path(__file__).resolve().parent.parent / "core/src/test/resources/api-samples/app-search-cards.json"
@@ -206,13 +219,21 @@ def home():
         {"id": "recent-movies", "title": "New Movies", "cards": [movie_card(MOVIE + i) for i in range(6)]}]}
 
 
+def first_season():
+    return EPISODES[:4] + [MORE_EPISODES + n for n in range(5, season_one["episodes"] + 1)]
+
+
 def item(i):
     if i == SERIES:
-        seasons = [{"id": SERIES + s, "number": s, "title": f"Season {s}",
-                    "episodes": [episode_card(e, s, n + 1) for n, e in enumerate(EPISODES[(s - 1) * 4:s * 4])]} for s in (1, 2)]
+        seasons = [{"id": SERIES + s, "number": s, "title": f"Season {s}", "episodes": [episode_card(e, s, n + 1) for n, e in enumerate(ids)]}
+                   for s, ids in ((1, first_season()), (2, EPISODES[4:]))]
         return {**series_card(), "overview": "A test series about testing things on a television.", "genres": ["Drama", "Comedy"],
                 "rating": "16+", "cast": CAST, "seasons": seasons, "next": episode_card(EPISODES[1], 1, 2, progress=0.4),
                 **({"tmdbId": SERIES_TMDB} if addon["on"] else {})}
+    if i in first_season()[4:]:
+        number = i - MORE_EPISODES
+        return {"id": i, "kind": "episode", "title": f"Episode {number}", "subtitle": f"Test Show · Season 1, Episode {number}", "seriesId": SERIES,
+                "files": [{"id": i + 1000, "durationMs": 2700000}]}
     if i in EPISODES:
         # The server names an episode's context «Show · Season 1, Episode 2» in the profile's language (the start prompt shows it).
         season, number = (1, EPISODES.index(i) + 1) if EPISODES.index(i) < 4 else (2, EPISODES.index(i) - 3)
@@ -639,17 +660,68 @@ def card_answer(path, query, body):
     return None
 
 
+def words(en, ru):
+    return ru if ui_language[0] == "ru" else en
+
+
+def offers_answer():
+    """Four rows as the server ranks them, best first."""
+    def offer(ref, resolution, voice, label, **extra):
+        return {"addonId": "alpha", "label": label, "way": "watch", "ref": ref, "class": resolution, "plays": "yes", "start": "now", "voice": voice, **extra}
+    studio = words("Professional multi-voice", "Профессиональный многоголосый")
+    dubbed = words("Dubbed", "Дубляж")
+    rows = [offer("o-1", 2160, studio if addon["long"] else dubbed, words("Provider", "Провайдер"), hdr=True),
+            offer("o-2", 2160, dubbed if addon["long"] else studio, words("Archive", "Архив"), start="prepare"),
+            offer("o-3", 1080, dubbed, words("Online", "Онлайн")),
+            offer("o-4", 1080, words("Original", "Оригинал"), words("Archive", "Архив"), original=True)]
+    return {"offers": rows, "more": False}
+
+
+SHELF = [("North Wind", "Северный ветер"), ("The Paper Lighthouse", "Бумажный маяк"), ("The Brass Compass", "Латунный компас"),
+         ("North Wind and the Secret of the Lost Archipelago", "Северный ветер и тайна затерянного архипелага"),
+         ("The Glass Pass", "Стеклянный перевал"), ("The Copper Island", "Медный остров"), ("Amber Valley", "Янтарная долина"),
+         ("The Autumn Ferry", "Осенний паром")]
+
+
+def catalog_answer(path, query, body):
+    """`x/app/catalog` of --catalog."""
+    app = "/api/addons/alpha/x/app/catalog"
+    new = {"id": "new", "label": words("New releases", "Новинки")}
+    if path == app:
+        genres = [("sf", "Science fiction", "Научная фантастика"), ("drama", "Drama", "Драма"), ("comedy", "Comedy", "Комедия"),
+                  ("adventure", "Adventure", "Приключения"), ("detective", "Detective", "Детектив")]
+        return 200, {"genres": [{"id": i, "label": words(en, ru)} for i, en, ru in genres],
+                     "sorts": [new, {"id": "rating", "label": words("By rating", "По рейтингу")}], "genreSorts": [new]}
+    if path == f"{app}/items":
+        cursor = query.get("cursor", [None])[0]
+        page = 1 if cursor is None else int(cursor[1:])
+        if page == 2:
+            return 200, {"items": [], "cursor": "p3"}
+        first = (page - 1 - (page > 2)) * 30
+        items = [{"ref": f"t-{n + 1}", "title": words(*SHELF[n % len(SHELF)]), "year": 2026 - n % 3, "poster": f"/api/images/local/shelf{n + 1}/poster",
+                  "badges": ["1080p" if n % 3 == 2 else "4K"]} for n in range(first, first + 30)]
+        return 200, {"items": items, **({"cursor": f"p{page + 1}"} if page < 4 else {})}
+    if path == f"{app}/open":
+        return 200, {"way": "watch", "ref": "cat-ref"} if body.get("ref") == "t-2" else {"tmdbId": OUTSIDE_TMDB}
+    return None
+
+
 def addon_answer(command, path, query, body):
     """`x/app` of the addon "alpha", `GET /api/title` and the input player: (status, body) or None for another path."""
     if path == "/api/addons/web":
         return 200, [{"id": "alpha", "entry": "/api/addons/alpha/web/index.js"}]
     if cards["on"] and (reply := card_answer(path, query, body)) is not None:
         return reply
+    if addon["catalog"] and (reply := catalog_answer(path, query, body)) is not None:
+        return reply
+    if addon["offers"] and command == "POST" and re.fullmatch(r"/api/title/(movie|series)/\d+/offers", path):
+        return 200, offers_answer()
     if path == "/api/addons/alpha/x/app":
         return 200, {"v": 1, "ways": [
             {"id": "watch", "label": "Watch from a source", "icon": "globe", "role": "watch", "kinds": ["movie", "series"], "scope": "any", "episodes": True},
             {"id": "keep", "label": "Keep on the server", "icon": "download", "role": "keep", "kinds": ["movie", "series"], "scope": "outside", "episodes": False}],
-            "search": {"label": "From a link" if cards["on"] else "Find and watch"}}
+            "search": {"label": "From a link" if cards["on"] else "Find and watch"},
+            **({"catalog": {"label": words("Provider", "Провайдер"), "kinds": ["movie", "series"]}} if addon["catalog"] else {})}
     if path == "/api/addons/alpha/x/app/search":
         return 200, {"titles": [
             {"kind": "movie", "tmdbId": MOVIE_TMDB, "title": "Movie 1", "year": 2019, "poster": f"/api/images/local/{MOVIE}/poster", "inLibrary": True, "libraryItemId": MOVIE},
@@ -685,6 +757,12 @@ def addon_answer(command, path, query, body):
     if match := re.fullmatch(r"/api/title/(movie|series)/(\d+)", path):
         tmdb = int(match[2])
         in_library = tmdb == MOVIE_TMDB
+        if addon["offers"] and ui_language[0] == "ru" and not in_library:
+            return 200, {"tmdbId": tmdb, "extId": "", "kind": match[1], "title": SHELF[3][1], "year": 2024, "inLibrary": False,
+                         "poster": "/api/images/local/outside/poster", "backdrop": "/api/images/local/outside/backdrop",
+                         "overview": "Смотритель маяка находит в судовом журнале карту островов, которых нет ни на одном плане. "
+                                     "Чтобы успеть до первых льдов, ей придётся довериться ветру.",
+                         "genres": ["приключения", "детектив"], "runtime": 134, "cast": [], "seasons": [{"number": 1, "episodes": 3}]}
         return 200, {"tmdbId": tmdb, "extId": "", "kind": match[1], "title": "Far Away " + ("Film" if match[1] == "movie" else "Show"), "year": 2020,
                      "poster": "/api/images/local/outside/poster", "overview": "A title the library does not have.", "inLibrary": in_library,
                      "libraryItemId": MOVIE if in_library else None, "backdrop": "/api/images/local/outside/backdrop",
@@ -941,6 +1019,9 @@ if __name__ == "__main__":
     args.add_argument("--clip", type=Path, metavar="MP4", help="the video the trailers and the addon's way play (default: the tiny test clip), "
                       "e.g. a long 1080p file for a memory or decoder soak on an emulator")
     args.add_argument("--addons", action="store_true", help="the server has one addon, \"alpha\", speaking the `x/app` protocol (ways to watch and to keep, a title search)")
+    args.add_argument("--offers", action="store_true", help="with --addons: titles off the library have offers (see above)")
+    args.add_argument("--catalog", action="store_true", help="with --addons: the addon has a catalogue (see above)")
+    args.add_argument("--long-season", type=int, metavar="N", help="the first season of the series has N episodes")
     args.add_argument("--cards", action="store_true", help="with --addons: a search for a link is answered with search cards (see above)")
     args.add_argument("--kid", action="store_true", help="the profile is a kid's (no «Отдельная история»; its writes answer 403)")
     args.add_argument("--requests", action="store_true", help="kids' requests are open (see above): with --kid the profile asks, without it answers")
@@ -960,6 +1041,9 @@ if __name__ == "__main__":
         sample_requests()
     addon["on"] = options.addons
     cards["on"] = options.cards
+    addon.update(offers=options.offers, catalog=options.catalog, long=options.long_titles)
+    if options.long_season:
+        season_one["episodes"] = options.long_season
     live_hls[0] = options.live_hls
     if options.clip:
         CLIP = options.clip

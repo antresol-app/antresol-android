@@ -203,10 +203,13 @@ private fun SeasonRow(
             modifier = Modifier
                 .trapHorizontalFocus()
                 // Entered for the first time (Down from the season pills), the row takes the episode to watch, not the card
-                // that happens to be under the pill.
+                // that happens to be under the pill. Back from an episode's page the row is a new one: the page's memory knows
+                // which episode was left, and the restorer, asked first, must not send the focus elsewhere.
                 .focusRestorer {
-                    val onScreen = rowState.layoutInfo.visibleItemsInfo.any { it.index == start }
-                    if (onScreen) focus.requester(episodeFocusKey(episodes[start])) else FocusRequester.Default
+                    val left = episodes.indexOfFirst { episodeFocusKey(it) == focus.focusedKey }
+                    val target = if (left >= 0) left else start
+                    val onScreen = rowState.layoutInfo.visibleItemsInfo.any { it.index == target }
+                    if (onScreen) focus.requester(episodeFocusKey(episodes[target])) else FocusRequester.Default
                 },
         ) {
             items(episodes, key = { it.key }) { episode ->

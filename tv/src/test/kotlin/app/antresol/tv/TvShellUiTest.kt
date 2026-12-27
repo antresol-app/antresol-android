@@ -786,6 +786,40 @@ class TvShellUiTest {
         waitFor(isFocused() and hasTestTag("action-series"))
     }
 
+    /**
+     * A tester's report: back from an episode's page the focus stood on the episode to watch (2), not on the one that was
+     * left: the row puts its first entry there, and took the page's return for one.
+     */
+    @Test
+    fun backFromAnEpisodesPageReturnsToThatEpisode() {
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_CENTER) // Details
+        waitFor(hasTestTag("action-trailer"))
+        settleImages()
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 2) // the season pills, the episodes: the one to watch first
+        waitFor(isFocused() and hasTestTag("episode-1-2"))
+        for ((move, episode) in listOf(KeyEvent.KEYCODE_DPAD_RIGHT to "episode-1-3", KeyEvent.KEYCODE_DPAD_LEFT to "episode-1-1")) {
+            repeat(2) { if (compose.onAllNodes(isFocused() and hasTestTag(episode), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) key(move) }
+            waitFor(isFocused() and hasTestTag(episode))
+            for (goBack in listOf(true, false)) { // Back, then «Go to Show»
+                hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 30)
+                waitFor(hasTestTag("action-series"))
+                assertFocusedText("Play")
+                if (goBack) {
+                    key(KeyEvent.KEYCODE_BACK)
+                } else {
+                    repeat(3) { if (compose.onAllNodes(isFocused() and hasTestTag("action-series"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+                    waitFor(isFocused() and hasTestTag("action-series"))
+                    key(KeyEvent.KEYCODE_DPAD_CENTER)
+                }
+                waitFor(isFocused() and hasTestTag(episode))
+                settleImages()
+                waitFor(isFocused() and hasTestTag(episode))
+            }
+        }
+        shot("shell-back-to-episode")
+    }
+
     /** Item 7: no Books tab, no book scope or tiles in search. */
     @Test
     fun noBooksOnTv() {

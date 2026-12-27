@@ -10,6 +10,7 @@ import app.antresol.core.model.WayPlay
 import app.antresol.core.model.WayProgressBody
 import app.antresol.core.playback.PlaybackApi
 import app.antresol.core.playback.VideoApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicLong
@@ -81,15 +82,18 @@ object InputPlayback {
 
     /**
      * The answer for [request], asking again every [STEP_MS] while the server says it is not ready, up
-     * to [budgetMs] of waiting; then [InputNotReadyException]. A failure of [ask] is thrown as is.
+     * to [budgetMs] of waiting; then [InputNotReadyException]. A failure of [ask] is thrown as is. No more
+     * is asked once the video is not [wanted]: a [CancellationException].
      */
     suspend fun open(
         budgetMs: Long = WAIT_BUDGET_MS,
         wait: suspend (Long) -> Unit = { delay(it) },
+        wanted: () -> Boolean = { true },
         ask: suspend () -> InputPlay,
     ): PlayResponse {
         var waited = 0L
         while (true) {
+            if (!wanted()) throw CancellationException("Input no longer wanted")
             when (val answer = ask()) {
                 is InputPlay.Ready -> return answer.play
                 InputPlay.Pending -> {
@@ -104,11 +108,11 @@ object InputPlayback {
 }
 
 /** The input [id] as a video the player opens like a file: `/api/play/input/{id}` with the player's caps. */
-fun AntresolClient.inputVideoApi(id: String): VideoApi = object : VideoApi {
+fun AntresolClient.inputVideoApi(id: String, wanted: () -> Boolean = { true }): VideoApi = object : VideoApi {
     private val client = this@inputVideoApi
 
     override suspend fun play(fileId: Long, request: PlayRequest): PlayResponse =
-        InputPlayback.open { client.inputPlay(id, request) }
+        InputPlayback.open(wanted = wanted) { client.inputPlay(id, request) }
 
     override suspend fun mediaKey(minValidMs: Long) = client.mediaKeys.get(Duration.ofMillis(minValidMs))
     override suspend fun stopSession(session: String) = client.hlsStop(session)

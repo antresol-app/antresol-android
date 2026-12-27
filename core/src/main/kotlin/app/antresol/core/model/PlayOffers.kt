@@ -63,6 +63,10 @@ data class RankedOffer(
     val dub: String = "",
     val original: Boolean = false,
     val studio: String = "",
+    /** Of a [OfferStart.PREPARE] offer: it plays while it is being fetched, within seconds. */
+    val live: Boolean = false,
+    /** The sound is the voice the profile goes on with in the series. */
+    val habit: Boolean = false,
 ) {
     val prepares: Boolean get() = start == OfferStart.PREPARE
 }

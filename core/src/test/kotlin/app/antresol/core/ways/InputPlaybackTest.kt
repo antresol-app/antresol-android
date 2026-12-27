@@ -3,6 +3,7 @@ package app.antresol.core.ways
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.InputPlay
 import app.antresol.core.model.PlayResponse
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -10,6 +11,21 @@ import org.junit.Test
 
 class InputPlaybackTest {
     private val ready = InputPlay.Ready(PlayResponse(mode = "direct", url = "/x"))
+
+    @Test
+    fun aVideoNoLongerWantedIsAskedNoMore() = runTest {
+        var asked = 0
+        var wanted = true
+        try {
+            InputPlayback.open(wait = {}, wanted = { wanted }) {
+                if (++asked == 2) wanted = false
+                InputPlay.Pending
+            }
+            fail("expected a cancellation")
+        } catch (e: CancellationException) {
+            assertEquals(2, asked)
+        }
+    }
 
     @Test
     fun asksAgainWhilePendingAndReturnsTheAnswer() = runTest {

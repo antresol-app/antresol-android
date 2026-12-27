@@ -46,14 +46,15 @@ object WayNext {
     }
 
     /** The call of [entry], the episode after the one [call] plays: the same way and title, from the start. */
-    fun callFor(call: WayCall, entry: GuideEntry): WayCall = call.copy(season = entry.season, episode = entry.number, startSec = null, byHand = false, voices = emptyList())
+    fun callFor(call: WayCall, entry: GuideEntry): WayCall = call.copy(season = entry.season, episode = entry.number, startSec = null, byHand = false, voices = emptyList(), instead = null)
 
     /**
      * A quick run of [call] (the addon picks the release: the one this profile or the household chose, else its
-     * best): what it plays, or null when it cannot decide (`pick`) or answers nothing to play.
+     * best), or with [ref] a run of that offer: what it plays, or null when it cannot decide (`pick`) or answers nothing
+     * to play.
      */
-    suspend fun run(api: WaysApi, call: WayCall, maxHeight: Int?): WayPlayback? {
-        val request = call.request(quick = true, maxHeight = maxHeight)
+    suspend fun run(api: WaysApi, call: WayCall, maxHeight: Int?, ref: String? = null): WayPlayback? {
+        val request = call.request(ref = ref, quick = if (ref == null) true else null, maxHeight = maxHeight)
         val result = api.run(call.way.addonId, request)
         return when {
             result.input != null -> WayPlayback.Input(result.input, call.display, call)

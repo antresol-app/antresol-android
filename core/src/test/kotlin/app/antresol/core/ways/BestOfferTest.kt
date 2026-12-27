@@ -15,6 +15,7 @@ import app.antresol.core.model.RunResult
 import app.antresol.core.model.SeasonCount
 import app.antresol.core.model.TitleInfo
 import app.antresol.core.model.VoiceHabit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -24,6 +25,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,6 +63,10 @@ private fun offer(ref: String, resolution: Int = 1080, voice: String = "Dub $ref
     RankedOffer(addonId = addon, label = "Source", way = way, ref = ref, resolution = resolution, voice = voice, start = start, hdr = hdr)
 
 private fun answer(vararg offers: RankedOffer, more: Boolean = false) = OffersResponse(offers.toList(), more)
+
+/** An offer in the habit's voice that plays while it is fetched, and a stream in another one. */
+private val live = offer("live", voice = "Habit", start = "prepare").copy(live = true, habit = true)
+private val online = offer("stream", voice = "Other", addon = "beta")
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BestOfferTest {
@@ -598,6 +604,156 @@ class BestOfferTest {
         runCurrent()
         assertEquals(1, p.todays)
         assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    private fun TestScope.seriesPage(
+        answers: (Int) -> OffersResponse,
+        defaults: WayDefaults = MemoryWayDefaults(),
+        gate: CompletableDeferred<Unit>? = null,
+        subject: OfferSubject = OfferSubject(WayTarget("series", 1399, inLibrary = false), 1, 2, seen = true),
+    ) = page(watch, way("watch", addon = "beta", episodes = true), defaults = defaults, subject = subject) { api, runs ->
+        api.answers = answers
+        runs.runGate = gate
+    }
+
+    @Test
+    fun aLiveOfferInTheHabitsVoiceStartsForABegunTitleToo() = runTest {
+        val p = seriesPage({ answer(live, online) })
+        after(1_000)
+        assertEquals("live", p.best.state.value.shown?.offer?.ref)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("live"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aStreamInTheHabitsVoiceGoesBeforeTheLiveOffer() = runTest {
+        // alpha's run could only fetch, so the begun title takes the stream; it is the habit's voice.
+        val p = seriesPage({ answer(live, online.copy(habit = true)) })
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("stream"), p.refs)
+
+        // With a today's run that streams, a stream in the habit's voice changes nothing: the live offer is not taken.
+        val streaming = seriesPage({ answer(live, offer("own", voice = "Habit").copy(habit = true)) })
+        after(1_000)
+        streaming.press()
+        runCurrent()
+        assertEquals(1, streaming.todays)
+        assertTrue(streaming.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aChoiceByHandWinsOverTheLiveOffer() = runTest {
+        val p = seriesPage({ answer(live, online) }, defaults = MemoryWayDefaults().apply { set("series", 1399, "alpha/watch") })
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aBegunSeriesWhoseEpisodeIsNotKnownDoesNotTakeTheLiveOffer() = runTest {
+        val subject = OfferSubject(WayTarget("series", 1399, inLibrary = false), 1, 1, seen = true, goesOn = false)
+        val p = seriesPage({ answer(live, online) }, subject = subject)
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+    }
+
+    @Test
+    fun aPressWaitsWhileTheHabitsVoiceMayStillCome() = runTest {
+        val habit = VoiceHabit("Habit", here = true)
+        val p = seriesPage({ n -> answer(*(if (n == 0) arrayOf(online) else arrayOf(live, online)), more = n == 0).copy(habit = habit) })
+        after(900)
+        p.press()
+        runCurrent()
+        assertTrue(p.best.state.value.waiting)
+        after(1_500)
+        assertEquals(listOf("live"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aPressOnALiveOfferWaitsForAStreamToOfferBesideIt() = runTest {
+        val p = seriesPage({ n -> answer(*(if (n == 0) arrayOf(live) else arrayOf(live, online)), more = n == 0) })
+        after(900)
+        p.press()
+        runCurrent()
+        assertTrue(p.best.state.value.waiting)
+        after(1_500)
+        assertEquals(listOf("live"), p.refs)
+        assertEquals("stream", (p.ways.outcomes.first() as WayOutcome.Play).playback.call?.instead?.ref)
+    }
+
+    @Test
+    fun whileALiveStartWaitsAStreamIsOfferedAndPlayingItGivesTheStartUp() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val p = seriesPage({ answer(live, online) }, gate = gate)
+        after(1_000)
+        assertNull(p.best.state.value.instead)
+        p.press()
+        runCurrent()
+        val instead = p.best.state.value.instead!!
+        assertEquals("Other", instead.offer.voice)
+        assertEquals(testScheduler.currentTime, instead.since)
+
+        p.runs.runGate = null
+        p.best.playInstead()
+        runCurrent()
+        assertEquals(listOf("live", "stream"), p.refs)
+        assertNull(p.best.state.value.instead)
+        val played = (p.ways.outcomes.first() as WayOutcome.Play).playback.call!!
+        assertEquals("beta", played.way.addonId)
+        assertTrue("a pick by hand", played.byHand)
+        assertNull(played.instead)
+        // what the given-up run answers is not wanted
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(p.ways.busy.value)
+        assertEquals(2, p.runs.runRequests.size)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun theOfferedStreamThatFailsSaysSoAndNothingElsePlays() = runTest {
+        val failure = ApiException(502, "no")
+        val p = seriesPage({ answer(live, online, offer("third")) }, gate = CompletableDeferred())
+        after(1_000)
+        p.press()
+        runCurrent()
+        p.runs.runGate = null
+        p.runs.runFailure = failure
+        p.best.playInstead()
+        runCurrent()
+        assertEquals(listOf("live", "stream"), p.refs)
+        assertEquals(WayOutcome.Failed(failure), p.ways.outcomes.first())
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aLiveStartWithNoStreamBesideItOffersNone() = runTest {
+        val p = seriesPage({ answer(live) }, gate = CompletableDeferred())
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertNotNull(p.ways.busy.value)
+        assertNull(p.best.state.value.instead)
+    }
+
+    @Test
+    fun aLiveStartThatFailsOutrightTriesTheStreams() = runTest {
+        val p = seriesPage({ answer(live, online) })
+        p.runs.runs = { if (it.ref == "live") RunResult(pick = true) else RunResult(input = "in-2") }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("live", "stream"), p.refs)
+        assertNull((p.ways.outcomes.first() as WayOutcome.Play).playback.call?.instead)
     }
 
     @Test

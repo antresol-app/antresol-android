@@ -3,6 +3,7 @@ package app.antresol.core.ways
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.OfferChoice
+import app.antresol.core.model.RankedOffer
 import app.antresol.core.model.RunRequest
 import app.antresol.core.model.RunResult
 import app.antresol.core.model.StepRequest
@@ -16,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +39,8 @@ data class WayCall(
     val byHand: Boolean = false,
     /** The names of the voices there were to choose from, when known. */
     val voices: List<String> = emptyList(),
+    /** A slow start: the stream offered beside it while it has no picture. */
+    val instead: WayInstead? = null,
 ) {
     internal fun request(ref: String? = null, quick: Boolean? = null, maxHeight: Int? = null) = RunRequest(
         way = way.id,
@@ -61,6 +66,17 @@ data class WayCall(
             season = season,
             episode = episode,
         )
+}
+
+/**
+ * The stream offered beside a slow start in the series' habitual voice: [call] with [ref] runs it, [offer] says what it
+ * is. [since] is when the slow start began: [MAIN_AFTER_MS] later the button for it is the main one. Nothing switches by
+ * itself.
+ */
+data class WayInstead(val call: WayCall, val ref: String, val offer: RankedOffer, val since: Long) {
+    companion object {
+        const val MAIN_AFTER_MS = 25_000L
+    }
 }
 
 /** What came of running a way. */
@@ -122,6 +138,7 @@ class WaysController(
     private val defaultFlow = MutableStateFlow<String?>(null)
     private val offerChoiceFlow = MutableStateFlow<OfferChoice?>(null)
     private val pickerFlow = MutableStateFlow<WayPicker?>(null)
+    private val startingFlow = MutableStateFlow<WayCall?>(null)
     private val results = Channel<WayOutcome>(Channel.UNLIMITED)
 
     @Volatile private var target: WayTarget? = null
@@ -141,6 +158,9 @@ class WaysController(
 
     /** The quick run that is waiting for the addon (which way, for which title or episode), else null. */
     val busy: StateFlow<WayRun?> = busyFlow.asStateFlow()
+
+    /** The call of [startRefs] that waits for the addon, else null. */
+    val starting: StateFlow<WayCall?> = startingFlow.asStateFlow()
 
     /** The [AddonWay.key] remembered for the attached title as the one «Play» runs, or null: the first way. */
     val defaultKey: StateFlow<String?> = defaultFlow.asStateFlow()
@@ -304,11 +324,13 @@ class WaysController(
             try {
                 for ((call, ref) in attempts) {
                     busyFlow.value = call.titleRun()
+                    startingFlow.value = call
                     started = try {
                         startRef(call, ref)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        ensureActive()
                         if (failure == null) failure = e
                         if (isGone(e)) {
                             source.invalidate()
@@ -319,7 +341,11 @@ class WaysController(
                     if (started) break
                 }
             } finally {
-                busyFlow.value = null
+                // A start given up ([cancelStart]) has let go already: another one may be under way.
+                if (isActive) {
+                    busyFlow.value = null
+                    startingFlow.value = null
+                }
             }
             val said = failure.takeIf { sayFailure }
             when {
@@ -329,6 +355,14 @@ class WaysController(
                 else -> otherwise()
             }
         }
+    }
+
+    /** Gives up the start of [startRefs] that waits for the addon: what it would answer is not wanted. */
+    fun cancelStart() {
+        if (startingFlow.value == null) return
+        quickJob?.cancel()
+        startingFlow.value = null
+        busyFlow.value = null
     }
 
     /** Runs the offer [ref]; false when the answer asks for nothing the app can do. */
@@ -424,7 +458,7 @@ class WaysController(
     }
 
     private suspend fun runFinal(open: WayCall, ref: String) {
-        val call = open.copy(byHand = true, voices = emptyList())
+        val call = open.copy(byHand = true, voices = emptyList(), instead = null)
         try {
             val request = call.request(ref = ref, maxHeight = maxHeight())
             val result = api.run(call.way.addonId, request)

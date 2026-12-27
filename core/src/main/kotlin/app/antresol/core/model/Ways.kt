@@ -29,6 +29,8 @@ data class AppInfo(
     val ways: List<AddonWay> = emptyList(),
     /** The addon searches titles: the label of its results section; absent when it does not. */
     val search: WaySearch? = null,
+    /** The addon has a catalogue to browse; absent when it has none. */
+    val catalog: WayCatalog? = null,
 )
 
 /** Values of [AddonWay.role]. */
@@ -196,7 +198,8 @@ data class WayTitle(
 data class StepRequest(
     val way: String,
     val kind: String,
-    val tmdbId: Long,
+    /** Absent for a catalogue title that is no TMDB one: its [ref] says which. */
+    val tmdbId: Long?,
     val season: Int? = null,
     val episode: Int? = null,
     /** The `ref` of the row picked at the previous step; absent at the first step. */
@@ -232,7 +235,8 @@ data class StepRow(
 data class RunRequest(
     val way: String,
     val kind: String,
-    val tmdbId: Long,
+    /** Absent for a catalogue title that is no TMDB one: its [ref] says which. */
+    val tmdbId: Long?,
     val season: Int? = null,
     val episode: Int? = null,
     val ref: String? = null,
@@ -319,7 +323,8 @@ data class WayProgressBody(
     val session: String,
     val way: String,
     val kind: String,
-    val tmdbId: Long,
+    /** Absent for a catalogue title that is no TMDB one. */
+    val tmdbId: Long?,
     val season: Int? = null,
     val episode: Int? = null,
     val positionMs: Long,

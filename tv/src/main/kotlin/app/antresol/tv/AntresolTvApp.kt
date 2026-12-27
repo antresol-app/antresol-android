@@ -77,6 +77,9 @@ open class AntresolTvApp : Application(), ImageLoaderFactory {
     /** What the addons of the signed-in profile offer (ways to watch, searches); asked once per sign-in. */
     val ways = app.antresol.core.ways.WaysCatalog { session.client }
 
+    /** The addon's catalogue shown in Movies or TV Shows instead of the library, by kind; kept until the app closes. */
+    val catalogChoice = HashMap<String, String>()
+
     /** The way each title plays with «Play» (chosen in its menu of ways), kept on this device. */
     val wayDefaults: app.antresol.core.ways.WayDefaults by lazy { app.antresol.ui.ways.DeviceWayDefaults(this) }
 

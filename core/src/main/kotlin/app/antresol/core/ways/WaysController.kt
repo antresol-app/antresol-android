@@ -36,10 +36,10 @@ data class WayCall(
     internal fun request(ref: String? = null, quick: Boolean? = null, maxHeight: Int? = null) = RunRequest(
         way = way.id,
         kind = target.kind,
-        tmdbId = target.tmdbId,
+        tmdbId = target.tmdbId.takeIf { target.ref == null },
         season = season,
         episode = episode,
-        ref = ref,
+        ref = ref ?: target.ref.takeIf { quick != true },
         startSec = startSec,
         maxHeight = maxHeight,
         quick = quick,
@@ -187,7 +187,7 @@ class WaysController(
     private fun refreshStates() {
         val t = target ?: return
         pollJob?.cancel()
-        if (!visible) return
+        if (!visible || t.tmdbId <= 0) return
         pollJob = scope.launch {
             while (true) {
                 val keeps = offerFlow.value.keep
@@ -259,6 +259,8 @@ class WaysController(
 
     /** Remembers [call]'s way as the one «Play» runs for its title (and its episodes) from now on. */
     private fun rememberDefault(call: WayCall) {
+        // A catalogue title with no TMDB id has no page to remember a way for.
+        if (call.target.tmdbId <= 0) return
         defaults.set(call.target.kind, call.target.tmdbId, call.way.key)
         if (call.target.kind == target?.kind && call.target.tmdbId == target?.tmdbId) {
             defaultFlow.value = call.way.key
@@ -392,7 +394,10 @@ class WaysController(
         try {
             val step = api.step(
                 call.way.addonId,
-                StepRequest(call.way.id, call.target.kind, call.target.tmdbId, call.season, call.episode, ref),
+                StepRequest(
+                    call.way.id, call.target.kind, call.target.tmdbId.takeIf { call.target.ref == null }, call.season, call.episode,
+                    ref ?: call.target.ref,
+                ),
             )
             pickerFlow.update { it?.copy(steps = it.steps + step, loading = false, error = null) }
         } catch (e: CancellationException) {

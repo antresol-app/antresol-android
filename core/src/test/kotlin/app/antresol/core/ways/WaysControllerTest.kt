@@ -180,6 +180,34 @@ class WaysControllerTest {
         assertEquals("in-9", ((c.outcomes.first() as WayOutcome.Play).playback as WayPlayback.Input).id)
     }
 
+    /** A catalogue title that is no TMDB one: its way's sheet starts from the addon's ref, with no TMDB id anywhere. */
+    @Test
+    fun aTitleWithARefAndNoTmdbIdStepsAndRunsByTheRef() = runTest {
+        val api = FakeWaysApi().apply {
+            steps = { request ->
+                if (request.ref == "title-ref") WayStep("Voice", listOf(StepRow("v1", "A voice", isFinal = true))) else WayStep("?")
+            }
+            runs = { RunResult(input = "in-1") }
+        }
+        val defaults = MemoryWayDefaults()
+        val c = WaysController(api, FakeSource(AddonWays(listOf(watch), emptyList())), backgroundScope, defaults = defaults)
+        val title = WayTarget("movie", 0, inLibrary = false, title = "Catalogue only", ref = "title-ref")
+        c.start(WayCall(watch, title), choose = true)
+        runCurrent()
+        c.choose(c.picker.value!!.step!!.rows.single())
+        runCurrent()
+
+        val step = api.stepRequests.single()
+        assertNull(step.tmdbId)
+        assertEquals("title-ref", step.ref)
+        val run = api.runRequests.single()
+        assertNull(run.tmdbId)
+        assertEquals("v1", run.ref)
+        assertEquals("movie", run.kind)
+        assertNull("nothing to remember it by", defaults.get("movie", 0))
+        assertTrue(c.outcomes.first() is WayOutcome.Play)
+    }
+
     @Test
     fun aFailedStepKeepsTheSheetOnTheLastGoodStepWithTheError() = runTest {
         val api = FakeWaysApi().apply { steps = { WayStep("Source", listOf(StepRow("src", "A source"))) } }

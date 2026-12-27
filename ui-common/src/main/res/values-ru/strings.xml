@@ -313,6 +313,12 @@
     <string name="offer_dub">Дубляж</string>
     <string name="offer_multi">Многоголосый</string>
     <string name="offer_single">Одноголосый</string>
+
+    <!-- An addon's catalogue inside Movies and TV Shows -->
+    <string name="catalog_library">Медиатека</string>
+    <string name="catalog_all_genres">Все жанры</string>
+    <string name="catalog_genre">Жанр</string>
+    <string name="catalog_sort">Сортировка</string>
     <string name="player_way_source">Озвучка и источник…</string>
     <string name="error_input_not_ready">Видео ещё не готово. Попробуйте через минуту.</string>
     <string name="episode_open_page">Открыть страницу серии</string>

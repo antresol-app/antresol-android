@@ -858,7 +858,8 @@ open class VideoPlayerViewModel(
         nextWayJob?.cancel()
         nextWayCall = null
         nextEpisode = null
-        val call = way.call?.takeIf { it.target.kind == Kind.SERIES } ?: return
+        // Without a TMDB id (a catalogue title) there is no episode guide to find the next one in.
+        val call = way.call?.takeIf { it.target.kind == Kind.SERIES && it.target.tmdbId > 0 } ?: return
         nextWayJob = viewModelScope.launch {
             val entry = try {
                 // A way that asks for the season and the episode in its own steps runs without them: the input says.

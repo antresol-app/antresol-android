@@ -95,6 +95,8 @@ import app.antresol.ui.cache.CacheModel
 import coil.imageLoader
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.browse.CardGridScreen
+import app.antresol.tv.ui.browse.GridCatalog
+import app.antresol.tv.ui.browse.CatalogViewModel
 import app.antresol.tv.ui.browse.CardGridViewModel
 import app.antresol.tv.ui.browse.GridKind
 import app.antresol.tv.ui.browse.GridSource
@@ -117,6 +119,8 @@ import app.antresol.core.ways.WayTicket
 import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.PlaybackDisplay
 import app.antresol.core.model.Offer
+import app.antresol.core.ways.waysApi
+import app.antresol.core.ways.catalogApi
 import app.antresol.core.model.OfferCaps
 import app.antresol.core.model.RunRequest
 import app.antresol.ui.sendto.OfferPlayer
@@ -618,11 +622,36 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         onUpdateLater = app.updates::later,
                     )
                 }
+                // Movies and TV Shows have the addons' catalogues beside the library.
+                val catalogOf: @Composable (String) -> GridCatalog = { kind ->
+                    val viewModel = viewModel(tabData, key = "catalog/$kind") {
+                        CatalogViewModel(kind, app.ways, client.catalogApi(), client.waysApi(), wayMaxHeight, app.catalogChoice)
+                    }
+                    LifecycleResumeEffect(viewModel) {
+                        viewModel.load()
+                        onPauseOrDispose {
+                            viewModel.cancelOpen()
+                            panelOpen = false
+                        }
+                    }
+                    GridCatalog(
+                        viewModel = viewModel,
+                        onOpenTitle = { tmdbId -> navController.navigate(TitleRoute(kind, tmdbId)) },
+                        onPlayWay = playWay,
+                        onPanelOpenChanged = { panelOpen = it },
+                    )
+                }
                 page<MoviesRoute>(contentFocus) {
-                    LibraryGrid(GridSource(GridKind.Movies), stringResource(R.string.nav_movies), open, onScrolledToTop, LocalPageCanTakeFocus.current, store = tabData)
+                    LibraryGrid(
+                        GridSource(GridKind.Movies), stringResource(R.string.nav_movies), open, onScrolledToTop, LocalPageCanTakeFocus.current,
+                        store = tabData, catalog = catalogOf(Kind.MOVIE),
+                    )
                 }
                 page<ShowsRoute>(contentFocus) {
-                    LibraryGrid(GridSource(GridKind.Shows), stringResource(R.string.nav_tv_shows), open, onScrolledToTop, LocalPageCanTakeFocus.current, store = tabData)
+                    LibraryGrid(
+                        GridSource(GridKind.Shows), stringResource(R.string.nav_tv_shows), open, onScrolledToTop, LocalPageCanTakeFocus.current,
+                        store = tabData, catalog = catalogOf(Kind.SERIES),
+                    )
                 }
                 page<ChannelsRoute>(contentFocus) {
                     val channelsViewModel = viewModel(tabData, key = "tab/tv") { ChannelsViewModel(client.channelsApi()) }
@@ -1110,6 +1139,7 @@ private fun LibraryGrid(
     onShuffle: (() -> Unit)? = null,
     /** A tab root's grid keeps its cards in the shell's store (see `tabData`); a pushed grid in its own entry. */
     store: ViewModelStoreOwner? = null,
+    catalog: GridCatalog? = null,
 ) {
     val client = (LocalContext.current.applicationContext as AntresolTvApp).session.requireClient()
     val resources = LocalContext.current.resources
@@ -1129,6 +1159,7 @@ private fun LibraryGrid(
         onScrolledToTop = onScrolledToTop,
         canTakeFocus = canTakeFocus,
         onShuffle = onShuffle,
+        catalog = catalog,
     )
 }
 

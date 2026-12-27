@@ -1311,6 +1311,26 @@ fails gives way once to another that streams (`start: now`), then to the `quick`
 failure. The arrow lists at most 6 rows; a row is the title's choice from then on, what «Play» starts by itself never is.
 A server without the call (404) or an addon with nothing to offer changes nothing.
 
+### Catalogue (TV)
+
+An addon with a catalogue says so in `AppInfo`: `catalog: {label, kinds: ["movie", "series"]}`. The TV app then has a switch
+beside the title of the Movies and TV Shows tabs («Library», and a segment per catalogue); the choice is kept until the app
+closes. A kid profile and a profile the addon is closed to have none. The phone app ignores it.
+
+| Call | Body or query | Answer |
+|---|---|---|
+| `GET catalog?kind=` | | `{genres: [{id, label}], sorts: [{id, label}], genreSorts?: [{id, label}]}` |
+| `GET catalog/items?kind=&genre=&sort=&cursor=` | | `{items: [{ref, title, year?, poster?, badges?}], cursor?}` |
+| `POST catalog/open` | `{kind, ref}` | `{tmdbId}` or `{way, ref}` |
+
+The first sort of a list is its default; `sorts` are those without a genre, `genreSorts` those with one (none: no sort
+pill). About 30 titles a page; no `cursor` is the end; a page may be short, and an empty one with a cursor means go on (the
+apps give up after 40 with nothing new). A 400 on a cursor starts again from the first page; what is shown stays and what is
+new goes below. Cursors (up to 4 KB) and refs (up to 2 KB) are opaque. `poster` is a server path.
+
+`open` answering `tmdbId` opens the title's page. `{way, ref}` (no TMDB title fits) opens the way's step sheet: `step`
+and `run` carry `way`, `kind` and `ref` and no `tmdbId` (`progress` has none either), starting from that `ref`.
+
 ### Search cards
 
 An addon may answer a search text with *cards*: things it can do with that very text. They come in the `cards` of

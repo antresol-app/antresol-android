@@ -31,6 +31,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.theme.AntresolColors
@@ -162,6 +163,28 @@ private fun pillBorder(rest: Border) = ClickableSurfaceDefaults.border(
     pressedBorder = Border.None,
     disabledBorder = Border.None,
 )
+
+/** A pill that opens a menu of choices and names the chosen one (a catalogue's genre and sort). */
+@Composable
+fun MenuPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(40.dp),
+        shape = ClickableSurfaceDefaults.shape(AntresolShapes.pill),
+        colors = pillColors(PillStyle.Glass),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
+        border = pillBorder(Border.None),
+    ) {
+        Row(
+            modifier = Modifier.align(Alignment.Center).padding(start = 20.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(text, style = Antresol.typography.body, color = LocalContentColor.current, maxLines = 1)
+            Icon(AntresolIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp), tint = LocalContentColor.current)
+        }
+    }
+}
 
 /** The widest a pill's second line is: past it, it ends in an ellipsis. */
 private val DETAIL_MAX_WIDTH = 320.dp

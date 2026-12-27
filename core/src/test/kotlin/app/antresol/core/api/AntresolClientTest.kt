@@ -58,6 +58,31 @@ class AntresolClientTest {
     private fun takeJson(request: RecordedRequest): JsonObject = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
 
     @Test
+    fun theCatalogueCalls() = runTest {
+        enqueue("""{"genres":[{"id":"g","label":"Drama"}],"sorts":[]}""")
+        assertEquals("Drama", client.catalogOptions("alpha", "movie").genres.single().label)
+        assertEquals("/api/addons/alpha/x/app/catalog?kind=movie", server.takeRequest().path)
+
+        enqueue("""{"items":[{"ref":"r","title":"T","year":2024,"poster":"/api/addons/alpha/x/img/1","badges":["4K"]}],"cursor":"a+b/c="}""")
+        val page = client.catalogItems("alpha", "series", "g", null, "x y&z")
+        assertEquals("a+b/c=", page.cursor)
+        assertEquals(listOf("4K"), page.items.single().badges)
+        val asked = server.takeRequest().requestUrl!!
+        assertEquals("/api/addons/alpha/x/app/catalog/items", asked.encodedPath)
+        assertEquals("series", asked.queryParameter("kind"))
+        assertEquals("x y&z", asked.queryParameter("cursor"))
+        assertNull(asked.queryParameter("sort"))
+
+        enqueue("""{"way":"watch","ref":"r2"}""")
+        val opened = client.catalogOpen("alpha", "movie", "r")
+        assertEquals(0, opened.tmdbId)
+        assertEquals("watch", opened.way)
+        val open = server.takeRequest()
+        assertEquals("/api/addons/alpha/x/app/catalog/open", open.path)
+        assertEquals("r", takeJson(open)["ref"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun titleOffersSendsTheCapsAndReadsTheRankedRows() = runTest {
         enqueue(
             """{"offers":[{"addonId":"alpha","label":"Source","way":"watch","ref":"r1","class":2160,"plays":"yes","start":"prepare",

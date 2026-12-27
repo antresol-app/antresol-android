@@ -410,6 +410,136 @@ class TvWaysUiTest {
         assertTrue(runs().single().contains("\"quick\":true"))
     }
 
+    /** The Movies tab, entered from the nav: focus on the library's first card. */
+    private fun openMovies() {
+        key(KeyEvent.KEYCODE_DPAD_UP) // hero Play → the nav
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movies
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Movie 1"))
+        key(KeyEvent.KEYCODE_DPAD_DOWN) // into the page
+        assertFocusedCard("Movie 1")
+    }
+
+    private fun assertFocusedCard(title: String) {
+        waitFor(isFocused() and (androidx.compose.ui.test.hasContentDescription(title) or hasAnyDescendant(androidx.compose.ui.test.hasContentDescription(title) or hasText(title))))
+    }
+
+    /** From the grid's first row to the catalogue: the switch above, its second segment. */
+    private fun chooseTheCatalogue() {
+        waitFor(hasText("Source shelf"))
+        settle()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        assertFocusedText("Library")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocusedText("Source shelf")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Shelf 1"))
+        settle()
+        assertFocusedText("Source shelf")
+    }
+
+    /** Down from the header lands on the card under it; Left as far as it goes is the row's first. */
+    private fun intoTheCatalogue() {
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        key(KeyEvent.KEYCODE_DPAD_LEFT, times = 5)
+        assertFocusedCard("Shelf 1")
+    }
+
+    @Test
+    fun theCatalogueBesideTheLibraryOpensATitleAndBackReturnsToItsCard() {
+        fake.catalogLabel = "Source shelf"
+        start()
+        openMovies()
+        chooseTheCatalogue()
+        shot("catalog-tv-grid")
+        assertTrue(compose.onAllNodes(hasText("Movie 1"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        intoTheCatalogue()
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("page/detail"))
+        assertTrue(fake.addonCalls.any { it.startsWith("POST app/catalog/open") && it.contains("\"ref\":\"t-1\"") })
+        waitFor(hasText("Far Away Film"))
+        settle()
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedCard("Shelf 1")
+        // Another tab and back: the catalogue is still the one shown.
+        key(KeyEvent.KEYCODE_BACK) // the top of the grid → Home
+        waitFor(hasText("Continue Watching"))
+        settle()
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Shelf 1"))
+    }
+
+    @Test
+    fun theGenreAndSortPillsOpenMenusAndGetFocusBack() {
+        fake.catalogLabel = "Source shelf"
+        start()
+        openMovies()
+        chooseTheCatalogue()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // → genre
+        assertFocusedText("All genres")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Science fiction"))
+        assertFocusedText("All genres")
+        shot("catalog-tv-genres")
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
+        assertFocusedText("Science fiction")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Space 1"))
+        settle()
+        assertFocusedText("Science fiction")
+        assertTrue(fake.addonCalls.any { it.startsWith("GET app/catalog/items?kind=movie&genre=g2&sort=new") })
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // → sort
+        assertFocusedText("New releases")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        // With a genre only its sorts are offered.
+        assertTrue(compose.onAllNodes(hasText("By rating"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedText("New releases")
+    }
+
+    @Test
+    fun aTitleWithoutATmdbIdOpensItsWaysStepsAndPlaysByTheRef() {
+        fake.catalogLabel = "Source shelf"
+        start()
+        openMovies()
+        chooseTheCatalogue()
+        intoTheCatalogue()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocusedCard("Shelf 2")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Voice One"))
+        assertFocusedText("Voice One")
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedCard("Shelf 2")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasText("Voice One"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
+        val step = fake.addonCalls.first { it.startsWith("POST app/step") }
+        assertTrue(step, step.contains("\"ref\":\"cat-ref\"") && !step.contains("tmdbId"))
+        val run = fake.addonCalls.last { it.startsWith("POST app/run") }
+        assertTrue(run, run.contains("\"ref\":\"v-1\"") && !run.contains("tmdbId"))
+    }
+
+    @Test
+    fun theCatalogueGoesOnPastAnEmptyPageAsTheFocusNearsTheEnd() {
+        fake.catalogLabel = "Source shelf"
+        start()
+        openMovies()
+        chooseTheCatalogue()
+        intoTheCatalogue()
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN) } // 70 titles in rows of six
+        waitFor(hasText("Shelf 49"))
+        assertTrue(fake.addonCalls.any { it.startsWith("GET app/catalog/items?kind=movie&sort=new&cursor=p1") })
+        assertTrue(fake.addonCalls.any { it.startsWith("GET app/catalog/items?kind=movie&sort=new&cursor=p2") })
+        assertFocusedCard("Shelf 49")
+        // Back from deep in the grid returns to its top first.
+        key(KeyEvent.KEYCODE_BACK)
+        assertFocusedCard("Shelf 1")
+    }
+
     /** Like the web's «Скачать»: OK on a keep way opens the choice and never runs by itself. */
     @Test
     fun okOnAKeepWayOpensTheChoiceAndRunsFromAFinalRow() {

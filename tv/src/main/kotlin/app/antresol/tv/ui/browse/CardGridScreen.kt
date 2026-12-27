@@ -35,6 +35,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import app.antresol.core.model.Card
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import app.antresol.core.model.CatalogItem
+import app.antresol.core.ways.AddonCatalog
+import app.antresol.core.ways.WayPlayback
+import app.antresol.tv.ui.components.GlassNotice
+import app.antresol.tv.ui.components.MenuPill
+import app.antresol.tv.ui.components.OptionsPanel
+import app.antresol.tv.ui.detail.WayStepPanel
+import app.antresol.ui.playback.MenuOption
+import app.antresol.ui.userMessage
+import app.antresol.ui.ways.Attach
+import app.antresol.ui.ways.pickerState
+import kotlinx.coroutines.delay
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.CardShape
 import app.antresol.tv.ui.components.CardSizes
@@ -59,9 +76,30 @@ import kotlinx.coroutines.launch
 /** Distance from the end of the loaded cards at which the next page is requested. */
 private const val PREFETCH_DISTANCE = 18
 
+/** The addons' catalogues beside a library grid, and what their titles open. */
+class GridCatalog(
+    val viewModel: CatalogViewModel,
+    val onOpenTitle: (tmdbId: Long) -> Unit,
+    val onPlayWay: (WayPlayback) -> Unit,
+    val onPanelOpenChanged: (Boolean) -> Unit,
+)
+
+/** The menu a catalogue's pill opens. */
+private enum class CatalogMenu { Genre, Sort }
+
+private const val SWITCH_KEY = "header/switch"
+private const val GENRE_KEY = "header/genre"
+private const val CATALOG_SORT_KEY = "header/catalogSort"
+
+/** How long a failed or finished open says so. */
+private const val NOTICE_MS = 5_000L
+
 /**
  * A library grid (Movies, Shows, albums, artists, playlists): page title, segmented sort pills,
  * an optional Shuffle pill (genre albums), and the cards in the source's shape.
+ *
+ * With [catalog], Movies and Shows have a switch beside the title (the library, or an addon's catalogue) when some addon
+ * has one for them; a catalogue shows in the same grid with a genre pill and a sort pill.
  *
  * The grid scrolls in the area below the top navigation and never under it, so the navigation
  * stays up; the columns share the width the fixed card size leaves over, so the first and last
@@ -75,6 +113,7 @@ fun CardGridScreen(
     onScrolledToTop: (Boolean) -> Unit,
     canTakeFocus: () -> Boolean,
     onShuffle: (() -> Unit)? = null,
+    catalog: GridCatalog? = null,
 ) {
     val focus = rememberFocusMemory()
     val gridState = rememberLazyGridState()
@@ -89,7 +128,17 @@ fun CardGridScreen(
         CardShape.Square, CardShape.Round -> CardSizes.squareWidth
     }
     val state = viewModel.state
-    val firstKey = (state as? LoadState.Ready)?.value?.cards?.firstOrNull()?.let { gridKey(it) }
+    val tabs = catalog?.viewModel
+    val selected = tabs?.selected
+    val pager = remember(tabs, selected?.addonId) { selected?.let { tabs.pager(it) } }
+    val found = pager?.state?.collectAsState()?.value
+    // A catalogue was chosen and the addons have not been asked yet: neither grid is this one's.
+    val pending = tabs?.pending == true
+    val firstKey = when {
+        pending -> null
+        selected != null -> found?.items?.firstOrNull()?.let { catalogKey(selected, it) }
+        else -> (state as? LoadState.Ready)?.value?.cards?.firstOrNull()?.let { gridKey(it) }
+    }
     // Restore focus once per arrival; later reloads (a new sort) leave focus on the sort pills.
     var arrived by remember { mutableStateOf(false) }
     LaunchedEffect(firstKey) {
@@ -117,6 +166,47 @@ fun CardGridScreen(
         }
     }
 
+    var menu by remember { mutableStateOf<CatalogMenu?>(null) }
+    val picker = tabs?.ways.pickerState()
+    // Where focus goes back to when a menu or a step sheet closes.
+    var returnKey by remember { mutableStateOf(SWITCH_KEY) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val resources = LocalContext.current.resources
+    if (catalog != null) {
+        catalog.viewModel.ways.Attach(null, resources, onPlay = catalog.onPlayWay, onText = { notice = it })
+        val onOpenTitle by rememberUpdatedState(catalog.onOpenTitle)
+        LaunchedEffect(catalog.viewModel) {
+            catalog.viewModel.events.collect { event ->
+                when (event) {
+                    is CatalogEvent.Title -> onOpenTitle(event.tmdbId)
+                    is CatalogEvent.Failed -> notice = event.error.userMessage(resources)
+                }
+            }
+        }
+        val panelOpen = menu != null || picker != null
+        var hadPanel by remember { mutableStateOf(false) }
+        LaunchedEffect(panelOpen) {
+            catalog.onPanelOpenChanged(panelOpen)
+            if (panelOpen) {
+                hadPanel = true
+            } else if (hadPanel) {
+                hadPanel = false
+                focus.giveBack(returnKey, SWITCH_KEY)
+            }
+        }
+    }
+    LaunchedEffect(notice) {
+        if (notice != null) {
+            delay(NOTICE_MS)
+            notice = null
+        }
+    }
+    // A short first page leaves no card near the end to ask for the next one.
+    LaunchedEffect(pager, found?.items?.size) {
+        if (found != null && !found.ended && found.items.size in 1 until PREFETCH_DISTANCE) pager.loadMore()
+    }
+
+    Box(Modifier.fillMaxSize()) {
     VerticalShelfScrolling(leadingFraction = 0.12f, trailingFraction = 0.14f) {
         LazyVerticalGrid(
             columns = GridCells.FixedSize(cardWidth),
@@ -139,10 +229,47 @@ fun CardGridScreen(
                         .padding(bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // The title takes the free width, so the pills sit flush right.
-                    Text(title, style = Antresol.typography.pageTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    val switch = tabs?.catalogs.orEmpty()
+                    // The free width is after the title (or the switch beside it), so the pills sit flush right.
+                    Text(
+                        title,
+                        style = Antresol.typography.pageTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (switch.isEmpty()) Modifier.weight(1f) else Modifier,
+                    )
+                    if (switch.isNotEmpty()) {
+                        SegmentedPills(
+                            options = listOf(stringResource(R.string.catalog_library)) + switch.map { it.label },
+                            selectedIndex = switch.indexOf(selected) + 1,
+                            onSelect = { tabs?.select(switch.getOrNull(it - 1)) },
+                            modifier = Modifier.padding(start = 16.dp).remembersGroupFocus(focus, SWITCH_KEY),
+                        )
+                        Spacer(Modifier.weight(1f))
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (onShuffle != null) {
+                        if (selected != null && found != null) {
+                            if (found.options.genres.isNotEmpty()) {
+                                MenuPill(
+                                    text = found.options.genres.firstOrNull { it.id == found.genre }?.label ?: stringResource(R.string.catalog_all_genres),
+                                    onClick = {
+                                        returnKey = GENRE_KEY
+                                        menu = CatalogMenu.Genre
+                                    },
+                                    modifier = Modifier.remembersFocus(focus, GENRE_KEY).testTag("catalog-genre"),
+                                )
+                            }
+                            found.sorts.firstOrNull { it.id == found.sort }?.let { sort ->
+                                MenuPill(
+                                    text = sort.label,
+                                    onClick = {
+                                        returnKey = CATALOG_SORT_KEY
+                                        menu = CatalogMenu.Sort
+                                    },
+                                    modifier = Modifier.remembersFocus(focus, CATALOG_SORT_KEY).testTag("catalog-sort"),
+                                )
+                            }
+                        } else if (onShuffle != null) {
                             PillButton(
                                 stringResource(R.string.action_shuffle),
                                 onClick = onShuffle,
@@ -150,7 +277,7 @@ fun CardGridScreen(
                                 modifier = Modifier.remembersFocus(focus, "header/shuffle"),
                             )
                         }
-                        if (sortLabels.size > 1) {
+                        if (selected == null && sortLabels.size > 1) {
                             SegmentedPills(
                                 options = sortLabels,
                                 selectedIndex = viewModel.sortIndex,
@@ -161,7 +288,43 @@ fun CardGridScreen(
                     }
                 }
             }
-            when (state) {
+            if (selected != null && found != null) {
+                when {
+                    found.items.isNotEmpty() -> itemsIndexed(
+                        found.items,
+                        key = { _, item -> catalogKey(selected, item) },
+                        contentType = { _, _ -> "card" },
+                    ) { index, item ->
+                        val key = catalogKey(selected, item)
+                        MediaCard(
+                            card = Card(kind = tabs.kind, title = item.title, year = item.year, poster = item.poster, badges = item.badges),
+                            onClick = {
+                                returnKey = key
+                                notice = null
+                                tabs.open(selected, item)
+                            },
+                            shape = CardShape.Poster,
+                            surfaceModifier = Modifier
+                                .remembersFocus(focus, key)
+                                .onFocusChanged {
+                                    if (it.isFocused && index >= found.items.size - PREFETCH_DISTANCE) pager.loadMore()
+                                },
+                        )
+                    }
+                    found.loading -> item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(top = 120.dp)) { LoadingView() } }
+                    found.failure != null -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.padding(top = 60.dp)) {
+                            // It takes focus only on a page that has none yet: the switch or a pill keeps it.
+                            ErrorView(found.failure!!, onRetry = pager::reload, takeFocus = focus.focusedKey == null && canTakeFocus())
+                        }
+                    }
+                    else -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.padding(top = 120.dp)) { MessageView(stringResource(R.string.state_empty)) }
+                    }
+                }
+            } else if (pending) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(top = 120.dp)) { LoadingView() } }
+            } else when (state) {
                 LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(top = 120.dp)) { LoadingView() } }
                 is LoadState.Failed -> item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.padding(top = 60.dp)) { ErrorView(state.error, onRetry = viewModel::reload, takeFocus = canTakeFocus()) }
@@ -189,9 +352,27 @@ fun CardGridScreen(
             }
         }
     }
+    val open = menu
+    if (open != null && found != null && pager != null) {
+        val options = when (open) {
+            CatalogMenu.Genre -> listOf(MenuOption(stringResource(R.string.catalog_all_genres), found.genre == null) { pager.chooseGenre(null) }) +
+                found.options.genres.map { genre -> MenuOption(genre.label, found.genre == genre.id) { pager.chooseGenre(genre.id) } }
+            CatalogMenu.Sort -> found.sorts.map { sort -> MenuOption(sort.label, found.sort == sort.id) { pager.chooseSort(sort.id) } }
+        }
+        OptionsPanel(
+            title = stringResource(if (open == CatalogMenu.Genre) R.string.catalog_genre else R.string.catalog_sort),
+            options = options,
+            onDismiss = { menu = null },
+        )
+    }
+    if (picker != null && tabs != null) WayStepPanel(picker, onChoose = tabs.ways::choose, onBack = tabs.ways::back)
+    notice?.let { GlassNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) }
+    }
 }
 
 private fun gridKey(card: Card) = "grid/${card.kind}/${card.id}"
+
+private fun catalogKey(catalog: AddonCatalog, item: CatalogItem) = "catalog/${catalog.addonId}/${item.ref}"
 
 /**
  * Columns at least [spacing] apart that share what a whole number of fixed-size columns leaves

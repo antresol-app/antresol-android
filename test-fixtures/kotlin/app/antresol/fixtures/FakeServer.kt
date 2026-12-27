@@ -142,6 +142,14 @@ class FakeServer {
     /** The runs with one of these refs fail (502). */
     val failingRefs: MutableSet<String> = java.util.concurrent.CopyOnWriteArraySet()
 
+    /**
+     * The name of "alpha"'s catalogue (movies and series); null: it has none. Its titles are «Shelf 1» to «Shelf
+     * [catalogCount]», 30 a page with an empty page after the first; «Shelf 1» is a TMDB title, «Shelf 2» is none.
+     */
+    @Volatile var catalogLabel: String? = null
+
+    @Volatile var catalogCount: Int = 70
+
     /** The `x/app` requests the addon got, `METHOD path?query body`. */
     val addonCalls = CopyOnWriteArrayList<String>()
 
@@ -662,7 +670,8 @@ class FakeServer {
                     {"id":"watch","label":"Watch from a source","icon":"globe","role":"watch","kinds":["movie","series"],"scope":"any","episodes":true},
                     ${if (secondWay) """{"id":"watch2","label":"Second source","icon":"play","hint":"Plays while it loads","role":"watch","kinds":["movie","series"],"scope":"any","episodes":true},""" else ""}
                     {"id":"keep","label":"Keep on the server","icon":"download","role":"keep","kinds":["movie","series"],"scope":"outside","episodes":false}
-                   ],"search":{"label":"${if (searchCards) "From a link" else "Find and watch"}"}}""",
+                   ],"search":{"label":"${if (searchCards) "From a link" else "Find and watch"}"}
+                   ${catalogLabel?.let { ""","catalog":{"label":"$it","kinds":["movie","series"]}""" }.orEmpty()}}""",
             )
             path == "/api/addons/alpha/x/app/search" && searchCards && query.substringAfter("q=").startsWith("http") ->
                 json(CARDS_SEARCH).setBodyDelay(addonSearchDelayMs, TimeUnit.MILLISECONDS)
@@ -676,7 +685,16 @@ class FakeServer {
                     ${if (searchSeries) """,{"kind":"series","tmdbId":$OUTSIDE_SERIES_TMDB,"title":"Far Away Show","year":2021,"poster":"/api/images/local/outside/poster","inLibrary":false}""" else ""}
                    ]}""",
             ).setBodyDelay(addonSearchDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            path == "/api/addons/alpha/x/app/catalog" -> json(
+                """{"genres":[{"id":"g1","label":"Drama"},{"id":"g2","label":"Science fiction"}],
+                    "sorts":[{"id":"new","label":"New releases"},{"id":"rating","label":"By rating"}],
+                    "genreSorts":[{"id":"new","label":"New releases"}]}""",
+            )
+            path == "/api/addons/alpha/x/app/catalog/items" -> catalogPage(query)
+            path == "/api/addons/alpha/x/app/catalog/open" ->
+                if (bodyOf("ref") == "t-2") json("""{"way":"watch","ref":"cat-ref"}""") else json("""{"tmdbId":$OUTSIDE_TMDB}""")
             path == "/api/addons/alpha/x/app/step" -> when (bodyOf("ref")) {
+                "cat-ref" -> json("""{"title":"Voice","rows":[{"ref":"v-1","label":"Voice One","final":true}]}""")
                 null -> json(
                     """{"title":"Source","note":"Pick a source","rows":[
                         {"ref":"src-1","label":"Source One","detail":"Fast","badges":["HD","Audio RU EN","Subtitles"],"current":true,"final":false},
@@ -792,6 +810,27 @@ class FakeServer {
             }
             else -> MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
         }
+    }
+
+    private fun catalogPage(query: String): MockResponse {
+        val params = query.split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+        val prefix = when (params["genre"]) {
+            "g1" -> "Drama"
+            "g2" -> "Space"
+            else -> "Shelf"
+        }
+        // The first page, one with nothing in it, then the rest.
+        val (from, next) = when (params["cursor"]) {
+            null -> 1 to "p1"
+            "p1" -> 0 to "p2"
+            else -> params["cursor"]!!.drop(1).toInt().let { n -> (n - 1) * 30 + 1 to "p${n + 1}" }
+        }
+        val items = if (from == 0) IntRange.EMPTY else from..minOf(from + 29, catalogCount)
+        val cursor = next.takeIf { from == 0 || items.last < catalogCount }
+        val rows = items.joinToString(",") { n ->
+            """{"ref":"t-$n","title":"$prefix $n","year":${2020 + n % 7},"poster":"/api/images/local/shelf$n/poster","badges":["${if (n % 3 == 0) "1080p" else "4K"}"]}"""
+        }
+        return json("""{"items":[$rows]${cursor?.let { ""","cursor":"$it"""" }.orEmpty()}}""")
     }
 
     /** A card's `step`, `run` and `cancel`. */

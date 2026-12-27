@@ -11,6 +11,10 @@ import app.antresol.core.model.AlbumDetail
 import app.antresol.core.model.AppInfo
 import app.antresol.core.model.ArtistDetail
 import app.antresol.core.model.AutoSkipRequest
+import app.antresol.core.model.CatalogOpenRequest
+import app.antresol.core.model.CatalogOpened
+import app.antresol.core.model.CatalogOptions
+import app.antresol.core.model.CatalogPage
 import app.antresol.core.model.BookDetail
 import app.antresol.core.model.Card
 import app.antresol.core.model.CardCall
@@ -726,6 +730,25 @@ class AntresolClient(
     /** `POST x/app/step`: one step of a choice; it may take seconds (the addon looks for sources). */
     suspend fun wayStep(addonId: String, request: StepRequest): WayStep =
         sendSlow("POST", addonUrl(addonId, "app", "step"), jsonBody(request))
+
+    /** `GET x/app/catalog?kind=`: the genres and sorts of an addon's catalogue. */
+    suspend fun catalogOptions(addonId: String, kind: String): CatalogOptions =
+        sendSlow("GET", addonUrl(addonId, "app", "catalog") { addQueryParameter("kind", kind) }, null)
+
+    /** `GET x/app/catalog/items`: a page of an addon's catalogue; [cursor] is the one the page before gave. */
+    suspend fun catalogItems(addonId: String, kind: String, genre: String?, sort: String?, cursor: String?): CatalogPage {
+        val url = addonUrl(addonId, "app", "catalog", "items") {
+            addQueryParameter("kind", kind)
+            genre?.let { addQueryParameter("genre", it) }
+            sort?.let { addQueryParameter("sort", it) }
+            cursor?.let { addQueryParameter("cursor", it) }
+        }
+        return sendSlow("GET", url, null)
+    }
+
+    /** `POST x/app/catalog/open`: what a title of the catalogue opens. */
+    suspend fun catalogOpen(addonId: String, kind: String, ref: String): CatalogOpened =
+        sendSlow("POST", addonUrl(addonId, "app", "catalog", "open"), jsonBody(CatalogOpenRequest(kind, ref)))
 
     /** `POST x/app/run`: runs a way; the answer says what to do next ([RunResult]). */
     suspend fun wayRun(addonId: String, request: RunRequest): RunResult {

@@ -1,6 +1,7 @@
 package app.antresol.core.ways
 
 import app.antresol.core.api.ApiException
+import app.antresol.core.model.WayCatalog
 import app.antresol.core.model.WayScope
 import app.antresol.core.model.WaySearchResults
 import app.antresol.core.model.WayTitle
@@ -28,6 +29,18 @@ class AddonWaysTest {
         assertTrue(found.complete)
         assertEquals(listOf("alpha/a1", "alpha/a2", "beta/b1"), found.ways.ways.map { it.key })
         assertEquals(listOf("alpha" to "Find", "beta" to "Look"), found.ways.searches.map { it.addonId to it.label })
+    }
+
+    @Test
+    fun theCataloguesOfTheAddonsThatSayTheyHaveOne() = runTest {
+        val api = FakeWaysApi().apply {
+            addonIds = listOf("beta", "alpha", "gamma")
+            infos["alpha"] = info(way("a1")).copy(catalog = WayCatalog("First", listOf("movie", "series")))
+            infos["beta"] = info(way("b1", addon = "beta")).copy(catalog = WayCatalog("Second", listOf("series")))
+            infos["gamma"] = info(way("g1", addon = "gamma")).copy(catalog = WayCatalog("Nothing", emptyList()))
+        }
+        val found = AddonWays.discover(api).ways
+        assertEquals(listOf(AddonCatalog("alpha", "First", listOf("movie", "series")), AddonCatalog("beta", "Second", listOf("series"))), found.catalogs)
     }
 
     @Test

@@ -31,7 +31,12 @@ data class WayTarget(
     val title: String = "",
     val poster: String = "",
     val backdrop: String = "",
+    /** A catalogue title that is no TMDB one ([tmdbId] 0): the addon's own word for it, which its way's steps start from. */
+    val ref: String? = null,
 )
+
+/** An addon's catalogue: its name, and the kinds (`movie`, `series`) it has. */
+data class AddonCatalog(val addonId: String, val label: String, val kinds: List<String>)
 
 /** One section of an addon's search: the titles it found, and the cards for a page that shows them. */
 data class AddonSection(val addonId: String, val label: String, val titles: List<WayTitle>, val cards: List<SearchCard> = emptyList())
@@ -41,8 +46,8 @@ data class AddonSection(val addonId: String, val label: String, val titles: List
  * them) and, inside an addon, the order it gave. Empty ([NONE]) without addons, for a kid profile,
  * and for addons that do not speak the protocol.
  */
-class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>) {
-    val isEmpty: Boolean get() = ways.isEmpty() && searches.isEmpty()
+class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>, val catalogs: List<AddonCatalog> = emptyList()) {
+    val isEmpty: Boolean get() = ways.isEmpty() && searches.isEmpty() && catalogs.isEmpty()
 
     /**
      * The ways to offer for [target], or for one of its episodes ([episode]; then only the ways
@@ -132,12 +137,14 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>) {
             }
             val ways = ArrayList<AddonWay>()
             val searches = ArrayList<AddonSearch>()
+            val catalogs = ArrayList<AddonCatalog>()
             for ((id, info) in infos) {
                 if (info == null) continue
                 info.ways.filter { it.id.isNotBlank() }.mapTo(ways) { it.copy(addonId = id) }
                 info.search?.label?.takeIf { it.isNotBlank() }?.let { searches += AddonSearch(id, it) }
+                info.catalog?.takeIf { it.label.isNotBlank() && it.kinds.isNotEmpty() }?.let { catalogs += AddonCatalog(id, it.label, it.kinds) }
             }
-            return Discovery(AddonWays(ways, searches), complete.get())
+            return Discovery(AddonWays(ways, searches, catalogs), complete.get())
         }
     }
 

@@ -143,11 +143,13 @@ object SendPayload {
             is WayPlayback.Direct -> {
                 val ref = way.play.ref?.takeIf { it.isNotBlank() } ?: return null
                 val request = way.request
+                // A catalogue title that is no TMDB one has nothing a TV could open it by.
+                val tmdbId = request.tmdbId ?: return null
                 val online = OfferOnline(
                     addon = way.addonId,
                     way = request.way,
                     kind = request.kind,
-                    tmdbId = request.tmdbId,
+                    tmdbId = tmdbId,
                     // a movie's go as 0, as the server reads them
                     season = request.season ?: 0,
                     episode = request.episode ?: 0,

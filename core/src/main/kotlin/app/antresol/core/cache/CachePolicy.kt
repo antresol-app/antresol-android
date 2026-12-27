@@ -131,6 +131,8 @@ object CachePolicy {
         val parts = path.removePrefix(API).split('/')
         // Asking what can play a title is a question, not a write: a page that asks again and again must not forget Home.
         if (parts.size == 4 && parts[0] == "title" && parts[3] == "offers") return null
+        // So is what a title of an addon's catalogue opens.
+        if (parts.size == 6 && parts[0] == "addons" && parts[4] == "catalog" && parts[5] == "open") return null
         val id = parts.getOrNull(1)?.toLongOrNull()
         return when (parts[0]) {
             // `api/play/{fileId}` opens a play session; `api/play/input/{id}` too, its `progress` is a place off the library.

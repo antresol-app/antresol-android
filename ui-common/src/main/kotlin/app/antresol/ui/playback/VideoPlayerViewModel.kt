@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.util.EventLogger
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.api.ApiException
@@ -1952,7 +1953,8 @@ open class VideoPlayerViewModel(
         healthyJob?.cancel()
         wayDirect?.let { direct ->
             if (closed) return
-            if (error.isStaleMedia() && recoveries < MAX_RECOVERIES) {
+            // (a size the decoder only seemed to take is not chosen the second time: UnstatedSizes)
+            if ((error.isStaleMedia() || UnstatedSizes.takeFailure()) && recoveries < MAX_RECOVERIES) {
                 recoveries++
                 reopenDirect(direct)
             } else {
@@ -2093,6 +2095,8 @@ fun buildVideoPlayer(context: Context, client: AntresolClient, live: Boolean = f
     val dataSources = DefaultDataSource.Factory(context, http)
     return ExoPlayer.Builder(context)
         .setRenderersFactory(VideoRenderersFactory(context, DolbyVision.plays(context)))
+        // A decoder that turns out too slow for a size says so while it plays (UnstatedSizes): the tracks are chosen again.
+        .setTrackSelector(DefaultTrackSelector(context).apply { setParameters(buildUponParameters().setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)) })
         .setMediaSourceFactory(DefaultMediaSourceFactory(dataSources))
         .setLoadControl(videoLoadControl(context, live))
         .setAudioAttributes(

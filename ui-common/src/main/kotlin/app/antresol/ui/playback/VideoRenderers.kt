@@ -4,12 +4,18 @@ import android.content.Context
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaFormat
 import android.os.Handler
+import android.os.SystemClock
+import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.DecoderInputBuffer
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.FormatHolder
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RendererCapabilities
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -60,7 +66,7 @@ internal class VideoRenderersFactory(context: Context, private val dolbyVision: 
 internal class FreshCodecVideoRenderer(
     context: Context,
     codecAdapterFactory: MediaCodecAdapter.Factory,
-    mediaCodecSelector: MediaCodecSelector,
+    private val selector: MediaCodecSelector,
     allowedJoiningTimeMs: Long,
     enableDecoderFallback: Boolean,
     eventHandler: Handler?,
@@ -68,7 +74,7 @@ internal class FreshCodecVideoRenderer(
     maxDroppedFramesToNotify: Int,
     private val dolbyVision: Boolean,
 ) : MediaCodecVideoRenderer(
-    context, codecAdapterFactory, mediaCodecSelector, allowedJoiningTimeMs, enableDecoderFallback,
+    context, codecAdapterFactory, selector, allowedJoiningTimeMs, enableDecoderFallback,
     eventHandler, eventListener, maxDroppedFramesToNotify,
 ) {
     /** Every decoder: a new surface means a new decoder (and no placeholder surface between). */
@@ -98,6 +104,63 @@ internal class FreshCodecVideoRenderer(
         if (codecMimeType == MimeTypes.VIDEO_H265 && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) {
             it.setInteger(MediaFormat.KEY_PROFILE, CodecProfileLevel.HEVCProfileMain10)
         }
+    }
+
+    /** The format given to the decoder last, and whether it is one of [UnstatedSizes]. */
+    private var played: Format? = null
+    private var unstated = false
+    private val lateFrames = LateFrames()
+
+    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int {
+        val answer = super.supportsFormat(mediaCodecSelector, format)
+        if (RendererCapabilities.getFormatSupport(answer) != C.FORMAT_EXCEEDS_CAPABILITIES || unstatedBy(mediaCodecSelector, format) == null) return answer
+        return RendererCapabilities.create(
+            C.FORMAT_HANDLED,
+            RendererCapabilities.getAdaptiveSupport(answer),
+            RendererCapabilities.getTunnelingSupport(answer),
+            RendererCapabilities.getHardwareAccelerationSupport(answer),
+            RendererCapabilities.getDecoderSupport(answer),
+        )
+    }
+
+    /** The decoder that takes [format] as one of [UnstatedSizes]: the first, the one that would play it. */
+    private fun unstatedBy(selector: MediaCodecSelector, format: Format): String? =
+        getDecoderInfos(selector, format, false).firstOrNull()
+            ?.takeIf { !it.isFormatSupported(format) && UnstatedSizes.allows(it, format) }?.name
+
+    override fun onInputFormatChanged(formatHolder: FormatHolder): DecoderReuseEvaluation? {
+        played = formatHolder.format
+        unstated = played?.let { unstatedBy(selector, it) } != null
+        lateFrames.reset()
+        return super.onInputFormatChanged(formatHolder)
+    }
+
+    override fun onPositionReset(positionUs: Long, joining: Boolean) {
+        super.onPositionReset(positionUs, joining)
+        lateFrames.reset()
+    }
+
+    override fun onCodecError(codecError: Exception) {
+        if (unstated) giveUp(failed = true)
+        super.onCodecError(codecError)
+    }
+
+    override fun updateDroppedBufferCounters(droppedInputBufferCount: Int, droppedDecoderBufferCount: Int) {
+        super.updateDroppedBufferCounters(droppedInputBufferCount, droppedDecoderBufferCount)
+        val dropped = droppedInputBufferCount + droppedDecoderBufferCount
+        if (unstated && lateFrames.add(dropped, SystemClock.elapsedRealtime(), played?.frameRate ?: 0f)) {
+            giveUp(failed = false)
+            // the tracks are chosen again, without the size that was too much
+            onRendererCapabilitiesChanged()
+        }
+    }
+
+    private fun giveUp(failed: Boolean) {
+        val format = played ?: return
+        unstated = false
+        val decoder = codecInfo?.name ?: unstatedBy(selector, format) ?: return
+        Log.w(TAG, "$decoder does not manage ${format.width}x${format.height}, which its performance points leave out")
+        UnstatedSizes.refuse(decoder, failed)
     }
 
     override fun onQueueInputBuffer(buffer: DecoderInputBuffer) {
@@ -132,6 +195,7 @@ internal fun cutDolbyVisionTail(data: ByteBuffer) {
     }
 }
 
+private const val TAG = "VideoRenderers"
 private const val NAL_DV_RPU = 62
 private const val NAL_DV_EL = 63
 private const val DV_TAIL_MAX = 16 * 1024

@@ -230,17 +230,32 @@ class BestOfferTest {
     }
 
     @Test
-    fun aFailedStartTriesTheNextOfferOnceThenDoesAsWithoutOffers() = runTest {
+    fun theStreamsAreTriedOneAfterAnotherFourAtMostThenAsWithoutOffers() = runTest {
         val p = page { api, runs ->
-            api.answers = { answer(offer("a"), offer("b"), offer("c")) }
+            api.answers = { answer(offer("a"), offer("b"), offer("c"), offer("d"), offer("e")) }
             runs.runFailure = ApiException(502, "no")
         }
         after(1_000)
         p.press()
         runCurrent()
-        assertEquals(listOf("a", "b"), p.refs)
+        assertEquals(listOf("a", "b", "c", "d"), p.refs)
         assertEquals(1, p.todays)
         assertNull(p.ways.busy.value)
+    }
+
+    @Test
+    fun theNextStreamIsOfAnAddonThatHasNotFailedWhenItHasOneAsGood() = runTest {
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, runs ->
+            api.answers = {
+                answer(offer("a1", 2160), offer("a2", 2160), offer("b-low", 720, addon = "beta"), offer("b1", 2160, addon = "beta"))
+            }
+            runs.runFailure = ApiException(502, "no")
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        // beta's 4K goes before alpha's second; then the best left, whoever failed
+        assertEquals(listOf("a1", "b1", "a2", "b-low"), p.refs)
     }
 
     @Test
@@ -268,6 +283,62 @@ class BestOfferTest {
         runCurrent()
         assertEquals(listOf("a", "c"), p.refs)
         assertEquals(1, p.todays)
+    }
+
+    @Test
+    fun whenAllStreamsFailAndTodayWouldFetchTheFailureIsSaidInstead() = runTest {
+        val first = ApiException(502, "first")
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, runs ->
+            api.answers = { answer(offer("a", addon = "beta"), offer("fetch", start = "prepare")) }
+            runs.runFailure = first
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals("a fetch does not start after a stream failed", listOf("a"), p.refs)
+        assertEquals("alpha's run, the first way, could only fetch", 0, p.todays)
+        assertEquals(WayOutcome.Failed(first), p.ways.outcomes.first())
+    }
+
+    @Test
+    fun aBegunTitleTakesAStreamWhenTodaysRunCouldOnlyFetch() = runTest {
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, _ ->
+            api.answers = { answer(offer("fetch", start = "prepare"), offer("stream", addon = "beta")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        assertEquals("stream", p.best.state.value.shown?.offer?.ref)
+        p.press()
+        runCurrent()
+        assertEquals(listOf("stream"), p.refs)
+        assertEquals(0, p.todays)
+    }
+
+    @Test
+    fun aBegunTitleWithNothingThatStreamsGoesOnAsBefore() = runTest {
+        val p = page { api, _ ->
+            api.answers = { answer(offer("fetch", start = "prepare")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
+    fun aWayChosenByHandThatFetchesIsStillTodaysRun() = runTest {
+        val defaults = MemoryWayDefaults().apply { set("movie", 603, "alpha/watch") }
+        val p = page(watch, way("watch", addon = "beta", episodes = true), defaults = defaults) { api, _ ->
+            api.answers = { answer(offer("fetch", start = "prepare"), offer("stream", addon = "beta")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
     }
 
     @Test

@@ -278,28 +278,34 @@ class WaysController(
 
     /**
      * Starts the first of [attempts] (a call and the ref of an offer) the addon plays: one that fails, or answers nothing
-     * to play, gives way to the next. When none starts, [otherwise] runs (today's way), and says what it has to say.
-     * [sayFailure]: the viewer asked for this very offer, so a failure the server or the addon answered is said
-     * ([WayOutcome.Failed]) and nothing else starts in its place.
+     * to play, gives way to the next, which is taken from the sequence only then. When none starts, [otherwise] runs
+     * (today's way), and says what it has to say; unless that would only start a long fetch ([fetches]): then the first
+     * failure is said. [sayFailure]: the viewer asked for this very offer, so a failure the server or the addon answered
+     * is said ([WayOutcome.Failed]) and nothing else starts in its place.
      */
-    fun startRefs(attempts: List<Pair<WayCall, String>>, sayFailure: Boolean = false, otherwise: () -> Unit) {
-        if (busyFlow.value != null || attempts.isEmpty()) return
+    fun startRefs(
+        attempts: Sequence<Pair<WayCall, String>>,
+        sayFailure: Boolean = false,
+        fetches: () -> Boolean = { false },
+        otherwise: () -> Unit,
+    ) {
+        if (busyFlow.value != null) return
+        val first = attempts.firstOrNull() ?: return
         // The title's own button is the one that is busy, whatever episode the offer is of.
         fun WayCall.titleRun() = run.copy(season = null, episode = null)
-        busyFlow.value = attempts.first().first.titleRun()
+        busyFlow.value = first.first.titleRun()
         quickJob = scope.launch {
             var failure: Exception? = null
             var started = false
             try {
                 for ((call, ref) in attempts) {
                     busyFlow.value = call.titleRun()
-                    failure = null
                     started = try {
                         startRef(call, ref)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        failure = e
+                        if (failure == null) failure = e
                         if (isGone(e)) {
                             source.invalidate()
                             target?.let(::attach)
@@ -315,6 +321,7 @@ class WaysController(
             when {
                 started -> Unit
                 said != null -> results.trySend(WayOutcome.Failed(said))
+                !sayFailure && fetches() -> results.trySend(WayOutcome.Failed(failure ?: unexpected()))
                 else -> otherwise()
             }
         }
@@ -439,7 +446,7 @@ class WaysController(
             return null
         }
         if (outcome == null) {
-            val unexpected = ApiException(200, "Unexpected server response")
+            val unexpected = unexpected()
             if (fromPicker) {
                 pickerFlow.update { it?.copy(running = false, error = unexpected) }
                 return null
@@ -452,6 +459,8 @@ class WaysController(
         if (outcome is WayOutcome.Done) refreshStates()
         return null
     }
+
+    private fun unexpected() = ApiException(200, "Unexpected server response")
 
     /** A way the server no longer knows (404): the ways are asked for again, so it disappears. */
     private fun isGone(e: Exception): Boolean = (e as? ApiException)?.isNotFound == true

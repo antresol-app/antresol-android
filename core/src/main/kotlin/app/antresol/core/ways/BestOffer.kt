@@ -79,6 +79,8 @@ data class OfferSubject(
     val episode: Int? = null,
     /** The profile has watched in this title already: «Play» goes on as before. */
     val seen: Boolean = false,
+    /** The offers are of what «Play» goes on with, so one of them can take its place in a title begun. */
+    val goesOn: Boolean = true,
 )
 
 /**
@@ -146,17 +148,42 @@ internal sealed interface PlayPlan {
     data class Wait(val row: OfferRow? = null) : PlayPlan
 }
 
+/** Whether today's run of the way [key] could only start a long fetch: all it offers has to be fetched first. */
+internal fun todayFetches(rows: List<OfferRow>, key: String?): Boolean {
+    val own = rows.filter { it.way.key == key }
+    return own.isNotEmpty() && own.all { it.offer.prepares }
+}
+
+/** The stream to try after [tried] failed: the best one left, of an addon that has not failed when it has one as good. */
+internal fun nextStream(rows: List<OfferRow>, tried: List<OfferRow>): OfferRow? {
+    val left = rows.filter { row -> !row.offer.prepares && tried.none { it.offer.addonId == row.offer.addonId && it.offer.ref == row.offer.ref } }
+    val best = left.firstOrNull() ?: return null
+    return left.firstOrNull { row -> row.offer.resolution >= best.offer.resolution && tried.none { it.offer.addonId == row.offer.addonId } } ?: best
+}
+
 /**
  * What «Play» does. A choice by hand wins: the offer picked for the title ([chosen]), else a way picked for it ([chosenWay]:
- * today's run of that way). A title already watched in ([started], null while that is asked) goes on as before. Else the
- * best offer. [asking]: an answer may still come or grow.
+ * today's run of that way). A title already watched in ([started], null while that is asked) goes on as before, unless that
+ * run could only start a long fetch ([todayFetches]) while something streams. Else the best offer. [asking]: an answer may
+ * still come or grow.
  */
-internal fun playPlan(rows: List<OfferRow>, asking: Boolean, chosen: OfferChoice?, chosenWay: Boolean, started: Boolean?): PlayPlan {
+internal fun playPlan(
+    rows: List<OfferRow>,
+    asking: Boolean,
+    chosen: OfferChoice?,
+    chosenWay: Boolean,
+    started: Boolean?,
+    todayFetches: Boolean = false,
+): PlayPlan {
     if (chosen != null) {
         rows.find(chosen)?.let { return PlayPlan.Start(it) }
         return if (asking) PlayPlan.Wait() else PlayPlan.Today
     }
-    if (chosenWay || started == true) return PlayPlan.Today
+    if (chosenWay) return PlayPlan.Today
+    if (started == true) {
+        val stream = rows.firstOrNull { !it.offer.prepares }.takeIf { todayFetches }
+        return stream?.let { PlayPlan.Start(it) } ?: PlayPlan.Today
+    }
     val best = rows.firstOrNull()
     // Nothing to rank and nothing more to come: nothing to wait for either.
     if (best == null) return if (asking) PlayPlan.Wait() else PlayPlan.Today
@@ -328,12 +355,17 @@ class BestOffer(
         // a way picked once that no addon offers any more is no choice
         val chosenWay = wayKey != null && ways.offer.value.watch.any { it.key == wayKey }
         val started: Boolean? = if (subject.seen) true else a.inContinue
-        return playPlan(rows, a.asking, chosen, chosenWay, started)
+        return playPlan(rows, a.asking, chosen, chosenWay, started, subject.goesOn && todayFetches(rows, todayKey()))
     }
+
+    /** The way today's run takes: the one the page's «Play» names. */
+    private fun todayKey(): String? = ways.offer.value.watch.defaultWay(ways.defaultKey.value)?.key
+
+    private fun rowsNow(): List<OfferRow> = rows(asked.value.offers, ways.offer.value.watch)
 
     private fun planNow(): PlayPlan {
         val a = asked.value
-        return plan(subjectFlow.value, a, rows(a.offers, ways.offer.value.watch), ways.offerChoice.value, ways.defaultKey.value)
+        return plan(subjectFlow.value, a, rowsNow(), ways.offerChoice.value, ways.defaultKey.value)
     }
 
     /**
@@ -381,20 +413,23 @@ class BestOffer(
     }
 
     /**
-     * [row], and, when the app chose it ([byHand] false), once another that streams ([today] after that): a long fetch
-     * never starts in the place of what failed.
+     * [row]. When the app chose it ([byHand] false), the streams after it that fail to start give way to each other, at most
+     * [MAX_STARTS] in all, then [today]: a long fetch never starts in the place of what failed, so a today's run that could
+     * only fetch is not done and the failure is said.
      */
     private fun start(row: OfferRow, byHand: Boolean, today: () -> Unit) {
         val subject = subjectFlow.value ?: return today()
-        val next = if (byHand) {
-            null
-        } else {
-            rows(asked.value.offers, ways.offer.value.watch).firstOrNull {
-                !it.offer.prepares && !(it.offer.addonId == row.offer.addonId && it.offer.ref == row.offer.ref)
-            }
+        val tried = mutableListOf<OfferRow>()
+        val rows = generateSequence(row) { failed ->
+            tried += failed
+            if (byHand || tried.size >= MAX_STARTS || subjectFlow.value != subject) null else nextStream(rowsNow(), tried)
         }
-        val attempts = listOfNotNull(row, next).map { WayCall(it.way, subject.target, subject.season, subject.episode) to it.offer.ref }
-        ways.startRefs(attempts, sayFailure = byHand, otherwise = today)
+        ways.startRefs(
+            rows.map { WayCall(it.way, subject.target, subject.season, subject.episode) to it.offer.ref },
+            sayFailure = byHand,
+            fetches = { !byHand && !row.offer.prepares && todayFetches(rowsNow(), todayKey()) },
+            otherwise = today,
+        )
     }
 
     companion object {
@@ -403,5 +438,8 @@ class BestOffer(
         const val ASK_FOR_MS = 20_000L
         const val PLAY_WAITS_MS = 2_500L
         const val MAX_ROWS = 6
+
+        /** How many streams one press tries. */
+        const val MAX_STARTS = 4
     }
 }

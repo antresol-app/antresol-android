@@ -54,8 +54,8 @@ with «Open» (`GET .../state?ref=`), unless it is cancelled.
 
 With --offers (and --addons) a title off the library has offers (`POST /api/title/{kind}/{tmdbId}/offers`): four rows,
 one of them to be prepared first; with --long-titles the first row's voice is a long one, and with --lang ru the title and
-its page are a long Russian one. With --catalog (and --addons) the addon has a catalogue for films and series: genres, sorts,
-30 titles a page with an empty page after the first; a title opens the page of the film off the library, the second one has
+its page are a long Russian one. With --catalog (and --addons) the addon has a catalogue for films and series: 27 genres, sections,
+30 titles a page with an empty page after the first («Documentary»: a title in every third page); a title opens the page of the film off the library, the second one has
 no TMDB title and opens the way's steps.
 
 With --long-season N the first season of «The Test Show» has N episodes (a row longer than the screen).
@@ -85,6 +85,7 @@ import math
 import re
 import struct
 import sys
+import time
 import threading
 import zlib
 from array import array
@@ -686,15 +687,23 @@ SHELF = [("North Wind", "Северный ветер"), ("The Paper Lighthouse",
 def catalog_answer(path, query, body):
     """`x/app/catalog` of --catalog."""
     app = "/api/addons/alpha/x/app/catalog"
-    new = {"id": "new", "label": words("New releases", "Новинки")}
+    # The «sorts» may be sections, as here: the app's menu over them is «Show».
+    sections = [("films", "Films", "Фильмы"), ("cartoons", "Cartoons", "Мультфильмы"), ("3d", "3D", "3D"), ("turkey", "Series from Turkey", "Сериалы Турции"),
+                ("holidays", "Happy holidays!", "С наступающим!"), ("new", "New releases", "Новинки")]
     if path == app:
-        genres = [("sf", "Science fiction", "Научная фантастика"), ("drama", "Drama", "Драма"), ("comedy", "Comedy", "Комедия"),
-                  ("adventure", "Adventure", "Приключения"), ("detective", "Detective", "Детектив")]
-        return 200, {"genres": [{"id": i, "label": words(en, ru)} for i, en, ru in genres],
-                     "sorts": [new, {"id": "rating", "label": words("By rating", "По рейтингу")}], "genreSorts": [new]}
+        genres = [("sf", "Science fiction", "Научная фантастика"), ("documentary", "Documentary", "Документальные"), ("crime", "Crime", "Криминальные"),
+                  ("drama", "Drama", "Драма"), ("comedy", "Comedy", "Комедия"), ("adventure", "Adventure", "Приключения"), ("detective", "Detective", "Детектив")]
+        genres += [(f"g{n}", f"Genre {n}", f"Жанр {n}") for n in range(8, 28)]
+        listed = [{"id": i, "label": words(en, ru)} for i, en, ru in sections]
+        return 200, {"genres": [{"id": i, "label": words(en, ru)} for i, en, ru in genres], "sorts": listed, "genreSorts": listed[:2]}
     if path == f"{app}/items":
         cursor = query.get("cursor", [None])[0]
         page = 1 if cursor is None else int(cursor[1:])
+        # «Documentary» is a narrow genre: one title in every third page, each page a while on its way.
+        if query.get("genre", [None])[0] == "documentary":
+            time.sleep(0.4)
+            items = [{"ref": f"d-{page}", "title": words(*SHELF[page % len(SHELF)]), "year": 2025, "badges": ["1080p"]}] if page % 3 == 0 else []
+            return 200, {"items": items, **({"cursor": f"p{page + 1}"} if page < 60 else {})}
         if page == 2:
             return 200, {"items": [], "cursor": "p3"}
         first = (page - 1 - (page > 2)) * 30
@@ -762,7 +771,8 @@ def addon_answer(command, path, query, body):
                          "poster": "/api/images/local/outside/poster", "backdrop": "/api/images/local/outside/backdrop",
                          "overview": "Смотритель маяка находит в судовом журнале карту островов, которых нет ни на одном плане. "
                                      "Чтобы успеть до первых льдов, ей придётся довериться ветру.",
-                         "genres": ["приключения", "детектив"], "runtime": 134, "cast": [], "seasons": [{"number": 1, "episodes": 3}]}
+                         "genres": ["приключения", "детектив"], "runtime": 134, "cast": [],
+                         "seasons": [{"number": 1, "episodes": 3}] if match[1] == "series" else []}
         return 200, {"tmdbId": tmdb, "extId": "", "kind": match[1], "title": "Far Away " + ("Film" if match[1] == "movie" else "Show"), "year": 2020,
                      "poster": "/api/images/local/outside/poster", "overview": "A title the library does not have.", "inLibrary": in_library,
                      "libraryItemId": MOVIE if in_library else None, "backdrop": "/api/images/local/outside/backdrop",

@@ -1324,9 +1324,10 @@ closes. A kid profile and a profile the addon is closed to have none. The phone 
 | `POST catalog/open` | `{kind, ref}` | `{tmdbId}` or `{way, ref}` |
 
 The first sort of a list is its default; `sorts` are those without a genre, `genreSorts` those with one (none: no sort
-pill). About 30 titles a page; no `cursor` is the end; a page may be short, and an empty one with a cursor means go on (the
-apps give up after 40 with nothing new). A 400 on a cursor starts again from the first page; what is shown stays and what is
-new goes below. Cursors (up to 4 KB) and refs (up to 2 KB) are opaque. `poster` is a server path.
+pill). The sorts need not be orders: an addon may offer its sections there, so the TV app titles that menu «Show». About 30
+titles a page; no `cursor` is the end; a page may be short, and an empty one with a cursor means go on: the app reads on
+until the screen is full or the cursor ends (it stops at a cursor it was already given). A 400 on a cursor starts again
+from the first page; what is shown stays and what is new goes below. Cursors (up to 4 KB) and refs (up to 2 KB) are opaque. `poster` is a server path.
 
 `open` answering `tmdbId` opens the title's page. `{way, ref}` (no TMDB title fits) opens the way's step sheet: `step`
 and `run` carry `way`, `kind` and `ref` and no `tmdbId` (`progress` has none either), starting from that `ref`.

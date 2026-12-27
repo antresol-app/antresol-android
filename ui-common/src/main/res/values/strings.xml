@@ -319,7 +319,7 @@
     <string name="catalog_library">Library</string>
     <string name="catalog_all_genres">All genres</string>
     <string name="catalog_genre">Genre</string>
-    <string name="catalog_sort">Sort by</string>
+    <string name="catalog_show">Show</string>
     <string name="player_way_source">Audio &amp; source…</string>
     <string name="error_input_not_ready">The video is not ready yet. Try again in a moment.</string>
     <string name="episode_open_page">Open Episode Page</string>

@@ -26,6 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -201,8 +203,8 @@ fun CardGridScreen(
             notice = null
         }
     }
-    // A short first page leaves no card near the end to ask for the next one.
-    LaunchedEffect(pager, found?.items?.size) {
+    // A short page leaves the screen unfilled and no card near the end to ask for the next one.
+    LaunchedEffect(pager, found?.items) {
         if (found != null && !found.ended && found.items.size in 1 until PREFETCH_DISTANCE) pager.loadMore()
     }
 
@@ -250,23 +252,26 @@ fun CardGridScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (selected != null && found != null) {
                             if (found.options.genres.isNotEmpty()) {
+                                val genre = found.options.genres.firstOrNull { it.id == found.genre }?.label ?: stringResource(R.string.catalog_all_genres)
+                                val said = stringResource(R.string.catalog_genre) + ": " + genre
                                 MenuPill(
-                                    text = found.options.genres.firstOrNull { it.id == found.genre }?.label ?: stringResource(R.string.catalog_all_genres),
+                                    text = genre,
                                     onClick = {
                                         returnKey = GENRE_KEY
                                         menu = CatalogMenu.Genre
                                     },
-                                    modifier = Modifier.remembersFocus(focus, GENRE_KEY).testTag("catalog-genre"),
+                                    modifier = Modifier.remembersFocus(focus, GENRE_KEY).testTag("catalog-genre").semantics { contentDescription = said },
                                 )
                             }
                             found.sorts.firstOrNull { it.id == found.sort }?.let { sort ->
+                                val said = stringResource(R.string.catalog_show) + ": " + sort.label
                                 MenuPill(
                                     text = sort.label,
                                     onClick = {
                                         returnKey = CATALOG_SORT_KEY
                                         menu = CatalogMenu.Sort
                                     },
-                                    modifier = Modifier.remembersFocus(focus, CATALOG_SORT_KEY).testTag("catalog-sort"),
+                                    modifier = Modifier.remembersFocus(focus, CATALOG_SORT_KEY).testTag("catalog-sort").semantics { contentDescription = said },
                                 )
                             }
                         } else if (onShuffle != null) {
@@ -290,26 +295,33 @@ fun CardGridScreen(
             }
             if (selected != null && found != null) {
                 when {
-                    found.items.isNotEmpty() -> itemsIndexed(
-                        found.items,
-                        key = { _, item -> catalogKey(selected, item) },
-                        contentType = { _, _ -> "card" },
-                    ) { index, item ->
-                        val key = catalogKey(selected, item)
-                        MediaCard(
-                            card = Card(kind = tabs.kind, title = item.title, year = item.year, poster = item.poster, badges = item.badges),
-                            onClick = {
-                                returnKey = key
-                                notice = null
-                                tabs.open(selected, item)
-                            },
-                            shape = CardShape.Poster,
-                            surfaceModifier = Modifier
-                                .remembersFocus(focus, key)
-                                .onFocusChanged {
-                                    if (it.isFocused && index >= found.items.size - PREFETCH_DISTANCE) pager.loadMore()
+                    found.items.isNotEmpty() -> {
+                        itemsIndexed(
+                            found.items,
+                            key = { _, item -> catalogKey(selected, item) },
+                            contentType = { _, _ -> "card" },
+                        ) { index, item ->
+                            val key = catalogKey(selected, item)
+                            MediaCard(
+                                card = Card(kind = tabs.kind, title = item.title, year = item.year, poster = item.poster, badges = item.badges),
+                                onClick = {
+                                    returnKey = key
+                                    notice = null
+                                    tabs.open(selected, item)
                                 },
-                        )
+                                shape = CardShape.Poster,
+                                surfaceModifier = Modifier
+                                    .remembersFocus(focus, key)
+                                    .onFocusChanged {
+                                        if (it.isFocused && index >= found.items.size - PREFETCH_DISTANCE) pager.loadMore()
+                                    },
+                            )
+                        }
+                        if (found.loadingMore) {
+                            item(key = "catalog-more", span = { GridItemSpan(maxLineSpan) }) {
+                                Box(Modifier.padding(vertical = 24.dp).testTag("catalog-more")) { LoadingView() }
+                            }
+                        }
                     }
                     found.loading -> item(span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(top = 120.dp)) { LoadingView() } }
                     found.failure != null -> item(span = { GridItemSpan(maxLineSpan) }) {
@@ -360,7 +372,7 @@ fun CardGridScreen(
             CatalogMenu.Sort -> found.sorts.map { sort -> MenuOption(sort.label, found.sort == sort.id) { pager.chooseSort(sort.id) } }
         }
         OptionsPanel(
-            title = stringResource(if (open == CatalogMenu.Genre) R.string.catalog_genre else R.string.catalog_sort),
+            title = stringResource(if (open == CatalogMenu.Genre) R.string.catalog_genre else R.string.catalog_show),
             options = options,
             onDismiss = { menu = null },
         )

@@ -43,6 +43,8 @@ data class CatalogState(
     val items: List<CatalogItem> = emptyList(),
     /** The first page is on its way. */
     val loading: Boolean = true,
+    /** More is being read below [items]. */
+    val loadingMore: Boolean = false,
     /** It did not come. */
     val failure: Throwable? = null,
     /** There is nothing after [items]. */
@@ -54,8 +56,8 @@ data class CatalogState(
 
 /**
  * The endless list of one addon's catalogue of one [kind]: its genres and sorts, the titles page by page. A page with
- * nothing new is passed over, and a cursor the server no longer takes (400) starts the walk again from the first page,
- * keeping what is shown where it is.
+ * nothing new is passed over (a narrow genre may bring a long run of them), and a cursor the server no longer takes
+ * (400) starts the walk again from the first page, keeping what is shown where it is.
  */
 class CatalogPager(
     private val api: CatalogApi,
@@ -74,7 +76,7 @@ class CatalogPager(
     fun reload() {
         job?.cancel()
         cursor = null
-        flow.update { it.copy(items = emptyList(), loading = true, failure = null, ended = false) }
+        flow.update { it.copy(items = emptyList(), loading = true, loadingMore = false, failure = null, ended = false) }
         job = scope.launch {
             try {
                 if (!hasOptions) {
@@ -113,6 +115,7 @@ class CatalogPager(
     fun loadMore() {
         val s = flow.value
         if (s.loading || s.ended || s.failure != null || job?.isActive == true) return
+        flow.update { it.copy(loadingMore = true) }
         job = scope.launch {
             try {
                 read(s.items)
@@ -120,6 +123,7 @@ class CatalogPager(
                 throw e
             } catch (_: Exception) {
                 // What is there stays; the next card near the end asks again.
+                flow.update { it.copy(loadingMore = false) }
             }
         }
     }
@@ -130,6 +134,8 @@ class CatalogPager(
         val s = flow.value
         var restarted = false
         var fruitless = 0
+        // The cursors this walk got: one that comes back would go round for ever.
+        val walked = HashSet<String>()
         while (true) {
             val at = cursor
             val page = try {
@@ -143,15 +149,17 @@ class CatalogPager(
                 }
                 restarted = true
                 cursor = null
+                walked.clear()
                 continue
             }
             cursor = page.cursor?.takeIf { it.isNotEmpty() }
             val fresh = page.items.filter { it.ref.isNotEmpty() && known.add(it.ref) }
             if (fresh.isNotEmpty()) {
-                flow.update { it.copy(items = shown + fresh, loading = false, ended = cursor == null) }
+                flow.update { it.copy(items = shown + fresh, loading = false, loadingMore = false, ended = cursor == null) }
                 return
             }
-            if (cursor == null || ++fruitless >= MAX_FRUITLESS_PAGES) {
+            val next = cursor
+            if (next == null || !walked.add(next) || ++fruitless >= MAX_FRUITLESS_PAGES) {
                 end(shown)
                 return
             }
@@ -159,7 +167,7 @@ class CatalogPager(
     }
 
     private fun end(shown: List<CatalogItem>) {
-        flow.update { it.copy(items = shown, loading = false, ended = true) }
+        flow.update { it.copy(items = shown, loading = false, loadingMore = false, ended = true) }
     }
 
     private fun List<CatalogOption>.named() = filter { it.id.isNotEmpty() && it.label.isNotBlank() }.distinctBy { it.id }
@@ -167,7 +175,10 @@ class CatalogPager(
     private companion object {
         const val BAD_CURSOR = 400
 
-        /** Pages with nothing new, one after another, after which there is nothing to wait for. */
-        const val MAX_FRUITLESS_PAGES = 40
+        /**
+         * Pages with nothing new, one after another, after which there is nothing to wait for: more than a whole big
+         * catalogue has, so it only stops a server that never ends.
+         */
+        const val MAX_FRUITLESS_PAGES = 1000
     }
 }

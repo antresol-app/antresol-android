@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -519,7 +520,10 @@ class TvWaysUiTest {
         assertTrue(fake.addonCalls.any { it.startsWith("GET app/catalog/items?kind=movie&genre=g2&sort=new") })
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // → sort
         assertFocusedText("New releases")
+        compose.onNode(hasContentDescription("Show: New releases")).assertExists()
         key(KeyEvent.KEYCODE_DPAD_CENTER)
+        // The menu is «Show»: what it lists may be sections of the catalogue, not orders.
+        waitFor(hasText("Show"))
         // With a genre only its sorts are offered.
         assertTrue(compose.onAllNodes(hasText("By rating"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
         key(KeyEvent.KEYCODE_BACK)

@@ -6,6 +6,7 @@ import app.antresol.core.model.CatalogOpened
 import app.antresol.core.model.CatalogOption
 import app.antresol.core.model.CatalogOptions
 import app.antresol.core.model.CatalogPage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -33,6 +34,9 @@ private class FakeCatalogApi : CatalogApi {
     val asked = mutableListOf<String>()
     var optionAsks = 0
 
+    /** Pages wait for this one, to look at the list while they are on the way. */
+    var hold: CompletableDeferred<Unit>? = null
+
     override suspend fun options(addonId: String, kind: String): CatalogOptions {
         optionAsks++
         optionsFailure?.let { throw it }
@@ -41,6 +45,7 @@ private class FakeCatalogApi : CatalogApi {
 
     override suspend fun items(addonId: String, kind: String, genre: String?, sort: String?, cursor: String?): CatalogPage {
         asked += "${genre ?: "-"} ${sort ?: "-"} ${cursor ?: "-"}"
+        hold?.await()
         return pages(cursor)
     }
 
@@ -110,7 +115,47 @@ class CatalogPagerTest {
         assertTrue(p.state.value.ended)
         assertTrue(p.state.value.items.isEmpty())
         assertFalse(p.state.value.loading)
-        assertEquals(40, api.asked.size)
+        assertEquals(1000, api.asked.size)
+    }
+
+    /** A narrow genre of a big catalogue: hundreds of pages with nothing in them before the next title. */
+    @Test
+    fun aLongRunOfEmptyPagesIsReadThrough() = runTest {
+        var n = 0
+        api.pages = {
+            n++
+            if (n < 400) page(cursor = "c$n") else page("a")
+        }
+        val p = pager()
+        assertEquals(listOf("a"), p.refs)
+        assertTrue(p.state.value.ended)
+    }
+
+    @Test
+    fun aCursorThatComesBackEndsTheList() = runTest {
+        api.pages = { if (it == null) page("a", cursor = "c1") else page(cursor = "c1") }
+        val p = pager()
+        p.loadMore()
+        runCurrent()
+        assertTrue(p.state.value.ended)
+        assertEquals(listOf("a"), p.refs)
+        assertEquals(3, api.asked.size)
+    }
+
+    @Test
+    fun saysWhileMoreIsBeingRead() = runTest {
+        api.pages = { if (it == null) page("a", cursor = "c1") else page("b") }
+        val p = pager()
+        assertFalse(p.state.value.loadingMore)
+        val gate = CompletableDeferred<Unit>()
+        api.hold = gate
+        p.loadMore()
+        runCurrent()
+        assertTrue(p.state.value.loadingMore)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(p.state.value.loadingMore)
+        assertEquals(listOf("a", "b"), p.refs)
     }
 
     @Test

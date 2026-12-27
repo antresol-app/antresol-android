@@ -64,6 +64,13 @@ class FakeServer {
     /** The input the way plays is still being prepared for this many asks (answered 202). */
     @Volatile var inputPendingAsks: Int = 0
 
+    /** A run of this ref is answered only once [heldRun] is counted down: a start that takes its time. */
+    @Volatile var heldRef: String? = null
+    val heldRun = java.util.concurrent.CountDownLatch(1)
+
+    /** The bodies of the input player's progress writes. */
+    val inputProgress = CopyOnWriteArrayList<String>()
+
     /** The picker lists a second profile, «Boris», with a password (the first, «Alex», is the signed-in one). */
     @Volatile var passwordProfile: Boolean = false
 
@@ -717,6 +724,10 @@ class FakeServer {
                 else -> json("""{"title":"Nothing","rows":[],"empty":"Nothing found"}""")
             }
             path == "/api/addons/alpha/x/app/run" -> when {
+                heldRef != null && bodyOf("ref") == heldRef -> {
+                    heldRun.await(30, java.util.concurrent.TimeUnit.SECONDS)
+                    json("""{"input":"in-1"}""")
+                }
                 bodyOf("ref") in failingRefs -> MockResponse().setResponseCode(502).setHeader("Content-Type", "application/json").setBody("""{"error":"The source did not answer"}""")
                 runFailure != null && bodyOf("way") != "keep" ->
                     runFailure!!.let { (status, words) -> MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody("""{"error":"$words"}""") }
@@ -812,7 +823,10 @@ class FakeServer {
                             "subtitles":[],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
                 }
-            path == "/api/play/input/in-1/progress" -> MockResponse().setResponseCode(204)
+            path == "/api/play/input/in-1/progress" -> {
+                inputProgress += body
+                MockResponse().setResponseCode(204)
+            }
             path == "/api/play/input/in-1/direct" -> {
                 val bytes = requireNotNull(FakeServer::class.java.getResourceAsStream("/trailer-sample.mp4")).use { it.readBytes() }
                 MockResponse().setHeader("Content-Type", "video/mp4").setBody(Buffer().write(bytes))
@@ -908,7 +922,10 @@ class FakeServer {
         hdr: Boolean = false,
         start: String = "now",
         way: String = "watch",
-    ): String = """{"addonId":"alpha","label":"$label","way":"$way","ref":"$ref","class":$resolution,"plays":"yes","start":"$start","hdr":$hdr,"voice":"$voice"}"""
+        /** Plays while it is fetched, in the series' habitual voice. */
+        liveInHabit: Boolean = false,
+    ): String = """{"addonId":"alpha","label":"$label","way":"$way","ref":"$ref","class":$resolution,"plays":"yes","start":"$start","hdr":$hdr,"voice":"$voice"""" +
+        (if (liveInHabit) ""","live":true,"habit":true""" else "") + "}"
 
     /** An offers answer of [offers] (see [offerJson]); [lacking]: the series' habitual voice none of them is in. */
     fun offersAnswer(vararg offers: String, more: Boolean = false, lacking: String? = null): String {

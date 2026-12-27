@@ -64,9 +64,11 @@ import androidx.tv.material3.Text
 import app.antresol.core.model.FamilyMember
 import app.antresol.core.model.ItemDetail
 import app.antresol.core.playback.SkipPill
+import app.antresol.core.ways.WayInstead
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.ChoiceRow
 import app.antresol.tv.ui.components.GlassNotice
+import app.antresol.tv.ui.components.InsteadButton
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.ScreenPaddingH
@@ -117,7 +119,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit) {
             .background(AntresolColors.Letterbox),
     ) {
         VideoSurface(viewModel.player)
-        when (phase) {
+        // A slow start with a stream beside it keeps its waiting screen until there is a picture.
+        val instead = viewModel.instead
+        val waiting = instead != null && (phase == PlayerPhase.Loading || phase == PlayerPhase.Playing)
+        if (waiting) Backdrop(viewModel.item) { Waiting(instead!!, viewModel::playInstead) }
+        if (!waiting) when (phase) {
             PlayerPhase.Loading -> Backdrop(viewModel.item) { Spinner() }
             is PlayerPhase.AskResume -> Backdrop(viewModel.item) {
                 ResumePrompt(
@@ -127,7 +133,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onExit: () -> Unit) {
             }
             PlayerPhase.Playing -> PlayingOverlay(viewModel, onExit)
             is PlayerPhase.UpNext -> UpNextOverlay(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
-            is PlayerPhase.Failed -> Backdrop(viewModel.item) { ErrorView(phase.error, onRetry = viewModel::retry) }
+            is PlayerPhase.Failed -> Backdrop(viewModel.item) {
+                ErrorView(phase.error, onRetry = viewModel::retry)
+                // Under «Try Again», which holds the focus: it is not taken from there.
+                instead?.let {
+                    Box(Modifier.fillMaxSize().padding(bottom = 56.dp), contentAlignment = Alignment.BottomCenter) {
+                        InsteadButton(it, viewModel::playInstead, takesFocus = false)
+                    }
+                }
+            }
             PlayerPhase.Finished -> Unit
         }
         Notice(viewModel)
@@ -184,6 +198,33 @@ private fun Backdrop(item: ItemDetail?, content: @Composable () -> Unit) {
                 .background(AntresolColors.Scrim.copy(alpha = 0.45f)),
         )
         content()
+    }
+}
+
+/**
+ * The spinner of a slow start and, under it, the stream that can be played instead. It is the only thing to focus: an
+ * arrow goes to it, and it takes the focus by itself when there is still no picture.
+ */
+@Composable
+private fun Waiting(instead: WayInstead, onInstead: () -> Unit) {
+    val root = remember { FocusRequester() }
+    val button = remember { FocusRequester() }
+    LaunchedEffect(Unit) { root.tryRequestFocus() }
+    Spinner()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(root)
+            .onKeyEvent { event ->
+                val arrow = event.key == Key.DirectionUp || event.key == Key.DirectionDown ||
+                    event.key == Key.DirectionLeft || event.key == Key.DirectionRight
+                arrow && event.type == KeyEventType.KeyDown && button.requestFocus().let { true }
+            }
+            .focusable()
+            .padding(bottom = 56.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        InsteadButton(instead, onInstead, Modifier.focusRequester(button))
     }
 }
 

@@ -45,6 +45,12 @@ class OfferTextsTest {
     }
 
     @Test
+    fun theButtonBesideASlowStartNamesTheVoiceItPlays() {
+        assertEquals("Включить онлайн · Studio", OfferTexts.playOnline(resources, offer.copy(studio = "Studio")))
+        assertEquals("Включить онлайн", OfferTexts.playOnline(resources, offer))
+    }
+
+    @Test
     fun theRowEndsWithTheSourceOrThatItHasToBePrepared() {
         assertEquals("Source", OfferTexts.source(resources, offer))
         assertEquals("нужно подготовить", OfferTexts.source(resources, offer.copy(start = "prepare")))

@@ -49,6 +49,9 @@ import app.antresol.core.model.StepRow
 import app.antresol.core.model.WayState
 import app.antresol.core.ways.BestOfferState
 import app.antresol.core.ways.OfferRow
+import app.antresol.core.ways.WayInstead
+import app.antresol.mobile.ui.components.GlassPillButton
+import app.antresol.mobile.ui.components.PrimaryPillButton
 import app.antresol.ui.ways.OfferTexts
 import app.antresol.ui.ways.rememberHeldRows
 import app.antresol.core.ways.WayPicker
@@ -64,6 +67,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.userMessage
+import app.antresol.ui.ways.rememberInsteadMain
 
 /**
  * The ways to watch a title or an episode, as a bottom sheet: a tap runs a way at once, a long press
@@ -385,5 +389,16 @@ fun KeepMenuSheet(way: AddonWay, state: WayState?, onCancel: () -> Unit, onDismi
                     .padding(horizontal = 20.dp, vertical = 14.dp),
             )
         }
+    }
+}
+
+/** «Play online» beside a slow start: a quiet pill, the main one when there is still no picture. */
+@Composable
+fun InsteadButton(instead: WayInstead, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = OfferTexts.playOnline(LocalContext.current.resources, instead.offer)
+    if (rememberInsteadMain(instead.since)) {
+        PrimaryPillButton(label, onClick, modifier.testTag("play-instead-main"), AntresolIcons.Play)
+    } else {
+        GlassPillButton(label, onClick, modifier.testTag("play-instead"), AntresolIcons.Play)
     }
 }

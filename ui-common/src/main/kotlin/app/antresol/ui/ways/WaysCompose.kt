@@ -5,14 +5,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.WayRun
 import app.antresol.core.model.WayState
 import app.antresol.core.ways.BestOffer
 import app.antresol.core.ways.BestOfferState
 import app.antresol.core.ways.OfferRow
+import app.antresol.core.ways.WayInstead
 import app.antresol.core.ways.WayOffer
 import app.antresol.core.ways.addBelow
 import app.antresol.core.ways.WayOutcome
@@ -21,6 +24,7 @@ import app.antresol.core.ways.WayPlayback
 import app.antresol.core.ways.WayTarget
 import app.antresol.core.ways.WaysController
 import app.antresol.ui.userMessage
+import kotlinx.coroutines.delay
 
 // What the screens read of a [WaysController]. All of them accept null: a page without addons' ways
 // draws nothing for them and costs nothing.
@@ -86,4 +90,15 @@ fun WaysController?.Attach(
             }
         }
     }
+}
+
+/** True from [WayInstead.MAIN_AFTER_MS] after [since]: the button beside a slow start is the main one. */
+@Composable
+fun rememberInsteadMain(since: Long): Boolean {
+    var main by remember(since) { mutableStateOf(false) }
+    LaunchedEffect(since) {
+        delay(since + WayInstead.MAIN_AFTER_MS - System.currentTimeMillis())
+        main = true
+    }
+    return main
 }

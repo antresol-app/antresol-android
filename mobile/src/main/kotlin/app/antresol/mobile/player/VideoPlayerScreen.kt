@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.toArgb
 import app.antresol.core.together.TogetherStatus
+import app.antresol.core.ways.WayInstead
+import app.antresol.mobile.ui.detail.InsteadButton
 import app.antresol.ui.together.TogetherController
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
@@ -129,7 +131,11 @@ fun VideoPlayerScreen(
     Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
         VideoSurface(viewModel.player)
         if (inPictureInPicture) return@Box
-        when (phase) {
+        // A slow start with a stream beside it keeps its waiting screen until there is a picture.
+        val instead = viewModel.instead
+        val waiting = instead != null && (phase == PlayerPhase.Loading || phase == PlayerPhase.Playing)
+        if (waiting) Overlay(viewModel.item, onExit) { Waiting(instead!!, viewModel::playInstead) }
+        if (!waiting) when (phase) {
             PlayerPhase.Loading -> Overlay(viewModel.item, onExit) { Spinner() }
             is PlayerPhase.AskResume -> Overlay(viewModel.item, onExit) {
                 ResumePrompt(phase, onChoose = viewModel::chooseResume, onOwnMark = viewModel::chooseOwnMark)
@@ -137,7 +143,10 @@ fun VideoPlayerScreen(
             PlayerPhase.Playing -> PlayingLayer(viewModel, canPictureInPicture, onPictureInPicture, onExit, sendToTv, together)
             is PlayerPhase.UpNext -> UpNextPanel(phase, onPlayNow = viewModel::playNext, onCancel = viewModel::cancelUpNext)
             is PlayerPhase.Failed -> Overlay(viewModel.item, onExit) {
-                FailedPanel(phase.error, onRetry = viewModel::retry, onBack = onExit)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    FailedPanel(phase.error, onRetry = viewModel::retry, onBack = onExit)
+                    instead?.let { InsteadButton(it, viewModel::playInstead) }
+                }
             }
             PlayerPhase.Finished -> Unit
         }
@@ -476,6 +485,15 @@ private fun Overlay(item: ItemDetail?, onExit: () -> Unit, content: @Composable 
             TitleBlock(item)
         }
         Box(Modifier.align(Alignment.Center).padding(24.dp)) { content() }
+    }
+}
+
+/** The spinner of a slow start and, under it, the stream that can be played instead. */
+@Composable
+private fun Waiting(instead: WayInstead, onInstead: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Spinner()
+        InsteadButton(instead, onInstead)
     }
 }
 

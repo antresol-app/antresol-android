@@ -351,6 +351,72 @@ class TvWaysUiTest {
         shot("offers-tv-habit")
     }
 
+    private fun liveAndStream() = fake.offersAnswer(
+        fake.offerJson("o-live", voice = "Habit", start = "prepare", liveInHabit = true),
+        fake.offerJson("o-next", voice = "Original"),
+    )
+
+    /** A slow start in the habit's voice: after 25 s «Play online» is the main button and takes the focus. */
+    @Test
+    fun whileASlowStartWaitsTheStreamCanBePlayedInstead() {
+        fake.offers = { liveAndStream() }
+        fake.heldRef = "o-live"
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("1080p · Habit"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("play-instead"))
+        waitFor(hasText("Play online · Original"))
+        shot("offers-tv-instead")
+        compose.mainClock.advanceTimeBy(26_000)
+        waitFor(isFocused() and hasTestTag("play-instead-main"))
+        shot("offers-tv-instead-main")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { runs().size == 2 }
+        assertTrue(runs().last(), runs().last().contains("\"ref\":\"o-next\""))
+        fake.heldRun.countDown()
+    }
+
+    /** A viewer who moved the focus keeps it. */
+    @Test
+    fun theStreamButtonDoesNotTakeTheFocusFromAViewerWhoMovedIt() {
+        fake.offers = { liveAndStream() }
+        fake.heldRef = "o-live"
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("1080p · Habit"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitFor(hasTestTag("play-instead"))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocusedDescription("More ways to watch")
+        compose.mainClock.advanceTimeBy(26_000)
+        waitFor(hasTestTag("play-instead-main"))
+        settle()
+        assertFocusedDescription("More ways to watch")
+        fake.heldRun.countDown()
+    }
+
+    /** The same button on the player's waiting screen, while the video is still prepared. */
+    @Test
+    fun thePlayerWaitingForTheVideoOffersTheStreamToo() {
+        fake.offers = { liveAndStream() }
+        fake.inputPendingAsks = 1_000
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("1080p · Habit"))
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
+        waitFor(hasTestTag("play-instead"))
+        shot("offers-tv-player-waiting")
+        compose.mainClock.advanceTimeBy(26_000)
+        waitFor(isFocused() and hasTestTag("play-instead-main"))
+        shot("offers-tv-player-instead")
+        fake.inputPendingAsks = 0
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { runs().size == 2 }
+        assertTrue(runs().last(), runs().last().contains("\"ref\":\"o-next\""))
+    }
+
     /** The list beside «Play»: a row plays that offer and is the title's choice from then on. */
     @Test
     fun aRowOfTheListPlaysItAndIsTheTitlesChoice() {

@@ -31,6 +31,10 @@ object OfferTexts {
     fun source(resources: Resources, offer: RankedOffer): String =
         if (offer.prepares) resources.getString(R.string.offer_needs_preparing) else offer.label
 
+    /** «Включить онлайн · Дубляж»: the button beside a slow start, for the stream [offer]. */
+    fun playOnline(resources: Resources, offer: RankedOffer): String =
+        listOf(resources.getString(R.string.offer_play_online), voice(resources, offer)).filter { it.isNotEmpty() }.joinToString(" · ")
+
     /**
      * «4K HDR · Дубляж», the line under «Watch»; "" when nothing of it is known. [lacking] is the series' habitual voice
      * no offer is in: said in the sound's place, before the voice that will play. [offer] null: nothing known to start.

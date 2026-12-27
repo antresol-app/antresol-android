@@ -80,6 +80,7 @@ import app.antresol.core.playback.playbackApi
 import app.antresol.core.playback.videoApi
 import app.antresol.core.ways.PlaybackDisplay
 import app.antresol.core.ways.WayCall
+import app.antresol.core.ways.WayInstead
 import app.antresol.core.ways.WayNext
 import app.antresol.core.ways.WayOutcome
 import app.antresol.core.ways.WayPlayback
@@ -355,6 +356,12 @@ open class VideoPlayerViewModel(
         null
     }
 
+    /** The way that plays has drawn its first picture. */
+    private var pictureShown by mutableStateOf(false)
+
+    /** The stream offered beside a slow start while it has no picture; null: no button. */
+    val instead: WayInstead? get() = currentWay?.call?.instead?.takeIf { !pictureShown }
+
     /** The stream can offer «Audio & source…»: the choice of the way that made it. */
     val canChooseSource: Boolean get() = ways != null && currentWay?.call != null
 
@@ -478,7 +485,12 @@ open class VideoPlayerViewModel(
     private val ticker = Ticker(viewModelScope, TICK_MS, ::tick)
 
     private val listener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            pictureShown = true
+        }
+
         override fun onIsPlayingChanged(playing: Boolean) {
+            if (playing) pictureShown = true
             isPlaying = playing
         }
 
@@ -834,6 +846,7 @@ open class VideoPlayerViewModel(
         phase = PlayerPhase.Loading
         pendingStart = { startWay(way, startAtMs) }
         currentWay = way
+        pictureShown = false
         playingNow?.keep(way.call)
         item = way.display.toItem(context)
         findWayNext(way)
@@ -892,19 +905,20 @@ open class VideoPlayerViewModel(
     /**
      * Plays [call] (the episode after a way's stream that ended, or what a killed player was at): a quick run, the release
      * the addon picks (this profile's or the household's choice when it holds the episode, else its best). An answer with
-     * nothing to play (the addon cannot pick by itself) ends the player as a stream without a next one does.
+     * nothing to play (the addon cannot pick by itself) ends the player as a stream without a next one does. With [ref]
+     * that offer is run, and nothing to play is a failure.
      */
-    private fun runWay(call: WayCall) {
+    private fun runWay(call: WayCall, ref: String? = null) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
-        pendingStart = { runWay(call) }
+        pendingStart = { runWay(call, ref) }
         playingNow?.keep(call)
         streamAudioChoice = null
         streamTextChoice = null
         wayQuality = null
         startJob = viewModelScope.launch {
             val next = try {
-                WayNext.run(client.waysApi(), call, wayMaxHeight())
+                WayNext.run(client.waysApi(), call, wayMaxHeight(), ref)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -912,11 +926,31 @@ open class VideoPlayerViewModel(
                 return@launch
             }
             if (next == null) {
-                phase = PlayerPhase.Finished
+                phase = if (ref == null) PlayerPhase.Finished else PlayerPhase.Failed(PlaybackUnavailableException())
                 return@launch
             }
             startWay(next)
         }
+    }
+
+    /**
+     * «Play online»: the slow start is given up, its stream let go, and the offered one is run in its place. It is the
+     * viewer's pick.
+     */
+    fun playInstead() {
+        val other = instead ?: return
+        if (closed || released) return
+        startJob?.cancel()
+        reopenJob?.cancel()
+        switchJob?.cancel()
+        finishCurrent()
+        isSwitching = false
+        currentWay = null
+        wayDirect = null
+        nextWayJob?.cancel()
+        nextEpisode = null
+        nextWayCall = null
+        runWay(other.call, other.ref)
     }
 
     /**
@@ -947,6 +981,7 @@ open class VideoPlayerViewModel(
         if (closed || released) return
         val at = currentFileMs()
         currentWay = next
+        pictureShown = false
         playingNow?.keep(next.call)
         findWayNext(next)
         streamAudioChoice = null
@@ -988,7 +1023,10 @@ open class VideoPlayerViewModel(
             fallbackDurationMs = 0L,
             reportApi = client.inputPlaybackApi(input.id),
             reportItemId = 0L,
-            newSession = { caps -> VideoSession(client.inputVideoApi(input.id), 0L, caps, quality = options.defaultQuality) },
+            // Given up (another stream in its place, the player closed): the server is asked about it no more.
+            newSession = { caps ->
+                VideoSession(client.inputVideoApi(input.id) { !closed && currentWay === input }, 0L, caps, quality = options.defaultQuality)
+            },
         )
     }
 

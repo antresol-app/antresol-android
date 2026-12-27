@@ -306,6 +306,31 @@ class PhoneWaysUiTest {
         shot("offers-phone-habit")
     }
 
+    /** A slow start in the habit's voice: «Play online» beside it, the main button after 25 s, and it plays in its place. */
+    @Test
+    fun whileASlowStartWaitsTheStreamCanBePlayedInstead() {
+        fake.offers = {
+            fake.offersAnswer(
+                fake.offerJson("o-live", voice = "Habit", start = "prepare", liveInHabit = true),
+                fake.offerJson("o-next", voice = "Original"),
+            )
+        }
+        fake.heldRef = "o-live"
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("1080p · Habit"))
+        compose.onNode(hasTestTag("way-primary")).performClick()
+        waitFor(hasTestTag("play-instead"))
+        waitFor(hasText("Play online · Original"))
+        shot("offers-phone-instead")
+        compose.mainClock.advanceTimeBy(26_000)
+        waitFor(hasTestTag("play-instead-main"))
+        compose.onNode(hasTestTag("play-instead-main")).performClick()
+        waitUntil { runs().size == 2 }
+        assertTrue(runs().last(), runs().last().contains("\"ref\":\"o-next\""))
+        fake.heldRun.countDown()
+    }
+
     @Test
     fun aTapOnPlayRunsTheBestOfferAndStoresNothing() {
         fake.offers = { twoOffers() }

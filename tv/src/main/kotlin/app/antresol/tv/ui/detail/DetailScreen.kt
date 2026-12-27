@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,7 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +66,7 @@ import app.antresol.core.library.GuideEpisode
 import app.antresol.core.model.WayRun
 import app.antresol.core.ways.BestOfferState
 import app.antresol.core.ways.OfferRow
+import app.antresol.core.ways.WayInstead
 import app.antresol.core.ways.offerSubject
 import app.antresol.ui.ways.OfferTexts
 import app.antresol.ui.ways.offersState
@@ -89,6 +93,7 @@ import app.antresol.ui.LoadState
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.FocusMemory
+import app.antresol.tv.ui.components.InsteadButton
 import app.antresol.tv.ui.components.LoadingView
 import app.antresol.ui.playback.MenuOption
 import app.antresol.tv.ui.components.OptionsPanel
@@ -127,6 +132,9 @@ import app.antresol.ui.requests.requestStatusLabel
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolMotion
+
+/** The D-pad's arrows. */
+private val ARROWS = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 
 /** Focus key of the first action (Play, Listen, Read) of a detail page. */
 private const val PLAY_KEY = "action/play"
@@ -397,13 +405,18 @@ private fun DetailContent(
     // key was pressed, focus goes to the first button when it arrives.
     val buttonless = remember(focus) { firstKey == null }
     var steered by remember(focus) { mutableStateOf(false) }
+    // Arrow presses counted: the button beside a slow start takes the focus only if none came after it.
+    var moves by remember(focus) { mutableIntStateOf(0) }
     LaunchedEffect(firstKey) {
         if (firstKey == null) return@LaunchedEffect
         if (buttonless && !steered) focus.forget()
         focus.restore(firstKey, canTakeFocus)
     }
     val noteKeys = Modifier.onPreviewKeyEvent {
-        if (it.type == KeyEventType.KeyDown) steered = true
+        if (it.type == KeyEventType.KeyDown) {
+            steered = true
+            if (it.key in ARROWS) moves++
+        }
         false
     }
     Box(Modifier.fillMaxSize().then(noteKeys)) {
@@ -451,6 +464,10 @@ private fun DetailContent(
                                         busy = wayBusy,
                                         detail = OfferTexts.line(resourcesOfPage, offers.shown?.offer, offers.lacking).ifEmpty { null },
                                         waiting = offers.waiting,
+                                        instead = offers.instead,
+                                        onInstead = { bestOffer?.playInstead() },
+                                        moves = { moves },
+                                        onInsteadGone = { pageScope.launch { focus.giveBack(WAY_PRIMARY_KEY, WAYS_KEY) } },
                                         onPlay = { way ->
                                             val today = { runWay(way, null, null, false, WAY_PRIMARY_KEY, false) }
                                             wayNotice = null
@@ -972,6 +989,11 @@ private fun VideoActions(
         }
     }
     if (request != null) RequestNotes(request)
+    ways?.instead?.let {
+        Row(Modifier.padding(top = 2.dp).trapHorizontalFocus()) {
+            InsteadButton(it, ways.onInstead, moves = ways.moves, onGone = ways.onInsteadGone)
+        }
+    }
     // The buttons of the ways that keep a copy on the server (a ring shows how far each is).
     if (ways != null && ways.keep.isNotEmpty()) {
         Row(
@@ -1195,6 +1217,12 @@ private class WaysRowState(
     val detail: String?,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean,
+    /** The stream offered beside a slow start while it is under way, what plays it and the arrow presses so far. */
+    val instead: WayInstead?,
+    val onInstead: () -> Unit,
+    val moves: () -> Int,
+    /** The button left while it had the focus. */
+    val onInsteadGone: () -> Unit,
     val onPlay: (AddonWay) -> Unit,
     /** Opens the menu of the ways; the key is what focus returns to. */
     val onMenu: (String) -> Unit,

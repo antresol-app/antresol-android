@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.antresol.core.family.Family
 import app.antresol.core.family.FamilyKind
 import app.antresol.core.model.FamilyMember
+import app.antresol.core.ways.WayInstead
 import app.antresol.ui.userMessage
 import app.antresol.ui.family.FamilyTexts
 import app.antresol.core.model.AddonPlace
@@ -333,6 +334,8 @@ private fun VideoDetailContent(
         showMore = watchWays.size > (if (primaryWay != null) 1 else 0) || offers.rows.isNotEmpty(),
         detail = OfferTexts.line(resources, offers.shown?.offer, offers.lacking).ifEmpty { null },
         waiting = offers.waiting,
+        instead = offers.instead,
+        onInstead = { bestOffer?.playInstead() },
         keep = offer.keep,
         states = wayStates,
         busy = wayBusy,
@@ -766,6 +769,7 @@ private fun PlayRow(
                 )
             }
         }
+        ways?.instead?.let { InsteadButton(it, ways.onInstead, if (wide) Modifier.widthIn(min = 220.dp) else Modifier.fillMaxWidth()) }
         if (own != null) {
             GlassPillButton(
                 text = if (own.busy) stringResource(UiR.string.way_busy) else FamilyTexts.backToMyMark(resources, own.mark.place),
@@ -810,6 +814,9 @@ private class WaysRowState(
     val detail: String?,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean,
+    /** The stream offered beside a slow start while it is under way. */
+    val instead: WayInstead?,
+    val onInstead: () -> Unit,
     val onRun: (AddonWay) -> Unit,
     val onChoose: (AddonWay) -> Unit,
     val onMore: () -> Unit,

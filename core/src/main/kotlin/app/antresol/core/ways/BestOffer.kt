@@ -211,8 +211,8 @@ internal fun playPlan(
         // The habit's voice may still come.
         if (habitHere && asking && rows.none { it.offer.habit }) return PlayPlan.Wait()
         if (todayFetches && stream != null) return PlayPlan.Start(stream)
-        // Today's way may still offer a stream, or nothing at all.
-        return if (todayUnknown && asking) PlayPlan.Wait() else PlayPlan.Today
+        // Today's way may still offer a stream, or nothing at all; what streams already is not lost.
+        return if (todayUnknown && asking) PlayPlan.Wait(stream) else PlayPlan.Today
     }
     val best = rows.firstOrNull()
     // Nothing to rank and nothing more to come: nothing to wait for either.
@@ -422,7 +422,8 @@ class BestOffer(
     /** What a press would do now is a long fetch, or a way that may find nothing, while a stream may still come. */
     private fun holdOn(): Boolean {
         val plan = planNow() as? PlayPlan.Wait ?: return false
-        return asked.value.asking && (plan.row == null || plan.row != liveHabit(rowsNow()))
+        val row = plan.row
+        return asked.value.asking && (row == null || row.offer.prepares && row != liveHabit(rowsNow()))
     }
 
     /**
@@ -472,7 +473,8 @@ class BestOffer(
     private fun act(plan: PlayPlan, today: () -> Unit) {
         val row = when (plan) {
             is PlayPlan.Start -> plan.row
-            is PlayPlan.Wait -> plan.row
+            // With nothing to start: today's run, unless that would only fetch while something streams.
+            is PlayPlan.Wait -> plan.row ?: rowsNow().firstOrNull { !it.offer.prepares }?.takeIf { todayFetches(rowsNow(), todayKey()) }
             PlayPlan.Today -> null
         }
         if (row == null) today() else start(row, byHand = false, today)

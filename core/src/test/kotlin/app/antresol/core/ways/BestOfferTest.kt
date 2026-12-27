@@ -724,7 +724,7 @@ class BestOfferTest {
     @Test
     fun aBegunTitleWaitsWhileTodaysWayMayStillOffer() = runTest {
         fun TestScope.begun(last: OffersResponse) = page(watch, way("watch", addon = "beta", episodes = true)) { api, _ ->
-            api.answers = { if (api.asks.size < 4) answer(offer("stream", addon = "beta"), more = true) else last }
+            api.answers = { if (api.asks.size < 2) answer(offer("stream", addon = "beta"), more = true) else last }
             api.inContinue = true
         }
         // its way offers a stream after all: today's run
@@ -744,6 +744,21 @@ class BestOfferTest {
         after(6_000)
         assertEquals(listOf("stream"), none.refs)
         assertEquals(0, none.todays)
+    }
+
+    @Test
+    fun aBegunTitleTakesTheStreamThereIsWhileMoreMayCome() = runTest {
+        val p = page(watch, way("watch", addon = "beta", episodes = true)) { api, _ ->
+            api.answers = { answer(offer("stream", addon = "beta"), more = true) }
+            api.inContinue = true
+        }
+        after(1_000)
+        p.press()
+        after(2_499)
+        assertTrue(p.runs.runRequests.isEmpty())
+        after(1)
+        assertEquals(listOf("stream"), p.refs)
+        assertEquals(0, p.todays)
     }
 
     private fun TestScope.seriesPage(

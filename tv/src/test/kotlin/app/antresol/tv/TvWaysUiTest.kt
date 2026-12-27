@@ -340,6 +340,17 @@ class TvWaysUiTest {
         assertTrue(run, run.contains("\"ref\":\"o-best\"") && !run.contains("quick"))
     }
 
+    /** The habitual voice no offer has is said under «Play», before the voice that plays. */
+    @Test
+    fun theHabitualVoiceThatIsNotThereIsSaidUnderPlay() {
+        fake.offers = { fake.offersAnswer(fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed"), lacking = "Studio") }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · No “Studio” yet · Dubbed"))
+        settle()
+        shot("offers-tv-habit")
+    }
+
     /** The list beside «Play»: a row plays that offer and is the title's choice from then on. */
     @Test
     fun aRowOfTheListPlaysItAndIsTheTitlesChoice() {

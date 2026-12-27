@@ -31,7 +31,13 @@ object OfferTexts {
     fun source(resources: Resources, offer: RankedOffer): String =
         if (offer.prepares) resources.getString(R.string.offer_needs_preparing) else offer.label
 
-    /** «4K HDR · Дубляж», the line under «Watch»; "" when nothing of it is known. */
-    fun line(resources: Resources, offer: RankedOffer): String =
-        listOf(quality(offer), voice(resources, offer)).filter { it.isNotEmpty() }.joinToString(" · ")
+    /**
+     * «4K HDR · Дубляж», the line under «Watch»; "" when nothing of it is known. [lacking] is the series' habitual voice
+     * no offer is in: said in the sound's place, before the voice that will play. [offer] null: nothing known to start.
+     */
+    fun line(resources: Resources, offer: RankedOffer?, lacking: String = ""): String = listOf(
+        offer?.let(::quality).orEmpty(),
+        if (lacking.isEmpty()) "" else resources.getString(R.string.offer_no_habit, lacking),
+        offer?.let { voice(resources, it) }.orEmpty(),
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
 }

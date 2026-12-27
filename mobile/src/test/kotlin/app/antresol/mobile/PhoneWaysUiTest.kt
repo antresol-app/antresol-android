@@ -294,6 +294,18 @@ class PhoneWaysUiTest {
         assertEquals("Original", app.wayDefaults.offer("movie", FakeServer.OUTSIDE_TMDB)?.sound)
     }
 
+    /** The habitual voice no offer has, under «Play» of a narrow phone: one line, ending in an ellipsis where it must. */
+    @Test
+    @Config(qualifiers = "ru-w320dp-h640dp-port-xhdpi")
+    fun theHabitualVoiceThatIsNotThereIsSaidUnderPlay() {
+        fake.offers = { fake.offersAnswer(fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed"), lacking = "Studio") }
+        start()
+        openTitleOffTheLibrary()
+        waitFor(hasText("4K HDR · «Studio» пока нет · Dubbed"))
+        settle()
+        shot("offers-phone-habit")
+    }
+
     @Test
     fun aTapOnPlayRunsTheBestOfferAndStoresNothing() {
         fake.offers = { twoOffers() }

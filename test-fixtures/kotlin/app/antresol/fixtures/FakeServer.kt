@@ -910,8 +910,11 @@ class FakeServer {
         way: String = "watch",
     ): String = """{"addonId":"alpha","label":"$label","way":"$way","ref":"$ref","class":$resolution,"plays":"yes","start":"$start","hdr":$hdr,"voice":"$voice"}"""
 
-    /** An offers answer of [offers] (see [offerJson]). */
-    fun offersAnswer(vararg offers: String, more: Boolean = false): String = """{"offers":[${offers.joinToString(",")}],"more":$more}"""
+    /** An offers answer of [offers] (see [offerJson]); [lacking]: the series' habitual voice none of them is in. */
+    fun offersAnswer(vararg offers: String, more: Boolean = false, lacking: String? = null): String {
+        val habit = if (lacking == null) "" else ""","habit":{"voice":"$lacking","here":false}"""
+        return """{"offers":[${offers.joinToString(",")}],"more":$more$habit}"""
+    }
 
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 

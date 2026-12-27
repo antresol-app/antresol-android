@@ -67,9 +67,16 @@ data class RankedOffer(
     val prepares: Boolean get() = start == OfferStart.PREPARE
 }
 
-/** The answer of the offers call. [more]: an addon is still looking, ask again. */
+/** The voice the profile goes on with in a series. [here]: an offer is in it, or an addon still looks. */
 @Serializable
-data class OffersResponse(val offers: List<RankedOffer> = emptyList(), val more: Boolean = false)
+data class VoiceHabit(val voice: String = "", val here: Boolean = true)
+
+/**
+ * The answer of the offers call. [more]: an addon is still looking, ask again. [habit] is absent from an older server, for
+ * a movie and for a series without one.
+ */
+@Serializable
+data class OffersResponse(val offers: List<RankedOffer> = emptyList(), val more: Boolean = false, val habit: VoiceHabit? = null)
 
 /**
  * The offer the viewer picked by hand for a title, as it is recognised again: a ref may name one episode, so it is the

@@ -37,6 +37,14 @@ class OfferTextsTest {
     }
 
     @Test
+    fun theHabitualVoiceThatIsNotThereStandsBeforeTheOneThatPlays() {
+        val dubbed = offer.copy(resolution = 1080, dub = "dub")
+        assertEquals("1080p · «Studio» пока нет · Дубляж", OfferTexts.line(resources, dubbed, "Studio"))
+        assertEquals("«Studio» пока нет", OfferTexts.line(resources, null, "Studio"))
+        assertEquals("", OfferTexts.line(resources, null))
+    }
+
+    @Test
     fun theRowEndsWithTheSourceOrThatItHasToBePrepared() {
         assertEquals("Source", OfferTexts.source(resources, offer))
         assertEquals("нужно подготовить", OfferTexts.source(resources, offer.copy(start = "prepare")))

@@ -10,6 +10,7 @@ import app.antresol.core.model.OffersRequest
 import app.antresol.core.model.OffersResponse
 import app.antresol.core.model.RankedOffer
 import app.antresol.core.model.ShelfId
+import app.antresol.core.model.VoiceHabit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -84,14 +85,17 @@ data class OfferSubject(
 )
 
 /**
- * What a page of [target] asks offers for: nothing for a library title, the movie, or a series' first aired episode (a
- * series already watched in goes on as before, but still lists what there is).
+ * What a page of [target] asks offers for: nothing for a library title, the movie, or a series' first aired episode. A
+ * series already watched in is asked about the first one not watched, as on the web: it goes on as before, but the list
+ * and the word about its voice are of that episode.
  */
 fun offerSubject(target: WayTarget?, guide: EpisodeGuide): OfferSubject? {
     if (target == null || target.inLibrary) return null
     if (target.kind != Kind.SERIES) return OfferSubject(target)
     val first = guide.firstAired() ?: return null
-    return OfferSubject(target, first.season, first.number, seen = guide.seen)
+    val next = if (guide.seen) guide.firstUnwatched() else null
+    val episode = next ?: first
+    return OfferSubject(target, episode.season, episode.number, seen = guide.seen, goesOn = next != null)
 }
 
 /** An offer the page can start: [way] is the addon's way it runs by. */
@@ -111,6 +115,8 @@ data class BestOfferState(
     val shown: OfferRow? = null,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean = false,
+    /** The series' habitual voice when no offer is in it and nothing more is asked; "" otherwise. */
+    val lacking: String = "",
 )
 
 /** The sound of an offer as one key: its name, else what else is said of it. */
@@ -211,6 +217,7 @@ class BestOffer(
     /** What came from the server for [subject]. */
     private data class Asked(
         val offers: List<RankedOffer> = emptyList(),
+        val habit: VoiceHabit? = null,
         val asking: Boolean = false,
         /** Home has a place in the title; null while that is asked. */
         val inContinue: Boolean? = null,
@@ -243,7 +250,8 @@ class BestOffer(
                     is PlayPlan.Wait -> plan.row
                     PlayPlan.Today -> null
                 }
-                BestOfferState(list(rows), shown, waiting)
+                val lacking = a.habit?.takeIf { !it.here && !a.asking }?.voice.orEmpty()
+                BestOfferState(list(rows), shown, waiting, lacking)
             }.collect { stateFlow.value = it }
         }
     }
@@ -313,7 +321,7 @@ class BestOffer(
             val key = listOf(api.owner, subject.target.kind, subject.target.tmdbId, request).joinToString("\u0000")
             val kept = cache.get(key)
             if (kept != null) {
-                asked.update { it.copy(offers = kept.offers, asking = kept.more && !over) }
+                asked.update { it.copy(offers = kept.offers, habit = kept.habit, asking = kept.more && !over) }
                 if (!kept.more) return@launch
             } else if (over) {
                 // A page shown again after its answer went stale asks anew.
@@ -337,7 +345,7 @@ class BestOffer(
                 }
                 cache.put(key, answer)
                 over = !answer.more || spent + (clock() - since) + ASK_EVERY_MS > ASK_FOR_MS
-                asked.update { it.copy(offers = answer.offers, asking = !over) }
+                asked.update { it.copy(offers = answer.offers, habit = answer.habit, asking = !over) }
                 if (over) return@launch
                 delay(ASK_EVERY_MS)
             }

@@ -2,6 +2,9 @@ package app.antresol.core.ways
 
 import app.antresol.core.api.ApiException
 import app.antresol.core.library.EpisodeGuide
+import app.antresol.core.library.EpisodeState
+import app.antresol.core.library.GuideEpisode
+import app.antresol.core.library.GuideSeason
 import app.antresol.core.model.AddonWay
 import app.antresol.core.model.OfferCaps
 import app.antresol.core.model.OfferChoice
@@ -11,6 +14,7 @@ import app.antresol.core.model.RankedOffer
 import app.antresol.core.model.RunResult
 import app.antresol.core.model.SeasonCount
 import app.antresol.core.model.TitleInfo
+import app.antresol.core.model.VoiceHabit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -534,11 +538,58 @@ class BestOfferTest {
     }
 
     @Test
+    fun theHabitualVoiceNoOfferHasIsSaidWhenNothingMoreIsAsked() = runTest {
+        val habit = VoiceHabit("Studio", here = false)
+        val p = page { api, _ -> api.answers = { n -> answer(offer("a"), more = n == 0).copy(habit = habit) } }
+        after(900)
+        assertEquals("", p.best.state.value.lacking)
+        after(1_500)
+        assertEquals("Studio", p.best.state.value.lacking)
+    }
+
+    @Test
+    fun aHabitualVoiceThatIsThereAndAnAnswerWithoutOneSayNothing() = runTest {
+        for (habit in listOf(VoiceHabit("Studio", here = true), null)) {
+            val p = page { api, _ -> api.answers = { answer(offer("a")).copy(habit = habit) } }
+            after(1_000)
+            assertEquals("", p.best.state.value.lacking)
+        }
+    }
+
+    @Test
+    fun aSeriesWatchedInIsAskedAboutTheFirstEpisodeNotWatched() {
+        val target = WayTarget("series", 9, inLibrary = false)
+        val guide = { watched: Int ->
+            val episodes = (1..3).map {
+                GuideEpisode(1, it, "", null, EpisodeState.NotDownloaded, card = null, watched = it <= watched, progress = 0.0)
+            }
+            EpisodeGuide(listOf(GuideSeason(1, "", null, episodes)), fromServer = true)
+        }
+        assertEquals(OfferSubject(target, 1, 3, seen = true), offerSubject(target, guide(2)))
+        assertEquals("all watched", OfferSubject(target, 1, 1, seen = true, goesOn = false), offerSubject(target, guide(3)))
+        assertEquals(OfferSubject(target, 1, 1, goesOn = false), offerSubject(target, guide(0)))
+    }
+
+    @Test
+    fun aBegunSeriesWhoseEpisodeIsNotKnownKeepsTodaysRun() = runTest {
+        val series = WayTarget("series", 1399, inLibrary = false)
+        val p = page(watch, way("watch", addon = "beta", episodes = true), subject = OfferSubject(series, 1, 1, goesOn = false)) { api, _ ->
+            api.answers = { answer(offer("fetch", start = "prepare"), offer("stream", addon = "beta")) }
+            api.inContinue = true
+        }
+        after(1_000)
+        p.press()
+        runCurrent()
+        assertEquals(1, p.todays)
+        assertTrue(p.runs.runRequests.isEmpty())
+    }
+
+    @Test
     fun aSeriesAsksForItsFirstAiredEpisode() {
         val info = TitleInfo(tmdbId = 9, kind = "series", title = "Show", seasons = listOf(SeasonCount(1, 3)))
         val guide = EpisodeGuide.forTitle(info, null, LocalDate.of(2026, 12, 27))
         val target = WayTarget("series", 9, inLibrary = false)
-        assertEquals(OfferSubject(target, 1, 1), offerSubject(target, guide))
+        assertEquals(OfferSubject(target, 1, 1, goesOn = false), offerSubject(target, guide))
         assertEquals(OfferSubject(movie), offerSubject(movie, guide))
         assertNull(offerSubject(movie.copy(inLibrary = true), guide))
         assertNull(offerSubject(null, guide))

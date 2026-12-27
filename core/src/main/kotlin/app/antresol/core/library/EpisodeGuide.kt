@@ -114,8 +114,13 @@ data class EpisodeGuide(val seasons: List<GuideSeason>, val fromServer: Boolean,
     val seen: Boolean get() = seasons.any { season -> season.number > 0 && season.episodes.any { it.watched || it.started || it.progress > 0.0 } }
 
     /** The episode a title's «Play» starts on when nothing of the series was watched: the first regular one that has aired. */
-    fun firstAired(): GuideEpisode? = seasons.filter { it.number > 0 }.sortedBy { it.number }
-        .firstNotNullOfOrNull { season -> season.episodes.firstOrNull { it.state != EpisodeState.Upcoming } }
+    fun firstAired(): GuideEpisode? = firstRegular { true }
+
+    /** The episode a series watched in goes on with: the first regular aired one not watched; null when all are. */
+    fun firstUnwatched(): GuideEpisode? = firstRegular { !it.watched }
+
+    private fun firstRegular(wanted: (GuideEpisode) -> Boolean): GuideEpisode? = seasons.filter { it.number > 0 }.sortedBy { it.number }
+        .firstNotNullOfOrNull { season -> season.episodes.firstOrNull { it.state != EpisodeState.Upcoming && wanted(it) } }
 
     /**
      * Switching to [view] from the season [from]: the id of the season of the new view that holds the episode [from]

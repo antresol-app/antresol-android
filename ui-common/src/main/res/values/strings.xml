@@ -314,6 +314,7 @@
     <string name="offer_dub">Dubbed</string>
     <string name="offer_multi">Multi-voice</string>
     <string name="offer_single">Single voice</string>
+    <string name="offer_no_habit">No “%1$s” yet</string>
 
     <!-- An addon's catalogue inside Movies and TV Shows -->
     <string name="catalog_library">Library</string>

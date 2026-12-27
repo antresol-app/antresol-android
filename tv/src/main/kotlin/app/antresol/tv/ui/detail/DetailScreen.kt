@@ -449,7 +449,7 @@ private fun DetailContent(
                                         keep = offer.keep,
                                         states = wayStates,
                                         busy = wayBusy,
-                                        detail = offers.shown?.let { OfferTexts.line(resourcesOfPage, it.offer) }?.ifEmpty { null },
+                                        detail = OfferTexts.line(resourcesOfPage, offers.shown?.offer, offers.lacking).ifEmpty { null },
                                         waiting = offers.waiting,
                                         onPlay = { way ->
                                             val today = { runWay(way, null, null, false, WAY_PRIMARY_KEY, false) }

@@ -1,0 +1,153 @@
+package app.antresol.tv.ui.browse
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.antresol.core.api.AntresolClient
+import app.antresol.tv.AntresolTvTheme
+import java.util.concurrent.TimeUnit
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** Up and Down in a grid of six columns, pressed and held: the column stays, no press is lost, a held Up stops at the first row. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
+class CardGridKeysTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val server = MockWebServer()
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    private val cards get() = hasClickAction() and hasText("Film ", substring = true)
+
+    /** The grid of [count] films, with focus on film 3 (the third column). */
+    private fun show(count: Int = 60) {
+        val films = (1..count).joinToString(",") { """{"id":$it,"kind":"movie","title":"Film $it","year":2000}""" }
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.path.orEmpty().startsWith("/api/items")) {
+                    MockResponse().setHeader("Content-Type", "application/json").setBody("""{"items":[$films],"total":$count}""")
+                } else {
+                    MockResponse().setResponseCode(404)
+                }
+        }
+        server.start()
+        val viewModel = CardGridViewModel(AntresolClient(server.url("/").toString()), GridSource(GridKind.Movies)) { "$it" }
+        compose.setContent {
+            AntresolTvTheme { CardGridScreen("Movies", viewModel, onOpen = {}, onScrolledToTop = {}, canTakeFocus = { true }) }
+        }
+        compose.waitUntil(15_000) {
+            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+            focused() == 1
+        }
+        repeat(2) { step(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals(3, focused())
+    }
+
+    private fun send(action: Int, code: Int, repeat: Int) {
+        val now = SystemClock.uptimeMillis()
+        compose.activity.dispatchKeyEvent(KeyEvent(now, now, action, code, repeat))
+    }
+
+    private fun press(code: Int) = compose.runOnUiThread {
+        send(KeyEvent.ACTION_DOWN, code, 0)
+        send(KeyEvent.ACTION_UP, code, 0)
+    }
+
+    private fun step(code: Int) {
+        press(code)
+        compose.waitForIdle()
+    }
+
+    private fun hold(code: Int, repeats: Int, apartMs: Long) {
+        compose.mainClock.autoAdvance = false
+        for (i in 0..repeats) {
+            compose.runOnUiThread { send(KeyEvent.ACTION_DOWN, code, i) }
+            if (apartMs > 0) compose.mainClock.advanceTimeBy(apartMs)
+        }
+        compose.runOnUiThread { send(KeyEvent.ACTION_UP, code, 0) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    private fun focusedNode() = compose.onAllNodes(isFocused() and cards).fetchSemanticsNodes().singleOrNull()
+
+    private fun focused(): Int? = focusedNode()?.config?.getOrNull(SemanticsProperties.Text)?.first { it.text.startsWith("Film ") }?.text?.substringAfter("Film ")?.toInt()
+
+    private fun assertWhole(step: String) {
+        val bounds = focusedNode()!!.boundsInRoot
+        val height = compose.activity.window.decorView.height
+        assertTrue("$step: $bounds is cut", bounds.height > 360f && bounds.bottom <= height && bounds.top >= 0f)
+    }
+
+    @Test
+    fun aPressKeepsTheColumn() {
+        show()
+        for (n in 9..57 step 6) {
+            step(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals(n, focused())
+            assertWhole("down to $n")
+        }
+        step(KeyEvent.KEYCODE_DPAD_DOWN) // The last row: nowhere to go.
+        assertEquals(57, focused())
+        for (n in 51 downTo 3 step 6) {
+            step(KeyEvent.KEYCODE_DPAD_UP)
+            assertEquals(n, focused())
+            assertWhole("up to $n")
+        }
+    }
+
+    @Test
+    fun fastPressesAllCountInTheirColumn() {
+        show()
+        for (apart in listOf(0L, 16L, 100L)) {
+            hold(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 6, apartMs = apart)
+            assertEquals("$apart ms apart", 45, focused())
+            assertWhole("held down, $apart ms apart")
+            hold(KeyEvent.KEYCODE_DPAD_UP, repeats = 6, apartMs = apart)
+            assertEquals("$apart ms apart", 3, focused())
+            assertWhole("held up, $apart ms apart")
+        }
+    }
+
+    @Test
+    fun aShortLastRowTakesItsLastCard() {
+        show(count = 20)
+        step(KeyEvent.KEYCODE_DPAD_RIGHT)
+        repeat(3) { step(KeyEvent.KEYCODE_DPAD_DOWN) }
+        assertEquals(20, focused())
+    }
+
+    @Test
+    fun aHeldUpStopsAtTheFirstRowAndAPressLeavesIt() {
+        show()
+        repeat(2) { step(KeyEvent.KEYCODE_DPAD_DOWN) }
+        hold(KeyEvent.KEYCODE_DPAD_UP, repeats = 12, apartMs = 50)
+        assertEquals(3, focused())
+        step(KeyEvent.KEYCODE_DPAD_UP)
+        assertNull(focused())
+        step(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(focused() in 1..6)
+    }
+}

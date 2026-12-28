@@ -187,4 +187,44 @@ class ChannelKeysTest {
             assertEquals(expected, focusedNumber())
         }
     }
+
+    @Test
+    fun aHeldUpStopsAtTheFirstChannelAndAPressLeavesTheList() {
+        lastChannel = 4
+        show()
+        compose.mainClock.autoAdvance = false
+        for (i in 0..12) {
+            compose.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, i) }
+            compose.mainClock.advanceTimeBy(50)
+        }
+        compose.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP, 0) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(1, focusedNumber())
+        step(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(null, focusedNumber())
+    }
+
+    @Test
+    fun theCardFollowsWhenAHeldKeyRests() {
+        show()
+        fun onCard(number: Int) = compose.onAllNodes(
+            androidx.compose.ui.test.hasText("Channel $number", substring = true) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("tv/channel-card")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().isNotEmpty()
+        assertTrue(onCard(1))
+        step(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("a press shows at once", onCard(2))
+        compose.mainClock.autoAdvance = false
+        for (i in 0..10) {
+            compose.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, i) }
+            compose.mainClock.advanceTimeBy(50)
+        }
+        assertEquals(13, focusedNumber())
+        assertTrue("the card waits: a held key passes", !onCard(13))
+        compose.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0) }
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue("the card follows", onCard(13))
+        compose.mainClock.autoAdvance = true
+    }
 }

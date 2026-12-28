@@ -82,6 +82,7 @@ import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.SegmentedPills
 import app.antresol.tv.ui.components.listRowColors
+import app.antresol.tv.ui.components.rememberHeldSteps
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.R
 import app.antresol.ui.channels.ChannelsView
@@ -408,24 +409,26 @@ private fun ChannelList(
         // The start channel is at the middle of the list (below), also after another category, so its row exists to take focus.
         if (canTakeFocus()) entered = startFocus.tryRequestFocus()
     }
-    val focusedAt = shown.indexOfFirst { it.id == focusedId }.coerceAtLeast(0)
-    val focused = shown.getOrNull(focusedAt)
+    // Asked for when needed, never while this composes: a move must not recompose the page and every row of the list.
+    val focusedAt = { shown.indexOfFirst { it.id == focusedId }.coerceAtLeast(0) }
     val scope = rememberCoroutineScope()
     // Up/Down walk the list one channel at a time (scrolled first, so the row is there to focus).
     val rowFocus = remember { mutableMapOf<Long, FocusRequester>() }
     fun rowRequester(id: Long) = rowFocus.getOrPut(id) { FocusRequester() }
     // The category list was closed without a choice: back to the channel that had focus.
     LaunchedEffect(refocus) {
-        if (refocus > 0) focused?.let { rowRequester(it.id).tryRequestFocus(8) }
+        if (refocus > 0) shown.getOrNull(focusedAt())?.let { rowRequester(it.id).tryRequestFocus(8) }
     }
     var focusedIndex by remember { mutableStateOf(-1) }
     // The scroll offset that puts a row at the middle of the list; at its ends the list stops at its edge.
     var middle by remember { mutableIntStateOf(0) }
-    fun step(delta: Int): Boolean {
-        if (focusedIndex < 0) return false
-        val target = focusedIndex + delta
-        if (target < 0) return false // Up from the first channel: the header.
-        if (target >= shown.size) return true
+    // The row the list was last scrolled for.
+    val placed = remember { intArrayOf(-1) }
+    val steps = rememberHeldSteps { delta ->
+        if (focusedIndex < 0 || shown.isEmpty()) return@rememberHeldSteps
+        val target = (focusedIndex + delta).coerceIn(shown.indices)
+        if (target == focusedIndex) return@rememberHeldSteps
+        placed[0] = target
         // Scrolled first and measured at once, then focused, all before the next key: with or without a frame in between.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             listState.scrollToItem(target, middle)
@@ -436,6 +439,15 @@ private fun ChannelList(
                 row.tryRequestFocus(6) // Not attached yet.
             }
         }
+    }
+    // The last key was a repeat of a held one.
+    val held = remember { booleanArrayOf(false) }
+    fun up(repeated: Boolean): Boolean {
+        if (focusedIndex < 0) return false
+        if (focusedIndex == 0) steps.flush()
+        // Up from the first channel: the header, by a press of its own. A held key stops here.
+        if (focusedIndex == 0) return repeated
+        steps.step(-1)
         return true
     }
     Column(Modifier.fillMaxSize().padding(top = 84.dp)) {
@@ -461,9 +473,10 @@ private fun ChannelList(
                 // The focused channel stands at the middle and the list moves under it, however it got the focus or
                 // its place (opening, coming back, another category, a new star).
                 val offset = with(LocalDensity.current) { PanelPadding.roundToPx() - (maxHeight.roundToPx() - rowHeight.roundToPx()) / 2 }
-                DisposableEffect(viewModel.filter.key, focusedAt, offset) {
+                DisposableEffect(viewModel.filter.key, shown, offset) {
                     middle = offset
-                    listState.requestScrollToItem(focusedAt, offset)
+                    placed[0] = focusedAt()
+                    listState.requestScrollToItem(placed[0], offset)
                     onDispose {}
                 }
                 // Focus does not scroll the list: it would pull the row off the middle.
@@ -477,16 +490,19 @@ private fun ChannelList(
                             // Down from the header enters the list on the channel that has the card (if its row is composed).
                             .focusProperties {
                                 enter = {
-                                    val row = shown.indexOfFirst { it.id == focused?.id }
-                                    if (row >= 0 && listState.layoutInfo.visibleItemsInfo.any { it.index == row }) rowRequester(shown[row].id) else FocusRequester.Default
+                                    val row = focusedAt()
+                                    if (row in shown.indices && listState.layoutInfo.visibleItemsInfo.any { it.index == row }) rowRequester(shown[row].id) else FocusRequester.Default
                                 }
                             }
                             .focusGroup()
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                val repeated = event.nativeKeyEvent.repeatCount > 0
+                                held[0] = repeated
+                                if (event.key != Key.DirectionDown && event.key != Key.DirectionUp) steps.flush()
                                 when (event.key) {
-                                    Key.DirectionDown -> step(1)
-                                    Key.DirectionUp -> step(-1)
+                                    Key.DirectionDown -> (focusedIndex >= 0).also { if (it) steps.step(1) }
+                                    Key.DirectionUp -> up(repeated)
                                     // The list is one column: Left from a channel opens the categories (as in TiviMate).
                                     Key.DirectionLeft -> (focusedIndex >= 0).also { if (it) onCategories() }
                                     else -> false
@@ -513,6 +529,10 @@ private fun ChannelList(
                                         }
                                         focusedIndex = index
                                         focusedId = channel.id
+                                        if (placed[0] != index) {
+                                            placed[0] = index
+                                            listState.requestScrollToItem(index, middle)
+                                        }
                                         if (!entered) {
                                             entered = true
                                             if (index != startIndex) scope.launch { startFocus.tryRequestFocus() }
@@ -523,9 +543,24 @@ private fun ChannelList(
                     }
                 }
             }
-            if (focused != null) ProgrammeCard(focused, nowMs, Modifier.weight(1f - ListShare).fillMaxHeight())
+            FocusedCard({ shown.getOrNull(focusedAt()) }, shown, { held[0] }, nowMs, Modifier.weight(1f - ListShare).fillMaxHeight())
         }
     }
+}
+
+/**
+ * The card of the channel [focused] says. While a key is [held] it keeps the channel it has and follows once focus rests:
+ * the card is the page's heaviest part, and nobody reads it in passing.
+ */
+@Composable
+private fun FocusedCard(focused: () -> Channel?, shown: List<Channel>, held: () -> Boolean, nowMs: Long, modifier: Modifier) {
+    val now = focused() ?: return
+    var restedId by remember { mutableStateOf(now.id) }
+    LaunchedEffect(now.id) {
+        if (held()) delay(CARD_REST_MS)
+        restedId = now.id
+    }
+    ProgrammeCard(if (restedId == now.id) now else shown.firstOrNull { it.id == restedId } ?: now, nowMs, modifier)
 }
 
 /** A list that places its focused row itself. */
@@ -628,6 +663,9 @@ private fun TvChannelRow(
         }
     }
 }
+
+/** How long focus rests on a channel of a list run through with a held key before the card shows it. */
+private const val CARD_REST_MS = 150L
 
 /** How long focus rests on a channel before its programme picture is loaded. */
 private const val STILL_REST_MS = 200L

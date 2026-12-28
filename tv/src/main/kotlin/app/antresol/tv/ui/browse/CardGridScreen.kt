@@ -6,61 +6,62 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
-import kotlin.math.roundToInt
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import app.antresol.core.model.Card
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import app.antresol.core.model.CatalogItem
 import app.antresol.core.ways.AddonCatalog
 import app.antresol.core.ways.WayPlayback
-import app.antresol.tv.ui.components.GlassNotice
-import app.antresol.tv.ui.components.MenuPill
-import app.antresol.tv.ui.components.OptionsPanel
-import app.antresol.tv.ui.detail.WayStepPanel
-import app.antresol.ui.playback.MenuOption
-import app.antresol.ui.userMessage
-import app.antresol.ui.ways.Attach
-import app.antresol.ui.ways.pickerState
-import kotlinx.coroutines.delay
-import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.CardShape
 import app.antresol.tv.ui.components.CardSizes
 import app.antresol.tv.ui.components.ErrorView
+import app.antresol.tv.ui.components.FocusMemory
+import app.antresol.tv.ui.components.GlassNotice
+import app.antresol.tv.ui.components.HeldSteps
 import app.antresol.tv.ui.components.LoadingView
 import app.antresol.tv.ui.components.MediaCard
+import app.antresol.tv.ui.components.MenuPill
 import app.antresol.tv.ui.components.MessageView
+import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.SegmentedPills
@@ -68,11 +69,22 @@ import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.components.TvIcons
 import app.antresol.tv.ui.components.VerticalShelfScrolling
 import app.antresol.tv.ui.components.rememberFocusMemory
+import app.antresol.tv.ui.components.rememberHeldSteps
 import app.antresol.tv.ui.components.remembersFocus
 import app.antresol.tv.ui.components.remembersGroupFocus
 import app.antresol.tv.ui.components.trapHorizontalFocus
+import app.antresol.tv.ui.detail.WayStepPanel
+import app.antresol.ui.LoadState
 import app.antresol.ui.R
+import app.antresol.ui.playback.MenuOption
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolMotion
+import app.antresol.ui.userMessage
+import app.antresol.ui.ways.Attach
+import app.antresol.ui.ways.pickerState
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Distance from the end of the loaded cards at which the next page is requested. */
@@ -208,8 +220,15 @@ fun CardGridScreen(
         if (found != null && !found.ended && found.items.size in 1 until PREFETCH_DISTANCE) pager.loadMore()
     }
 
+    val cardKeys: List<String> = when {
+        pending -> emptyList()
+        selected != null -> remember(selected, found?.items) { found?.items.orEmpty().map { catalogKey(selected, it) } }
+        else -> (state as? LoadState.Ready)?.value?.cards.let { cards -> remember(cards) { cards.orEmpty().map(::gridKey) } }
+    }
+    val rows = rememberGridRows(gridState, focus, cardKeys)
+
     Box(Modifier.fillMaxSize()) {
-    VerticalShelfScrolling(leadingFraction = 0.12f, trailingFraction = 0.14f) {
+    VerticalShelfScrolling(leadingFraction = GridLeading, trailingFraction = GridTrailing) {
         LazyVerticalGrid(
             columns = GridCells.FixedSize(cardWidth),
             state = gridState,
@@ -222,6 +241,7 @@ fun CardGridScreen(
                 .padding(top = TopNavHeight)
                 .clipToBounds()
                 .trapHorizontalFocus()
+                .onPreviewKeyEvent(rows::onKey)
                 .focusGroup(),
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
@@ -379,6 +399,104 @@ fun CardGridScreen(
     }
     if (picker != null && tabs != null) WayStepPanel(picker, onChoose = tabs.ways::choose, onBack = tabs.ways::back)
     notice?.let { GlassNotice(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) }
+    }
+}
+
+/** The zone of the grid the focused card is kept in: this much of its height is left above it and below it. */
+private const val GridLeading = 0.12f
+private const val GridTrailing = 0.14f
+
+@Composable
+private fun rememberGridRows(grid: LazyGridState, focus: FocusMemory, keys: List<String>): GridRows {
+    val rows = remember(grid, focus) { GridRows(grid, focus) }
+    rows.keys = keys
+    rows.steps = rememberHeldSteps(rows::move)
+    return rows
+}
+
+/**
+ * Up and Down in the grid: one row, the same column. Left to the focus search, Down from a card whose next row is not
+ * composed yet composes only that row's first card and goes there, whatever the column. At the grid's first row a held Up
+ * stops; a press of its own goes on to the header.
+ */
+private class GridRows(private val grid: LazyGridState, private val focus: FocusMemory) {
+    /** The cards' keys in order; card 0 is the grid's item 1, after the header. */
+    var keys: List<String> = emptyList()
+    lateinit var steps: HeldSteps
+    private var held = false
+
+    // The focused card: from the row on screen, so that a key of another place (the header) is none.
+    private fun focusedCard(): Int {
+        val key = focus.focusedKey ?: return -1
+        val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return -1
+        return if (keys.getOrNull(item.index - 1) == key) item.index - 1 else -1
+    }
+
+    private fun columns() = (grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1
+
+    fun onKey(event: KeyEvent): Boolean {
+        if (event.type != KeyEventType.KeyDown) return false
+        val down = event.key == Key.DirectionDown
+        if (!down && event.key != Key.DirectionUp) {
+            steps.flush()
+            return false
+        }
+        held = event.nativeKeyEvent.repeatCount > 0
+        var card = focusedCard()
+        if (card in 0 until columns()) {
+            steps.flush()
+            card = focusedCard()
+        }
+        if (card < 0) return false
+        if (!down && card < columns()) return held
+        steps.step(if (down) 1 else -1)
+        return true
+    }
+
+    /** Moves focus by [delta] rows; past the last row's end, to the last card. */
+    fun move(delta: Int) {
+        val from = focusedCard()
+        if (from < 0) return
+        val columns = columns()
+        val lastRow = keys.lastIndex / columns
+        val row = (from / columns + delta).coerceIn(0, lastRow)
+        if (row == from / columns) return
+        val target = (row * columns + from % columns).coerceAtMost(keys.lastIndex)
+        scrollTo(from, target, row - from / columns)
+        focus.requesters.requestFocus(keys[target])
+    }
+
+    /**
+     * Has [target] composed, scrolling no further than that: bringing the focused card into its zone does the rest,
+     * smoothly. With the key [held] the card goes to its zone at once, for a scroll started anew by every repeat lags behind.
+     */
+    private fun scrollTo(from: Int, target: Int, rows: Int) {
+        val info = grid.layoutInfo
+        val here = info.visibleItemsInfo.firstOrNull { it.index == from + 1 } ?: return
+        val pitch = here.size.height + info.mainAxisItemSpacing
+        if (held) {
+            val height = info.viewportSize.height
+            val top = here.offset.y - info.viewportStartOffset + rows * pitch
+            // The caption is under the focused artwork, in the room the zone leaves.
+            val artwork = here.size.width / AntresolMotion.POSTER_ASPECT
+            val end = height * (1 - GridTrailing)
+            val start = height * GridLeading
+            val by = if (top < start) top - start else (top + minOf(artwork, end - start) - end).coerceAtLeast(0f)
+            if (by != 0f) grid.dispatchRawDelta(by)
+        }
+        var tries = 0
+        while (grid.layoutInfo.visibleItemsInfo.none { it.index == target + 1 } && tries++ < abs(rows) * 4 + 4) {
+            val seen = grid.layoutInfo.visibleItemsInfo
+            val gap = if (rows > 0) {
+                val last = seen.lastOrNull() ?: return
+                last.offset.y + last.size.height + info.mainAxisItemSpacing - grid.layoutInfo.viewportEndOffset + 1
+            } else {
+                val first = seen.firstOrNull() ?: return
+                first.offset.y - info.mainAxisItemSpacing - grid.layoutInfo.viewportStartOffset - 1
+            }
+            val by = if (rows > 0) gap.coerceAtLeast(1) else gap.coerceAtMost(-1)
+            if (grid.dispatchRawDelta(by.toFloat()) == 0f) return
+        }
     }
 }
 

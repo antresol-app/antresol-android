@@ -121,7 +121,19 @@ class CardGridKeysTest {
     @Test
     fun fastPressesAllCountInTheirColumn() {
         show()
-        for (apart in listOf(0L, 16L, 100L)) {
+        // Presses of their own, with no frame between them: none is lost.
+        for ((code, end) in listOf(KeyEvent.KEYCODE_DPAD_DOWN to 45, KeyEvent.KEYCODE_DPAD_UP to 3)) {
+            compose.runOnUiThread {
+                repeat(7) {
+                    send(KeyEvent.ACTION_DOWN, code, 0)
+                    send(KeyEvent.ACTION_UP, code, 0)
+                }
+            }
+            compose.waitForIdle()
+            assertEquals(end, focused())
+            assertWhole("pressed fast to $end")
+        }
+        for (apart in listOf(16L, 100L)) {
             hold(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 6, apartMs = apart)
             assertEquals("$apart ms apart", 45, focused())
             assertWhole("held down, $apart ms apart")
@@ -149,5 +161,33 @@ class CardGridKeysTest {
         assertNull(focused())
         step(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(focused() in 1..6)
+    }
+
+    /** A key held for real: a pause after the press, then repeats, several of them in a frame when the TV falls behind. */
+    @Test
+    fun aHeldKeyEndsOnAWholeCardOfItsColumn() {
+        show(count = 400)
+        for (pause in listOf(50L, 200L, 500L)) for (apart in listOf(16L, 33L, 50L)) for (perFrame in listOf(1, 3)) {
+            for (code in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) {
+                val case = "$pause/$apart/$perFrame/$code"
+                val from = focused()!!
+                compose.mainClock.autoAdvance = false
+                compose.runOnUiThread { send(KeyEvent.ACTION_DOWN, code, 0) }
+                compose.mainClock.advanceTimeBy(pause)
+                var sent = 0
+                while (sent < 30) {
+                    compose.runOnUiThread { repeat(perFrame) { send(KeyEvent.ACTION_DOWN, code, ++sent) } }
+                    compose.mainClock.advanceTimeBy(apart)
+                    assertEquals("$case, repeat $sent: the column", 2, ((focused() ?: 0) - 1) % 6)
+                }
+                compose.runOnUiThread { send(KeyEvent.ACTION_UP, code, 0) }
+                compose.mainClock.autoAdvance = true
+                compose.waitForIdle()
+                assertWhole(case)
+                // A row a frame at most, and never fewer than one for every frame with a repeat.
+                val rows = Math.abs(focused()!! - from) / 6
+                if (code == KeyEvent.KEYCODE_DPAD_DOWN) assertTrue("$case: $rows rows", rows in 30 / perFrame..31)
+            }
+        }
     }
 }

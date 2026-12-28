@@ -428,6 +428,16 @@ private fun ChannelList(
         if (focusedIndex < 0 || shown.isEmpty()) return@rememberHeldSteps
         val target = (focusedIndex + delta).coerceIn(shown.indices)
         if (target == focusedIndex) return@rememberHeldSteps
+        // A row on screen takes focus as it is and asks for its place itself (its onFocusChanged): the list is laid out
+        // once, with the frame, not here as well.
+        if (listState.layoutInfo.visibleItemsInfo.any { it.index == target }) {
+            try {
+                rowRequester(shown[target].id).requestFocus()
+                return@rememberHeldSteps
+            } catch (_: IllegalStateException) {
+                // Not attached after all.
+            }
+        }
         placed[0] = target
         // Scrolled first and measured at once, then focused, all before the next key: with or without a frame in between.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {

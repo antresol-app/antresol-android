@@ -2,6 +2,8 @@ package app.antresol.tv.ui.browse
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -84,6 +87,7 @@ import app.antresol.ui.ways.Attach
 import app.antresol.ui.ways.pickerState
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -410,6 +414,7 @@ private const val GridTrailing = 0.14f
 private fun rememberGridRows(grid: LazyGridState, focus: FocusMemory, keys: List<String>): GridRows {
     val rows = remember(grid, focus) { GridRows(grid, focus) }
     rows.keys = keys
+    rows.scope = rememberCoroutineScope()
     rows.steps = rememberHeldSteps(rows::move)
     return rows
 }
@@ -423,25 +428,37 @@ private class GridRows(private val grid: LazyGridState, private val focus: Focus
     /** The cards' keys in order; card 0 is the grid's item 1, after the header. */
     var keys: List<String> = emptyList()
     lateinit var steps: HeldSteps
+    lateinit var scope: CoroutineScope
     private var held = false
+
+    // The card the last move went to: it may be off the screen for a moment when the TV falls behind.
+    private var reached = -1
 
     // The focused card: from the row on screen, so that a key of another place (the header) is none.
     private fun focusedCard(): Int {
         val key = focus.focusedKey ?: return -1
-        val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return -1
+        val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+            ?: return if (keys.getOrNull(reached) == key) reached else -1
         return if (keys.getOrNull(item.index - 1) == key) item.index - 1 else -1
     }
 
     private fun columns() = (grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.column } ?: 0) + 1
 
     fun onKey(event: KeyEvent): Boolean {
-        if (event.type != KeyEventType.KeyDown) return false
+        if (event.type != KeyEventType.KeyDown) {
+            if (held) rest()
+            return false
+        }
         val down = event.key == Key.DirectionDown
         if (!down && event.key != Key.DirectionUp) {
             steps.flush()
+            held = false
             return false
         }
-        held = event.nativeKeyEvent.repeatCount > 0
+        val repeated = event.nativeKeyEvent.repeatCount > 0
+        // The smooth scroll of the first press would go on under the rows put in place by the repeats.
+        if (repeated && !held) scope.launch { grid.stopScroll() }
+        held = repeated
         var card = focusedCard()
         if (card in 0 until columns()) {
             steps.flush()
@@ -449,8 +466,31 @@ private class GridRows(private val grid: LazyGridState, private val focus: Focus
         }
         if (card < 0) return false
         if (!down && card < columns()) return held
-        steps.step(if (down) 1 else -1)
+        steps.step(if (down) 1 else -1, atMostOne = repeated)
         return true
+    }
+
+    /** The held key is let go: whatever moved the grid meanwhile, the focused card ends whole in its zone. */
+    private fun rest() {
+        steps.flush()
+        held = false
+        scope.launch {
+            grid.stopScroll()
+            val card = focusedCard()
+            val by = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == card + 1 }?.let(::outOfZone) ?: return@launch
+            if (card >= 0 && abs(by) > 1f) grid.animateScrollBy(by)
+        }
+    }
+
+    private fun outOfZone(item: LazyGridItemInfo, moved: Int = 0): Float {
+        val info = grid.layoutInfo
+        val height = info.viewportSize.height
+        val top = item.offset.y - info.viewportStartOffset + moved
+        // The caption is under the focused artwork, in the room the zone leaves.
+        val artwork = item.size.width / AntresolMotion.POSTER_ASPECT
+        val end = height * (1 - GridTrailing)
+        val start = height * GridLeading
+        return if (top < start) top - start else (top + minOf(artwork, end - start) - end).coerceAtLeast(0f)
     }
 
     /** Moves focus by [delta] rows; past the last row's end, to the last card. */
@@ -463,7 +503,7 @@ private class GridRows(private val grid: LazyGridState, private val focus: Focus
         if (row == from / columns) return
         val target = (row * columns + from % columns).coerceAtMost(keys.lastIndex)
         scrollTo(from, target, row - from / columns)
-        focus.requesters.requestFocus(keys[target])
+        if (focus.requesters.requestFocus(keys[target])) reached = target
     }
 
     /**
@@ -471,30 +511,22 @@ private class GridRows(private val grid: LazyGridState, private val focus: Focus
      * smoothly. With the key [held] the card goes to its zone at once, for a scroll started anew by every repeat lags behind.
      */
     private fun scrollTo(from: Int, target: Int, rows: Int) {
-        val info = grid.layoutInfo
-        val here = info.visibleItemsInfo.firstOrNull { it.index == from + 1 } ?: return
-        val pitch = here.size.height + info.mainAxisItemSpacing
-        if (held) {
-            val height = info.viewportSize.height
-            val top = here.offset.y - info.viewportStartOffset + rows * pitch
-            // The caption is under the focused artwork, in the room the zone leaves.
-            val artwork = here.size.width / AntresolMotion.POSTER_ASPECT
-            val end = height * (1 - GridTrailing)
-            val start = height * GridLeading
-            val by = if (top < start) top - start else (top + minOf(artwork, end - start) - end).coerceAtLeast(0f)
+        val index = target + 1
+        val here = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == from + 1 }
+        if (held && here != null) {
+            val by = outOfZone(here, moved = rows * (here.size.height + grid.layoutInfo.mainAxisItemSpacing))
             if (by != 0f) grid.dispatchRawDelta(by)
         }
         var tries = 0
-        while (grid.layoutInfo.visibleItemsInfo.none { it.index == target + 1 } && tries++ < abs(rows) * 4 + 4) {
-            val seen = grid.layoutInfo.visibleItemsInfo
-            val gap = if (rows > 0) {
-                val last = seen.lastOrNull() ?: return
-                last.offset.y + last.size.height + info.mainAxisItemSpacing - grid.layoutInfo.viewportEndOffset + 1
+        while (grid.layoutInfo.visibleItemsInfo.none { it.index == index } && tries++ < abs(rows) * 4 + 4) {
+            val info = grid.layoutInfo
+            val first = info.visibleItemsInfo.firstOrNull() ?: return
+            val last = info.visibleItemsInfo.last()
+            val by = if (index > last.index) {
+                (last.offset.y + last.size.height + info.mainAxisItemSpacing - info.viewportEndOffset + 1).coerceAtLeast(1)
             } else {
-                val first = seen.firstOrNull() ?: return
-                first.offset.y - info.mainAxisItemSpacing - grid.layoutInfo.viewportStartOffset - 1
+                (first.offset.y - info.mainAxisItemSpacing - info.viewportStartOffset - 1).coerceAtMost(-1)
             }
-            val by = if (rows > 0) gap.coerceAtLeast(1) else gap.coerceAtMost(-1)
             if (grid.dispatchRawDelta(by.toFloat()) == 0f) return
         }
     }

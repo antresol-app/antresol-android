@@ -13,13 +13,15 @@ import kotlinx.coroutines.launch
 /**
  * Up and Down of a long list, at most one move a frame. The first press after a frame moves at once; presses that come
  * before the next frame add up and move together on it, so on a slow TV a held key skips rows instead of making the main
- * thread lay the list out twice for one picture. None is lost.
+ * thread lay the list out twice for one picture. None is lost, except where the list asks for it ([step]'s `atMostOne`).
  */
 class HeldSteps internal constructor(private val scope: CoroutineScope, private val move: (Int) -> Unit) {
     private var waiting = 0
     private var moved = false
 
-    fun step(delta: Int) {
+    /** With [atMostOne] a step is dropped while another waits: for lists whose rows are too heavy to pass many in a frame. */
+    fun step(delta: Int, atMostOne: Boolean = false) {
+        if (atMostOne && waiting != 0) return
         waiting += delta
         if (moved) return
         moved = true

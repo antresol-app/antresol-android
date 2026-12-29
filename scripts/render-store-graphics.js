@@ -28,6 +28,11 @@ const TAGLINE = {
   'en-US': ['Your films, music and books.', 'One library.'],
   'ru-RU': ['Твои фильмы. Твоя музыка. Твои книги.', 'В одной библиотеке.'],
 };
+// The TV app has no books.
+const TV_TAGLINE = {
+  'en-US': ['Your films, shows and music.', 'One library.'],
+  'ru-RU': ['Твои фильмы. Твои сериалы. Твоя музыка.', 'В одной библиотеке.'],
+};
 
 // Store screenshots: real captures from emulators signed in to a demo server with open-licensed content
 // (docs/store-screenshots/{phone,tablet,tv}/*.jpg). Each becomes a "poster": brand gradient, an English caption
@@ -85,8 +90,8 @@ const glows = (w, h) => `
 <div class="glow" style="width:${w * 0.55}px;height:${w * 0.55}px;right:${-w * 0.15}px;bottom:${-h * 0.6}px;background:rgba(255,80,200,.25)"></div>`;
 
 // Horizontal lockup: mark | wordmark over tagline. s = scale factor.
-function lockup(w, h, locale, s) {
-  const [l1, l2] = TAGLINE[locale];
+function lockup(w, h, locale, s, tagline = TAGLINE) {
+  const [l1, l2] = tagline[locale];
   return page(w, h, `<div class="brand">${glows(w, h)}
   <div class="wrap"><div class="mark">${mark}</div>
     <div class="text"><div class="word">Antresol</div><div class="tag">${l1}<br>${l2}</div></div></div></div>`, `
@@ -243,7 +248,7 @@ async function toRgba(browser, file) {
         await shot(browser, page(512, 512, iconSvg), 512, 512, path.join(img, 'icon.png'));
         await toRgba(browser, path.join(img, 'icon.png'));
         await shot(browser, lockup(1024, 500, loc, 1), 1024, 500, path.join(img, 'featureGraphic.png'));
-        await shot(browser, lockup(1280, 720, loc, 1.3), 1280, 720, path.join(img, 'tvBanner.png'));
+        await shot(browser, lockup(1280, 720, loc, 1.3, TV_TAGLINE), 1280, 720, path.join(img, 'tvBanner.png'));
       }
       const sets = [['phone', 'phoneScreenshots'], ['tablet', 'tenInchScreenshots'], ['tv', 'tvScreenshots']];
       for (const [kind, folder] of sets) {

@@ -30,7 +30,9 @@ so `fastlane supply` uploads them with the listing. They are rendered by `script
 - `featureGraphic.png` 1024×500: brand gradient, logo mark, "Antresol" and the localized tagline, centred
   (en "Your films, music and books. One library.", ru "Твои фильмы. Твоя музыка. Твои книги. В одной библиотеке.").
 - `phoneScreenshots/` — 8 posters 1080×1920; `tenInchScreenshots/` — 8 posters 2560×1600.
-- `tvBanner.png` 1280×720 in the feature-graphic style; `tvScreenshots/` — 7 posters 1920×1080.
+- `tvBanner.png` 1280×720 in the feature-graphic style, its tagline without books, which the TV has none of
+  (en "Your films, shows and music. One library.", ru "Твои фильмы. Твои сериалы. Твоя музыка. В одной библиотеке.");
+  `tvScreenshots/` — 7 posters 1920×1080.
 
 ### Screenshot posters
 

@@ -13,14 +13,14 @@ each device can only get its own bundle.
 
 Each locale folder has `title.txt` (≤ 30 characters), `short_description.txt` (≤ 80), `full_description.txt`
 (≤ 4000) and `changelogs/<versionCode>.txt` (≤ 500). The folders follow fastlane `supply`'s layout, so they can be
-uploaded with `fastlane supply --metadata_path mobile/fastlane/metadata/android --package_name app.antresol.mobile`. `changelogs/1.txt` is the first release's text and `changelogs/2.txt` the same text for the first Play upload
-(versionCode 2, see `antresolVersionCode`); CI builds get the run number as their
-versionCode, so copy the text to `changelogs/<versionCode>.txt` (or `default.txt`) for the build you upload.
+uploaded with `fastlane supply --metadata_path mobile/fastlane/metadata/android --package_name app.antresol.mobile`. `changelogs/1.txt` is the first release's text and `changelogs/2.txt` the same text for the first Play upload.
+What is uploaded is CI's build, whose versionCode is the run number (TV: 1 000 000 + it): put the text into
+`changelogs/<versionCode>.txt` (or `default.txt`) for the build you upload.
 The copy follows the server README: the app needs the user's own Antresol server and provides no content.
 
 ## Graphics
 
-All listing graphics are in the fastlane trees next to the text (`<app>/fastlane/metadata/android/<locale>/images/`),
+All listing graphics are in the fastlane tree next to the text (`mobile/fastlane/metadata/android/<locale>/images/`),
 so `fastlane supply` uploads them with the listing. They are rendered by `scripts/render-store-graphics.js`
 (Playwright + Chromium; `NODE_PATH=<dir containing node_modules/playwright> node scripts/render-store-graphics.js`).
 `--screenshots` renders only the screenshot posters and leaves the icon, feature graphic and TV banner alone;
@@ -73,7 +73,9 @@ The answers cover the phone and TV builds.
 - **Does your app collect or share any of the required user data types?** No.
   - The developer runs no server, analytics, crash reporting or advertising SDK. The apps contain no third-party
     SDK that sends data (dependencies: AndroidX, Jetpack Compose, Media3/ExoPlayer, CameraX, OkHttp, Coil,
-    kotlinx.serialization/coroutines, ZXing core for QR codes; no ML Kit). The one Google library is Play's in-app updates
+    kotlinx.serialization/coroutines, ZXing core for QR codes, and in the phone app LiveKit's Android client with WebRTC
+    and the AudioSwitch helper for «Watch Together»; no ML Kit). LiveKit is used as a library only: it connects to the
+    voice room of the user's own server, not to LiveKit's cloud. The one Google library is Play's in-app updates
     (`com.google.android.play:app-update`, phone app only, with the Play services tasks/basement it needs): it talks only to the Play Store
     app on the device, and only in an app that Play installed. Google's own data-safety note for it: device metadata, the
     app's version and installed modules go to Google Play to find an update and its size, encrypted, not shared, deleted
@@ -81,6 +83,9 @@ The answers cover the phone and TV builds.
   - All network traffic goes only to the server address the user enters (their own Antresol server on their own
     hardware). Play's definition of "collection" covers data sent off the device to the developer or third
     parties; data sent to a server the user controls is not collected by the developer.
+  - The microphone («Watch Together», phone only) follows the same rule: while the user is in a session, the voice goes to
+    the user's own server and from it to the other members' devices, nowhere else, and is not recorded or kept. The
+    developer gets none of it.
   - Finding servers on the home network: while the "Connect to your server" screen is open, the apps send a
     UDP probe (`antresol-discover`) to the local broadcast address and to the last server's private address,
     and browse mDNS (`_antresol._tcp`). This traffic stays on the local network (broadcast/multicast and
@@ -91,7 +96,8 @@ The answers cover the phone and TV builds.
     Keystore key), app settings, an image cache and downloaded PDF/subtitle cache files.
 - **Is all of the user data collected by your app encrypted in transit?** Not applicable (nothing is
   collected). Note: the connection to the user's server is plain `http` unless the user sets up `https`
-  (the apps allow cleartext because home servers on a LAN usually have no certificate).
+  (the apps allow cleartext because home servers on a LAN usually have no certificate). The voice of «Watch Together» is
+  always encrypted on its way (WebRTC); the call's set-up goes over the server connection above.
 - **Do you provide a way for users to request that their data be deleted?** Not applicable. Signing out deletes the
   token from the device and the server; uninstalling removes everything else. Account data lives on the user's
   server and is managed there.
@@ -111,9 +117,9 @@ The answers cover the phone and TV builds.
   its voice search button hands the voice to the system's speech recognizer and the app gets only the text it heard
   (the button is shown only where the TV has such a recognizer). The voice library's own manifest entries for the camera,
   screen capture and the media-projection foreground service are removed from the phone manifest (`tools:node="remove"`).
-- Data safety form, for «Watch Together»: voice is collected only while the user is in a session, transmitted to the user's
-  own server and the other members' devices, not shared with anyone else, not stored; the profile's name and photo are
-  shown to the members of the session.
+- «Watch Together» in the data safety form: nothing to declare beyond the answers above. The voice is not collected by the
+  developer (see the first answer), and the profile's name and photo are shown only to the members of the session, by the
+  user's own server.
 
 ## TV home screen (Watch Next, the «Antresol» channel): permissions
 

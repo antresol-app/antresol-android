@@ -260,7 +260,7 @@ private fun MusicControls(
         RoundIconButton(TvIcons.Next, stringResource(R.string.now_playing_next), audio::next)
         RoundIconButton(
             icon = if (audio.repeatMode == Player.REPEAT_MODE_ONE) TvIcons.RepeatOne else TvIcons.Repeat,
-            contentDescription = stringResource(if (audio.repeatMode == Player.REPEAT_MODE_ONE) TvR.string.now_playing_repeat_one else R.string.now_playing_repeat),
+            contentDescription = stringResource(if (audio.repeatMode == Player.REPEAT_MODE_ONE) TvR.string.now_playing_repeat_one_button else R.string.now_playing_repeat),
             onClick = audio::cycleRepeat,
             active = audio.repeatMode != Player.REPEAT_MODE_OFF,
         )

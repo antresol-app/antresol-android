@@ -14,6 +14,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  *   catalog has nothing of its own;
  * - nothing is empty, and both languages take the same placeholders (`%1$s`, `%d`);
  * - the English catalog has no Cyrillic and the Russian one no copy of an English sentence;
+ * - no app reuses a name of `:ui-common`: its text would silently replace the shared one in that app;
  * - no screen puts a literal on screen (`Text("…")`, `contentDescription = "…"`): it would be one language
  *   for everybody and nobody would translate it.
  */
@@ -85,6 +86,13 @@ class StringCatalogTest {
             }
         }
         assertTrue("String catalogs:\n" + problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun noAppReusesASharedName() {
+        val (app, shared) = modules
+        val reused = listOf("values", "values-ru").flatMap { catalog(app, it).keys intersect catalog(shared, it).keys }.distinct()
+        assertTrue("Names of :ui-common that ${app.canonicalFile.name} gives a text of its own: $reused", reused.isEmpty())
     }
 
     @Test

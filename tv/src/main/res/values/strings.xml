@@ -21,7 +21,7 @@
     <string name="now_playing_queue_end">Nothing else in the queue.</string>
     <string name="now_playing_nothing">Nothing is playing. Pick an album, a playlist or a song.</string>
     <string name="now_playing_error">This can’t be played right now.</string>
-    <string name="now_playing_repeat_one">Repeat One</string>
+    <string name="now_playing_repeat_one_button">Repeat One</string>
     <string name="now_playing_back_15">Back 15 seconds</string>
     <string name="now_playing_forward_30">Forward 30 seconds</string>
     <string name="now_playing_speed">Speed</string>

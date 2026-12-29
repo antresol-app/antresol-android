@@ -20594,17 +20594,6 @@ HSPLapp/antresol/tv/ui/shell/ChannelsRoute;->serializer()Lkotlinx/serialization/
 Lapp/antresol/tv/ui/shell/ChannelsRoute$$ExternalSyntheticLambda0;
 HSPLapp/antresol/tv/ui/shell/ChannelsRoute$$ExternalSyntheticLambda0;-><init>()V
 HSPLapp/antresol/tv/ui/shell/ChannelsRoute$$ExternalSyntheticLambda0;->invoke()Ljava/lang/Object;
-Lapp/antresol/tv/ui/shell/ComicReaderRoute;
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute;-><clinit>()V
-Lapp/antresol/tv/ui/shell/ComicReaderRoute$$serializer;
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$$serializer;-><clinit>()V
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$$serializer;-><init>()V
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$$serializer;->childSerializers()[Lkotlinx/serialization/KSerializer;
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$$serializer;->getDescriptor()Lkotlinx/serialization/descriptors/SerialDescriptor;
-Lapp/antresol/tv/ui/shell/ComicReaderRoute$Companion;
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$Companion;-><init>()V
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLapp/antresol/tv/ui/shell/ComicReaderRoute$Companion;->serializer()Lkotlinx/serialization/KSerializer;
 Lapp/antresol/tv/ui/shell/ComposableSingletons$MainShellKt;
 HSPLapp/antresol/tv/ui/shell/ComposableSingletons$MainShellKt;-><clinit>()V
 HSPLapp/antresol/tv/ui/shell/ComposableSingletons$MainShellKt;-><init>()V

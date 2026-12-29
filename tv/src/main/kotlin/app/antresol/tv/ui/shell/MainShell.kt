@@ -105,8 +105,6 @@ import app.antresol.tv.ui.browse.GridSource
 import app.antresol.tv.ui.browse.ShelvesScreen
 import app.antresol.tv.ui.browse.ShelvesViewModel
 import app.antresol.tv.ui.channels.ChannelsScreen
-import app.antresol.tv.ui.comics.ComicReaderScreen
-import app.antresol.tv.ui.comics.ComicReaderViewModel
 import app.antresol.tv.ui.components.GlassNotice
 import app.antresol.tv.ui.components.HeldKeyGuard
 import app.antresol.tv.ui.components.LinkButton
@@ -186,10 +184,10 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun MainShell(session: SessionManager, state: AuthState.SignedIn) {
-    // The shell's own ViewModel store: its back stack ViewModels (a playing video, a comic's final
-    // save) are cleared when the profile changes or the session expires. It lives in an
-    // Activity-retained holder, so a configuration change that recreates the Activity (a locale
-    // change) keeps playback and page state. Taken first, so it is cleared after the NavHost left.
+    // The shell's own ViewModel store: its back stack ViewModels (a playing video) are cleared when
+    // the profile changes or the session expires. It lives in an Activity-retained holder, so a
+    // configuration change that recreates the Activity (a locale change) keeps playback and page
+    // state. Taken first, so it is cleared after the NavHost left.
     val stores: ShellStores = viewModel()
     val profile = state.session.serverId to state.session.userId
     // «Отдельная история на этом устройстве» switched (here, or for this TV on the web): every page
@@ -280,8 +278,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     }
     // Full-screen experiences hide the nav; detail, grid and settings pages keep it (no tab selected).
     val fullScreen = backStack?.destination?.let { destination ->
-        destination.hasRoute(PlayerRoute::class) || destination.hasRoute(ComicReaderRoute::class) ||
-            destination.hasRoute(NowPlayingRoute::class) || destination.hasRoute(LiveRoute::class) ||
+        destination.hasRoute(PlayerRoute::class) || destination.hasRoute(NowPlayingRoute::class) || destination.hasRoute(LiveRoute::class) ||
             destination.hasRoute(TrailerRoute::class) ||
             destination.hasRoute(ShellRootRoute::class)
     } ?: true
@@ -470,7 +467,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 ChannelStart.Stay -> Unit
                 ChannelStart.OpenTv -> selectTab(NavTab.Tv)
                 is ChannelStart.Play -> {
-                    // A player or reader that is open is left first, so two never run together.
+                    // A player that is open is left first, so two never run together.
                     repeat(MEDIA_SCREENS_DEEP) {
                         val current = navController.currentBackStackEntry?.destination
                         if (current != null && MEDIA_ROUTES.any { current.hasRoute(it) }) navController.popBackStack()
@@ -506,7 +503,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         app.deepLinkRequested.filterNotNull().collect { request ->
             app.deepLinkRequested.value = null
             if (!request.fresh(SystemClock.elapsedRealtime()) || request.link.userId != state.session.userId) return@collect
-            // A player, trailer, live channel or reader that is open is left first, so two never run together.
+            // A player, trailer or live channel that is open is left first, so two never run together.
             repeat(MEDIA_SCREENS_DEEP) {
                 val current = navController.currentBackStackEntry?.destination
                 if (current != null && MEDIA_ROUTES.any { current.hasRoute(it) }) navController.popBackStack()
@@ -520,14 +517,14 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
 
     // «Продолжить на TV»: the offer sent to this TV (MainActivity asks for it). Its banner never takes the focus by itself:
     // Up over the video player, or an Up with nowhere to go elsewhere (from the nav), reaches it; under other full-screen
-    // media (a live channel, a trailer, a comic) it waits. Nothing plays without «Смотреть».
+    // media (a live channel, a trailer) it waits. Nothing plays without «Смотреть».
     val offers = app.offers
     val offer by offers.current.collectAsStateWithLifecycle()
     val offerAnswering by offers.answering.collectAsStateWithLifecycle()
     val destination = backStack?.destination
     val offerOverPlayer = destination?.hasRoute(PlayerRoute::class) == true
     val offerWaits = destination == null || destination.hasRoute(LiveRoute::class) || destination.hasRoute(TrailerRoute::class) ||
-        destination.hasRoute(ComicReaderRoute::class) || destination.hasRoute(ShellRootRoute::class)
+        destination.hasRoute(ShellRootRoute::class)
     DisposableEffect(offers) {
         offers.onFailure = { error -> notice = error.userMessage(resources) }
         onDispose { offers.onFailure = {} }
@@ -792,15 +789,14 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         viewModel = viewModel { DetailViewModel(client, audio, route.kind, route.id, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults, episodeViews = app.episodeViews, offerCaps = offerCaps) },
                         audio = audio,
                         onOpen = open,
-                        onOpenSeries = { seriesId ->
+                        onOpenSeries = { kind, seriesId ->
                             // Opened from that series' page: back to it, rather than a second copy on top.
                             val before = navController.previousBackStackEntry?.takeIf { it.destination.hasRoute(DetailRoute::class) }?.toRoute<DetailRoute>()
-                            if (before?.kind == Kind.SERIES && before.id == seriesId) navController.popBackStack() else navController.navigate(DetailRoute(Kind.SERIES, seriesId))
+                            if (before?.kind == kind && before.id == seriesId) navController.popBackStack() else navController.navigate(DetailRoute(kind, seriesId))
                         },
                         onPlay = playFromPage,
                         onPlayWay = playWay,
                         onNowPlaying = nowPlaying,
-                        onRead = { volumeId, fromStart -> navController.navigate(ComicReaderRoute(volumeId, fromStart)) },
                         onTrailer = { trailer, name ->
                             // A trailer takes over the screen and the speakers, like a video.
                             audio.pause()
@@ -823,7 +819,6 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         onPlay = playFromPage,
                         onPlayWay = playWay,
                         onNowPlaying = nowPlaying,
-                        onRead = { _, _ -> },
                         onTrailer = { _, _ -> },
                         onScrolledToTop = onScrolledToTop,
                         canTakeFocus = LocalPageCanTakeFocus.current,
@@ -833,18 +828,6 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         onOpenLibraryItem = { card ->
                             navController.navigate(DetailRoute(card)) { popUpTo<TitleRoute> { inclusive = true } }
                         },
-                    )
-                }
-                composable<ComicReaderRoute> { entry ->
-                    val route = entry.toRoute<ComicReaderRoute>()
-                    ComicReaderScreen(
-                        viewModel = viewModel { ComicReaderViewModel(client, app.appScope, app.pendingWrites, route.volumeId, route.fromStart) },
-                        onOpenVolume = { next ->
-                            navController.navigate(ComicReaderRoute(next)) {
-                                popUpTo<ComicReaderRoute> { inclusive = true }
-                            }
-                        },
-                        onExit = { navController.popBackStack() },
                     )
                 }
                 composable<LiveRoute> { entry ->
@@ -948,7 +931,7 @@ private const val SETTLE_CHECKS = 8
 
 /** Full-screen media that a deep link closes before it opens something else (at most this many are stacked). */
 private const val MEDIA_SCREENS_DEEP = 3
-private val MEDIA_ROUTES = listOf(PlayerRoute::class, LiveRoute::class, TrailerRoute::class, ComicReaderRoute::class)
+private val MEDIA_ROUTES = listOf(PlayerRoute::class, LiveRoute::class, TrailerRoute::class)
 
 /** Whether the current page may take focus now: it is the current entry and the nav does not have focus. */
 private val LocalPageCanTakeFocus = staticCompositionLocalOf<() -> Boolean> { { false } }

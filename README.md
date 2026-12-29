@@ -58,14 +58,15 @@ launcher (banner) and also runs on Google TV and other Android TV devices (minSd
   enters the page and returns to the element that was focused there. A tab left for another one is
   back at its root (top, first element) when the user returns after more than 5 s; within 5 s it is
   as it was. There are no books on the TV (as on Apple TV): no Books tab, and Home and Search leave
-  book results out.
+  book results out. Only a request whose title has come to the library («My Requests», «Requests») opens the
+  page of a book: an audiobook plays there, an e-book or a comic says that it is read in the web app or on a phone.
 - **Home**: an artwork-tinted hero (eyebrow line, huge title, white Play and glass Details pills),
   Continue Watching and every server shelf. A title that has a logo in the profile's language shows it
   in place of its words, on the hero and the title page (`TitleArt`, sizes in `TitleLogoSizes`).
 - **Browse**: Movies and Shows grids with sort pills (they scroll below the nav, never under it);
   Music (All Albums, Artists, Songs, Playlists, Shuffle All, genre chips, shelves); album and artist
   grids; debounced Search with a microphone button beside the field (voice search through the TV's own speech recognizer, in the profile's language;
-  hidden where the TV has none, and the app asks for no microphone permission). Watched movies, episodes and series (and finished books, audiobooks and comic volumes) are dimmed with an eye and show no progress bar.
+  hidden where the TV has none, and the app asks for no microphone permission). Watched movies, episodes and series are dimmed with an eye and show no progress bar.
 - **Video**: detail pages with Play/Resume, watchlist and watched toggles, «Trailer» (played inside the app: in its own
   player when the server fetches it, else in the embedded YouTube player; a chooser when there
   are several), the cast with photos, seasons and episodes, each
@@ -129,12 +130,9 @@ launcher (banner) and also runs on Google TV and other Android TV devices (minSd
   it to the system's now-playing card and remote. Now Playing has an artwork-tinted background,
   shuffle/repeat, synced lyrics that follow the song, Up Next, favorite and a sleep timer.
   Transcoded streams seek by reloading at the new time; plays are scrobbled after 30 s.
-- **Audiobooks**: Listen/Resume (whole-book position across parts), chapters, back 15 s / forward
+- **Audiobooks** (from a request, see above): Listen/Resume (whole-book position across parts), chapters, back 15 s / forward
   30 s, previous/next chapter, speed 0.75×–3×, sleep timer (minutes or end of chapter), and
   progress synced to the server every 10 s, on pause and on stop.
-- **Comics**: a full-screen reader that turns pages with Left/Right (swapped for right-to-left
-  manga), loads the next pages in advance with the Bearer header, saves the page and offers the
-  next volume at the end. E-books show that they can be read in the web app or on a phone.
 - **Settings**: switch profile, sign out, default video quality, subtitle language turned on
   automatically, app language (System / English / Русский), app version. Server facts and devices
   are not shown on the TV.

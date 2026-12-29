@@ -52,7 +52,6 @@ import app.antresol.ui.trailers.Trailers
 import app.antresol.core.playback.Episodes
 import app.antresol.core.playback.Resume
 import app.antresol.core.music.PlaylistEdits
-import app.antresol.core.reading.ComicProgress
 import app.antresol.tv.R as TvR
 import app.antresol.tv.playback.AudioContent
 import app.antresol.tv.playback.AudioEngine
@@ -91,7 +90,7 @@ data class DetailModel(
     val video: VideoInfo? = null,
     /** Tracks, favorite and shuffle of albums, playlists and artists. */
     val music: MusicInfo? = null,
-    /** Listen / read actions of books, audiobooks and comics. */
+    /** What a book, audiobook or comic page offers. */
     val book: BookInfo? = null,
 )
 
@@ -106,19 +105,16 @@ data class MusicInfo(
     val shuffle: ShuffleSource? = null,
 )
 
-/** The comic volume a Read/Continue button opens, and the 1-based page it continues at. */
-data class ComicTarget(val volumeId: Long, val continuePage: Int?)
-
 /** The actions of a book, audiobook, comic series or comic volume page. */
 data class BookInfo(
     val detail: BookDetail,
     val want: Boolean,
     /** Whole-book position to resume an audiobook at (0 = start). */
     val resumeMs: Long = 0,
-    val comic: ComicTarget? = null,
 ) {
     val isAudiobook: Boolean get() = detail.kind == Kind.AUDIOBOOK && detail.files.isNotEmpty()
     val isEbook: Boolean get() = detail.kind == Kind.BOOK
+    val isComic: Boolean get() = detail.kind == Kind.COMIC || detail.kind == Kind.COMIC_VOLUME
 }
 
 /** What "Play" starts: the item itself, or for a series the episode to continue with. */
@@ -231,8 +227,8 @@ class DetailViewModel(
 
     init {
         reload()
-        // A write that finishes with the page already back in front (a reader saves its last page as
-        // it closes, after this page resumed) is shown too.
+        // A write that finishes with the page already back in front (the player saves the last
+        // position as it closes, after this page resumed) is shown too.
         viewModelScope.launch {
             pendingWrites.completions.drop(1).collect {
                 job?.join()
@@ -501,12 +497,12 @@ class DetailViewModel(
 }
 
 /**
- * What «Семья» is on this page: a library movie, episode, series or season, an audiobook or a comic (its volume), or a movie or
- * series off the library (the addons' histories; the page the library has after all shows the library's own). Music has none to
- * share, and a book of this TV (no reader) none to continue.
+ * What «Семья» is on this page: a library movie, episode, series or season, an audiobook, or a movie or series off the library
+ * (the addons' histories; the page the library has after all shows the library's own). Music has none to share, and an e-book
+ * or a comic none to continue here: the TV has no reader.
  */
 internal fun DetailModel.familyKind(): FamilyKind? = when {
-    card.kind == Kind.BOOK -> null
+    card.kind == Kind.BOOK || card.kind == Kind.COMIC || card.kind == Kind.COMIC_VOLUME -> null
     video?.outsideLibrary == true -> FamilyKind.of(card.kind)?.takeIf { video.libraryItemId == null && (it == FamilyKind.Movie || it == FamilyKind.Series) }
     else -> FamilyKind.of(card.kind)
 }
@@ -635,17 +631,5 @@ private fun BookDetail.toModel() = DetailModel(
         detail = this,
         want = want,
         resumeMs = Resume.audiobookStartMs(progress, durationMs),
-        comic = comicTarget(),
     ),
 )
-
-/** The volume to read: this volume, or the first unfinished volume of a series. */
-internal fun BookDetail.comicTarget(): ComicTarget? = when (kind) {
-    Kind.COMIC_VOLUME -> if (readFileId == 0L) null else ComicTarget(
-        volumeId = card.id,
-        continuePage = progress?.takeIf { !it.finished && it.fraction > 0 }?.let { ComicProgress.startPage(it.locator, false, Int.MAX_VALUE) + 1 },
-    )
-    Kind.COMIC -> volumes.firstOrNull { it.progress < 1.0 }?.let { ComicTarget(it.id, null) }
-        ?: volumes.firstOrNull()?.let { ComicTarget(it.id, null) }
-    else -> null
-}

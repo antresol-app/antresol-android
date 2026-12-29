@@ -397,9 +397,9 @@ Running log between milestones. Newest entries at the bottom.
   for audiobooks), now-playing chip with animated bars in the top nav. Detail pages: albums/playlists/
   artists get Play, Shuffle (artists shuffle on the server), Favorite (albums; the artist detail has no
   starred flag) and track rows; audiobooks Listen/Resume, Listen from Beginning, Want to Read, time left,
-  chapter rows; comic volumes Continue · Page N / Read from Beginning; comic series open the first
-  unfinished volume; e-books explain they are not readable on TV.
-- `ui/comics`: reader with Left/Right (swapped for rtl), media/page keys, page counter overlay, prefetch of
+  chapter rows; comic volumes Continue · Page N / Read from Beginning, comic series open the first
+  unfinished volume (both removed since); e-books explain they are not readable on TV.
+- `ui/comics` (removed since, see «No reader on the TV»): reader with Left/Right (swapped for rtl), media/page keys, page counter overlay, prefetch of
   the next two pages (and the previous one) through Coil, progress saved 1.2 s after a turn and on close
   (app scope), end-of-volume prompt with Next Volume (replaces the reader route).
 - `ui/settings` (replaces the Account page; avatar → Settings): Switch Profile, Sign Out, Video Quality
@@ -421,7 +421,7 @@ Running log between milestones. Newest entries at the bottom.
   `:tv:lintDebug` passes (warnings only); it also failed on milestone 2's player before.
 
 ### Tests
-- JVM: `TvSettingsTest` (subtitle language matching), `ComicTargetTest` (Continue page, series volume).
+- JVM: `TvSettingsTest` (subtitle language matching), `ComicTargetTest` (Continue page, series volume; removed with the reader).
 - `TvLiveUiTest.musicAndSettings` (live): Down from the nav into Home, Music page → album (track list) → Play →
   Now Playing (lyrics) → nav chip; Settings from the gear → quality panel. It once went through Books too, which
   the TV no longer shows. Screenshots `tv/build/screenshots/2*.png`, `3*.png`.
@@ -1264,7 +1264,7 @@ fixtures (`TvShellUiTest` + `tv/src/test/.../fixtures/FakeServer.kt`), not again
   nav stays up; `EvenColumns` shares the space a fixed column count leaves over between the gaps,
   so both gutters are 48 dp.
 - No Books: tab, page, book grids, search scope/tiles/rows and book cards on Home are gone. The
-  book detail, comic reader and audiobook player code stays (unreachable from the TV UI now).
+  book detail and audiobook player code stays (an answered request opens it); the comic reader is removed since.
 - Settings: the server section (address, version, library, change server), devices and
   `SettingsViewModel` are gone; profile, playback, language and app version remain.
 - Tabs (`MainShell`): every tab sits on an empty `ShellRootRoute`, so each tab (Home too) is saved
@@ -1885,7 +1885,7 @@ The web's `FamilyProgress` on the title pages (docs/API.md section 15): who else
   failure says so and reads the family again), `FamilyTexts` (`placeOf`, `jumpLabel`, `summary`: the web's strings «С2 Э5 · 34 мин», «стр. 120 из 300»,
   «Глава 7 · 42 %» in ru and en), `RingAvatar`, `FamilyFaces`, `FamilyLineContent` (the line's content; the app draws its own button around it) and
   `familyMenuOptions` (the list's rows as `MenuOption`s, which now may carry a `leading` picture and an `action` line).
-- TV (`ui/detail/FamilyLine.kt`): the line is a white-on-focus pill under the buttons (and under Listen/Read of an audiobook or comic); OK opens `FamilyPanel`, an
+- TV (`ui/detail/FamilyLine.kt`): the line is a white-on-focus pill under the buttons (and under Listen of an audiobook; e-books and comics have none on the TV); OK opens `FamilyPanel`, an
   `OptionsPanel` on the right whose rows are the family (focus on the first row there is somewhere to continue from; Back closes it, and on a real TV focus then lands on the first action, as after the trailer chooser: the page's Back handling, not this panel).
   A row without somewhere to continue (everything done) only closes the panel. `DetailViewModel.family` reads when the page (re)loads, so it is current after the player.
   The player's control row has a «Family» button (`PlayerMenu.Family`) when `VideoPlayerViewModel.familyHere` is not empty: the profiles somewhere in the item that plays;
@@ -2133,7 +2133,7 @@ expired offer sends nothing.
   video player DPAD_UP (taken in preview, with the rest of that press, before the player) brings the buttons with «Watch» focused; the player takes
   no focus meanwhile and takes it back when they go (`LocalFocusHeldOverPlayer` in `PlayerScreen.kt`). Elsewhere an Up with nowhere to go (from
   the nav, or from the top of a page without it: `focusManager.moveFocus(Up)` fails) brings them. Back on the buttons is «Not now» (declined,
-  never swallowed); the focus leaving the banner (Down) puts it back to its hint. Live, trailer and comic screens: the offer waits.
+  never swallowed); the focus leaving the banner (Down) puts it back to its hint. Live and trailer screens: the offer waits.
   «Watch»: a library item → `PlayerRoute(id, Chosen, startAtMs)` (no prompt, no family question), an addon's → `wayRun(addon, way/kind/tmdbId/season/
   episode/ref/startSec + maxHeight)` → the way player; open media closes first.
 - Accept outcomes: a 4xx (403 the profile may not, 409 the addon refused, 404 gone) closes the banner with the server's text; a 5xx (502 the addon
@@ -2448,3 +2448,14 @@ lighter fill at rest.
 Paddings and gaps have a scale too (`AntresolSpacing`: 4, 8, 12, 16, 20, 24, 32). Only some phone screens use it yet, so
 `SpacingTest` counts the numbers left in paddings and gaps, and the colours that make their own alpha, and lets the counts
 only go down: lower its limits when you move a screen to the tokens.
+
+## No reader on the TV (29 December)
+
+The TV has no comic reader any more (`ui/comics`, `ComicReaderRoute`, `ComicTarget` are gone): nothing on the TV leads to
+books, and comics are read on the phone or the web. The phone's reader and what it uses in `:core` stay.
+
+A comic's page can still open from an answered request («My Requests», «Requests»). As an e-book's page does, it says where the
+comic is read (`comic_unavailable`) and has no «Семья» line, as nobody's place can be continued there. A series keeps «Want to
+Read» and its volumes; a volume, which cannot be wanted, has «All Volumes» (`action/series`), so the focus has somewhere to be.
+Test: `TvComicPageUiTest`. The store's TV posters lost «Books»; the other TV captures still show the old «Books» tab in the
+navigation and want taking again.

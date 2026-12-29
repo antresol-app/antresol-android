@@ -173,7 +173,6 @@ fun DetailScreen(
     /** Plays a library item; [askOwn]: the player's prompt may offer a Family member's own mark (not when this page shows it). */
     onPlay: (itemId: Long, mode: ResumeMode, askOwn: Boolean) -> Unit,
     onNowPlaying: () -> Unit,
-    onRead: (volumeId: Long, fromStart: Boolean) -> Unit,
     /** A trailer that plays inside the app (own player or embedded), with its display name. */
     onTrailer: (Trailer, name: String) -> Unit,
     onScrolledToTop: (Boolean) -> Unit,
@@ -186,8 +185,8 @@ fun DetailScreen(
     onPlayWay: (WayPlayback) -> Unit = {},
     /** The title page was opened for something the library has: show the library's own page instead. */
     onOpenLibraryItem: (Card) -> Unit = {},
-    /** «К сериалу» on an episode's page. */
-    onOpenSeries: (seriesId: Long) -> Unit = {},
+    /** «К сериалу» on an episode's page, «Все тома» on a comic volume's: the page of [Kind.SERIES] or [Kind.COMIC] with that id. */
+    onOpenSeries: (kind: String, seriesId: Long) -> Unit = { _, _ -> },
 ) {
     // Back from the player: progress, watched marks and the next episode changed.
     var resumedOnce by remember { mutableStateOf(false) }
@@ -212,7 +211,7 @@ fun DetailScreen(
                     model = state.value,
                     viewModel = viewModel,
                     audio = audio,
-                    actions = DetailActions(onOpen, onPlay, onNowPlaying, onRead, onClose, onTrailer, onPlayWay, onOpenSeries),
+                    actions = DetailActions(onOpen, onPlay, onNowPlaying, onClose, onTrailer, onPlayWay, onOpenSeries),
                     onScrolledToTop = onScrolledToTop,
                     canTakeFocus = canTakeFocus,
                     onPanelOpenChanged = onPanelOpenChanged,
@@ -227,11 +226,10 @@ private class DetailActions(
     val open: (Card) -> Unit,
     val play: (Long, ResumeMode, Boolean) -> Unit,
     val nowPlaying: () -> Unit,
-    val read: (Long, Boolean) -> Unit,
     val close: () -> Unit,
     val trailer: (Trailer, String) -> Unit,
     val playWay: (WayPlayback) -> Unit,
-    val openSeries: (Long) -> Unit,
+    val openSeries: (String, Long) -> Unit,
 )
 
 /**
@@ -353,11 +351,12 @@ private fun DetailContent(
         video != null && video.outsideLibrary -> offer.keep.firstOrNull()?.let(::keepKey)
         !music?.tracks.isNullOrEmpty() -> PLAY_KEY
         model.card.kind == Kind.PLAYLIST -> PLAYLIST_KEY
-        book != null && (book.isAudiobook || book.comic != null) -> PLAY_KEY
+        book != null && book.isAudiobook -> PLAY_KEY
         book != null && book.detail.kind != Kind.COMIC_VOLUME -> WANT_KEY
+        book != null && book.detail.seriesId > 0 -> SERIES_KEY
         // Nothing to play: the first action shown (a video always has Mark as Watched).
         video != null -> if (video.canWatchlist) WATCHLIST_KEY else WATCHED_KEY
-        // An empty album or a comic volume without a readable file has no buttons: start on its rows.
+        // An empty album has no buttons: start on its rows.
         else -> model.rows.firstOrNull { it.cards.isNotEmpty() }?.let { cardFocusKey(it.id, it.cards.first()) }
     }
     val onOpen = actions.open
@@ -391,7 +390,6 @@ private fun DetailContent(
             viewModel.family.jump(member) { place ->
                 when (familyKind) {
                     FamilyKind.Audiobook -> viewModel.listen(fromMs = place.positionMs, onStarted = actions.nowPlaying)
-                    FamilyKind.Comic -> actions.read(place.itemId, place.next)
                     // Their place is this profile's own now and was picked by hand: the player asks nothing.
                     else -> actions.play(place.itemId, if (place.next) ResumeMode.FromStart else ResumeMode.Chosen, false)
                 }
@@ -445,7 +443,7 @@ private fun DetailContent(
                                     onPlay = onPlay,
                                     onToggleWatchlist = viewModel::toggleWatchlist,
                                     onToggleWatched = viewModel::toggleWatched,
-                                    onOpenSeries = video.seriesId?.let { id -> { actions.openSeries(id) } },
+                                    onOpenSeries = video.seriesId?.let { id -> { actions.openSeries(Kind.SERIES, id) } },
                                     request = viewModel.request?.takeIf { video.outsideLibrary && video.kidRequest != null },
                                     onAsk = { viewModel.request?.ask(KidAsk(kind = model.card.kind, tmdbId = video.tmdbId ?: 0, title = model.card.title)) },
                                     hasTrailer = viewModel.trailers.isNotEmpty(),
@@ -1096,7 +1094,7 @@ private fun MusicActions(
     }
 }
 
-/** Listen / Read / Want to Read of a book page; e-books explain that they are read elsewhere. */
+/** Listen / Want to Read of a book page, All Volumes of a comic volume; e-books and comics say that they are read elsewhere. */
 @Composable
 private fun BookActions(book: BookInfo, focus: FocusMemory, viewModel: DetailViewModel, actions: DetailActions) {
     val detail = book.detail
@@ -1106,12 +1104,9 @@ private fun BookActions(book: BookInfo, focus: FocusMemory, viewModel: DetailVie
             style = Antresol.typography.caption,
         )
     }
-    if (detail.kind == Kind.COMIC_VOLUME && book.comic == null) {
-        Text(stringResource(TvR.string.comic_no_pages), style = Antresol.typography.caption)
-    }
-    if (book.isEbook) {
+    if (book.isEbook || book.isComic) {
         Text(
-            stringResource(TvR.string.ebook_unavailable),
+            stringResource(if (book.isComic) TvR.string.comic_unavailable else TvR.string.ebook_unavailable),
             style = Antresol.typography.caption,
             modifier = Modifier.widthIn(max = 560.dp),
         )
@@ -1134,29 +1129,19 @@ private fun BookActions(book: BookInfo, focus: FocusMemory, viewModel: DetailVie
                 )
             }
         }
-        book.comic?.let { target ->
-            PillButton(
-                text = target.continuePage?.let { stringResource(TvR.string.comic_continue, it) } ?: stringResource(R.string.action_read),
-                onClick = { actions.read(target.volumeId, false) },
-                icon = TvIcons.Book,
-                style = PillStyle.Primary,
-                modifier = Modifier.remembersFocus(focus, PLAY_KEY),
-            )
-            if (target.continuePage != null) {
-                PillButton(
-                    text = stringResource(TvR.string.comic_read_from_start),
-                    onClick = { actions.read(target.volumeId, true) },
-                    icon = AntresolIcons.Restart,
-                    modifier = Modifier.remembersFocus(focus, "action/read-start"),
-                )
-            }
-        }
         if (detail.kind != Kind.COMIC_VOLUME) {
             PillButton(
                 text = stringResource(if (book.want) TvR.string.book_in_want_to_read else TvR.string.book_want_to_read),
                 onClick = viewModel::toggleWant,
                 icon = if (book.want) AntresolIcons.Check else AntresolIcons.Plus,
                 modifier = Modifier.remembersFocus(focus, WANT_KEY),
+            )
+        } else if (detail.seriesId > 0) {
+            PillButton(
+                text = stringResource(TvR.string.comic_all_volumes),
+                onClick = { actions.openSeries(Kind.COMIC, detail.seriesId) },
+                icon = TvIcons.Book,
+                modifier = Modifier.remembersFocus(focus, SERIES_KEY),
             )
         }
     }

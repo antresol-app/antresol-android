@@ -8,30 +8,23 @@ import java.io.File
 
 /**
  * The look of focus and the margins of a page have names (`FocusLook`, `AntresolMotion`, `ScreenPaddingH`, `PageTop`). This reads
- * the TV's sources and fails on a value typed again, unless [ALLOWED] says why it stays. The list only gets shorter.
+ * the TV's sources and fails on a value typed again.
  */
 class TvLookTest {
-    private class Allowed(val path: String, val line: Regex, val reason: String)
-
     @Test
     fun screensTakeTheLookOfFocusAndTheMarginsFromTheirNames() {
         val root = File("src/main/kotlin")
         val files = root.walk().filter { it.extension == "kt" }.toList()
         assertTrue("no sources found from ${root.absolutePath}", files.size > 50)
-        val used = mutableSetOf<Allowed>()
         val raw = mutableListOf<String>()
         for (file in files) {
             val path = file.relativeTo(root).invariantSeparatorsPath
             if (path.endsWith("/FocusLook.kt")) continue
             withoutComments(file.readText()).lines().forEachIndexed { index, line ->
-                if (RULES.none { it.containsMatchIn(line) }) return@forEachIndexed
-                val allowed = ALLOWED.firstOrNull { path.endsWith(it.path) && it.line.containsMatchIn(line) }
-                if (allowed != null) used += allowed else raw += "$path:${index + 1}: ${line.trim()}"
+                if (RULES.any { it.containsMatchIn(line) }) raw += "$path:${index + 1}: ${line.trim()}"
             }
         }
         assertEquals("typed again: use the name", "", raw.joinToString("\n"))
-        val stale = ALLOWED.filterNot { it in used }.map { "${it.path}: ${it.line.pattern} (${it.reason})" }
-        assertEquals("entries of the allow list that match nothing", "", stale.joinToString("\n"))
     }
 
     @Test
@@ -62,10 +55,6 @@ class TvLookTest {
             Regex("""\btop = (76|84)\.dp"""),
             // A fade without the app's timing.
             Regex("""\bfade(In|Out)\(\)"""),
-        )
-
-        val ALLOWED = listOf(
-            Allowed("comics/ComicReaderScreen.kt", Regex("""horizontal = 48\.dp|fade(In|Out)\(\)"""), "the comic reader is left as it is"),
         )
     }
 }

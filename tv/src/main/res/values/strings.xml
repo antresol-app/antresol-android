@@ -19,7 +19,7 @@
     <string name="now_playing_lyrics">Lyrics</string>
     <string name="now_playing_no_lyrics">No lyrics for this song.</string>
     <string name="now_playing_queue_end">Nothing else in the queue.</string>
-    <string name="now_playing_nothing">Nothing is playing. Pick an album, a playlist or an audiobook.</string>
+    <string name="now_playing_nothing">Nothing is playing. Pick an album, a playlist or a song.</string>
     <string name="now_playing_error">This can’t be played right now.</string>
     <string name="now_playing_repeat_one">Repeat One</string>
     <string name="now_playing_back_15">Back 15 seconds</string>
@@ -37,14 +37,9 @@
     <string name="audiobook_listen_from_start">Listen from Beginning</string>
     <string name="book_want_to_read">Want to Read</string>
     <string name="book_in_want_to_read">In Want to Read</string>
-    <string name="comic_continue">Continue · Page %1$d</string>
-    <string name="comic_read_from_start">Read from Beginning</string>
-    <string name="comic_page_of">Page %1$d of %2$d</string>
-    <string name="comic_next_volume">Next Volume</string>
-    <string name="comic_end">You’ve reached the end of this volume.</string>
-    <string name="comic_page_failed">This page couldn’t be loaded.</string>
-    <string name="comic_no_pages">This volume has no pages.</string>
     <string name="ebook_unavailable">E-books can’t be read on TV. Open this book in the Antresol web app or on your phone.</string>
+    <string name="comic_unavailable">Comics can’t be read on TV. Open this comic in the Antresol web app or on your phone.</string>
+    <string name="comic_all_volumes">All Volumes</string>
 
     <!-- Settings -->
     <string name="settings_default_quality">Video Quality</string>
@@ -55,7 +50,6 @@
     <!-- Review fixes -->
     <string name="music_nothing_to_shuffle">No songs to shuffle</string>
     <string name="settings_sign_out_confirm">Sign out of %1$s?</string>
-    <string name="comic_retry_hint">Press OK to try again.</string>
     <string name="lyrics_loading">Loading lyrics…</string>
     <string name="detail_episode_hold_hint">Hold OK on an episode for its details.</string>
     <string name="search_scope_all">All</string>

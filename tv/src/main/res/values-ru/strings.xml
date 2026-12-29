@@ -14,7 +14,7 @@
     <string name="now_playing_lyrics">Текст</string>
     <string name="now_playing_no_lyrics">Для этой песни нет текста.</string>
     <string name="now_playing_queue_end">Больше в очереди ничего нет.</string>
-    <string name="now_playing_nothing">Сейчас ничего не играет. Выберите альбом, плейлист или аудиокнигу.</string>
+    <string name="now_playing_nothing">Сейчас ничего не играет. Выберите альбом, плейлист или песню.</string>
     <string name="now_playing_error">Сейчас это не удаётся воспроизвести.</string>
     <string name="now_playing_repeat_one">Повтор песни</string>
     <string name="now_playing_back_15">Назад на 15 секунд</string>
@@ -32,14 +32,9 @@
     <string name="audiobook_listen_from_start">Слушать сначала</string>
     <string name="book_want_to_read">Хочу прочитать</string>
     <string name="book_in_want_to_read">В списке «Хочу прочитать»</string>
-    <string name="comic_continue">Продолжить · стр. %1$d</string>
-    <string name="comic_read_from_start">Читать сначала</string>
-    <string name="comic_page_of">Страница %1$d из %2$d</string>
-    <string name="comic_next_volume">Следующий том</string>
-    <string name="comic_end">Это конец тома.</string>
-    <string name="comic_page_failed">Не удалось загрузить страницу.</string>
-    <string name="comic_no_pages">В этом томе нет страниц.</string>
     <string name="ebook_unavailable">Электронные книги нельзя читать на телевизоре. Откройте книгу в веб-версии Antresol или на телефоне.</string>
+    <string name="comic_unavailable">Комиксы нельзя читать на телевизоре. Откройте комикс в веб-версии Antresol или на телефоне.</string>
+    <string name="comic_all_volumes">Все тома</string>
 
     <!-- Settings -->
     <string name="settings_default_quality">Качество видео</string>
@@ -50,7 +45,6 @@
     <!-- Review fixes -->
     <string name="music_nothing_to_shuffle">Нет песен для перемешивания</string>
     <string name="settings_sign_out_confirm">Выйти из профиля %1$s?</string>
-    <string name="comic_retry_hint">Нажмите OK, чтобы повторить.</string>
     <string name="lyrics_loading">Загрузка текста…</string>
     <string name="detail_episode_hold_hint">Удерживайте OK на серии, чтобы открыть её описание.</string>
     <string name="search_scope_all">Все</string>

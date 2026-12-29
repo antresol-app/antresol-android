@@ -106,7 +106,7 @@ class MusicPagesTest {
     private fun album() {
         val viewModel = DetailViewModel(AntresolClient(server.url("/").toString()), app.audio, Kind.ALBUM, 14, app.pendingWrites)
         show {
-            DetailScreen(viewModel, app.audio, {}, { _, _, _ -> }, {}, { _, _ -> }, { _, _ -> }, {}, { true }, {}, {})
+            DetailScreen(viewModel, app.audio, {}, { _, _, _ -> }, {}, { _, _ -> }, {}, { true }, {}, {})
         }
         waitFor(hasTestTag("album-add-to-playlist"))
     }

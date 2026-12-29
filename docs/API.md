@@ -1138,7 +1138,7 @@ These are admin, settings and management endpoints, documented briefly. Most are
    - on app backgrounding.
 6. Show the in-progress list from the `reading` shelf of `/api/books/home` or `/api/home`.
 
-### Comics (optional for TV)
+### Comics (read on the phone; the TV has no reader)
 
 1. `GET /api/books?kind=comic` lists the series. `GET /api/books/{seriesId}` returns `volumes[]`,
    each with `fileId`, `pages` and `direction`.
@@ -1432,7 +1432,7 @@ item, with `done` and `total` counting its finished (regular) episodes or volume
 (not started: `positionMs` 0), and `finished` that everything is done. `ownerName` is set for a device's managed account («Living Room · Sam»).
 `page`/`pages` come from a `page:N` locator; an EPUB's locator has no page, only `fraction`.
 
-The apps show a quiet line under the buttons of a library movie, episode, series, season, audiobook or comic page (PDF books on the phone): the
+The apps show a quiet line under the buttons of a library movie, episode, series, season or audiobook page (comics and PDF books on the phone only, the TV has no reader): the
 faces of up to four profiles, each in a ring of how far they are (a check once everything is done), and who is where («Sam · S1 E2 · 20 min ·
 2 more»). OK / a tap opens the list: each profile's place and when, and (when there is somewhere to continue) what continuing says («Play from
 34:00», «S1 E2 from 20:00», «Play S1 E3»). Continuing calls `adopt` first when the place is a position (not a `next`, not finished), then starts the

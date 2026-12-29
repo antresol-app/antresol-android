@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import app.antresol.ui.components.lineIcon
 
-/** Line icons of the TV app's music, audiobook, reader and browse screens (same 24-grid style as `AntresolIcons`). */
+/** Line icons of the TV app's music, book and browse screens (same 24-grid style as `AntresolIcons`). */
 object TvIcons {
     val Shuffle: ImageVector = lineIcon("Shuffle") {
         moveTo(3f, 7f); lineTo(7f, 7f); curveTo(11f, 7f, 13f, 17f, 17f, 17f); lineTo(21f, 17f)

@@ -229,12 +229,14 @@ class FakeServer {
         var status: String = "pending",
         var reason: String = "",
         val createdAt: String = "2026-11-24T10:00:00Z",
+        /** The library's item, once the title is `in_library`. */
+        val libraryItemId: Long? = null,
     )
 
     /** Makes a request of the kid as if it had asked (a title already asked for, answered or in the library). */
-    fun addRequest(kind: String, tmdbId: Long, title: String, status: String = "pending", reason: String = ""): FakeRequest {
+    fun addRequest(kind: String, tmdbId: Long, title: String, status: String = "pending", reason: String = "", libraryItemId: Long? = null): FakeRequest {
         val key = "tmdb:$tmdbId"
-        val request = FakeRequest(nextRequest.getAndIncrement(), kind, key, title, tmdbId = tmdbId, year = 2020, status = status, reason = reason)
+        val request = FakeRequest(nextRequest.getAndIncrement(), kind, key, title, tmdbId = tmdbId, year = 2020, status = status, reason = reason, libraryItemId = libraryItemId)
         kidRequests["$kind|$key"] = request
         return request
     }
@@ -726,7 +728,7 @@ class FakeServer {
         val user = if (admin) ""","user":{"id":2,"name":"Kiddo","avatar":"grad-2"}""" else ""
         return """{"id":${r.id},"key":"${r.key}","kind":"${r.kind}","tmdbId":${r.tmdbId},"extId":"${r.extId}","title":"${r.title}","subtitle":"${r.subtitle}",
             "year":${r.year},"poster":"${if (video) "/api/images/local/outside/poster" else ""}","aliases":[],"rating":"${if (video) "6+" else ""}","status":"${r.status}",
-            "reason":"${r.reason}","libraryItemId":null,"createdAt":"${r.createdAt}"$user}"""
+            "reason":"${r.reason}","libraryItemId":${r.libraryItemId},"createdAt":"${r.createdAt}"$user}"""
     }
 
     /** The `kidRequest` field of a title page: asked for already (the request), allowed, or above the profile's limit. */

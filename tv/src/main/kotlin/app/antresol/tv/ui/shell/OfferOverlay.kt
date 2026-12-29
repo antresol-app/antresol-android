@@ -38,7 +38,7 @@ import app.antresol.tv.ui.player.LocalFocusHeldOverPlayer
  *   buttons with «Смотреть» focused. The player takes no focus meanwhile and takes it back when they go
  *   ([LocalFocusHeldOverPlayer]).
  * - Elsewhere an Up that has nowhere to go (from the nav, or from the top of a page without it) brings them.
- * - Under other full-screen media ([waits]: a live channel, a trailer, a comic) it waits.
+ * - Under other full-screen media ([waits]: a live channel, a trailer) it waits.
  * - Back on the buttons is «Не сейчас» (the offer is declined). The focus leaving the banner (Down) puts it back to its hint.
  * - While «Смотреть» waits for the server ([busy]: a spinner in its place) the buttons stay, and Back, wherever the focus
  *   is, gives the wait up ([onAbandon]: the banner closes as «Не сейчас», nothing plays). It never reaches the page or

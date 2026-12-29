@@ -2,6 +2,8 @@ package app.antresol.core.discovery
 
 import app.antresol.core.model.Health
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -9,6 +11,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -210,5 +214,41 @@ class DiscoveryTest {
             }
         }
         assertEquals("http://10.0.0.2:8420", found.await().servers.single().baseUrl)
+    }
+
+    /** The sightings of a server at these moments (ms), and when it was asked. */
+    private fun TestScope.asked(at: List<Long>, answers: List<Health?>, found: (DiscoveryState) -> Unit): List<Long> {
+        val source = DiscoverySource {
+            flow {
+                for (moment in at) {
+                    delay(moment - testScheduler.currentTime)
+                    emit(ServerSighting(id, "Home", "1.4.0", listOf("http://10.0.0.1:8420"), Via.Udp))
+                }
+                awaitCancellation()
+            }
+        }
+        val asked = mutableListOf<Long>()
+        val discovery = ServerDiscovery(listOf(source), health = {
+            asked += testScheduler.currentTime
+            answers.getOrNull(asked.size - 1)
+        })
+        backgroundScope.launch { discovery.states().collect { found(it) } }
+        advanceTimeBy(60_000)
+        return asked
+    }
+
+    @Test
+    fun aServerThatDidNotAnswerIsAskedAgainWhenItIsSeenAgain() = runTest {
+        var last: DiscoveryState? = null
+        val asked = asked(listOf(0, 10_000, 20_000), listOf(null, Health(ok = true, serverId = id))) { last = it }
+        assertEquals(listOf(0L, 10_000L), asked)
+        assertEquals("http://10.0.0.1:8420", last!!.servers.single().baseUrl)
+    }
+
+    /** One round is three probes, and each answer is a sighting. */
+    @Test
+    fun theAnswersOfOneRoundAskAServerOnce() = runTest {
+        val asked = asked(listOf(0, 500, 1_000, 10_000, 10_500, 11_000), emptyList()) {}
+        assertEquals(listOf(0L, 10_000L), asked)
     }
 }

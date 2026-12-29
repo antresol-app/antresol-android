@@ -18,7 +18,8 @@ import java.util.concurrent.TimeUnit
  * Runs every [DiscoverySource] while collected, merges what they see by server id and confirms
  * each server with `GET /api/health` ([health]) on its candidates in order: the first one that
  * answers with the same `serverId` becomes the server's address. Unconfirmed servers are never
- * listed. New candidates of a server that could not be confirmed are tried again.
+ * listed. A server that could not be confirmed is asked again at once on a new candidate, and on the
+ * old ones when it is seen again after [retryAfterMs] (it was starting, or a packet was lost).
  *
  * `searching` is true for the first [searchWindowMs] (one UDP round plus mDNS resolving).
  */
@@ -26,6 +27,7 @@ class ServerDiscovery(
     private val sources: List<DiscoverySource>,
     private val health: suspend (baseUrl: String) -> Health?,
     private val searchWindowMs: Long = 4_000,
+    private val retryAfterMs: Long = 5_000,
 ) : ServerFinder {
     override fun states(): Flow<DiscoveryState> = channelFlow {
         val lock = Mutex()
@@ -45,6 +47,7 @@ class ServerDiscovery(
         fun check(id: String) {
             if (checking[id]?.isActive == true) return
             checking[id] = launch {
+                var asked = false
                 while (true) {
                     val next = lock.withLock {
                         if (confirmed.containsKey(id)) return@withLock null
@@ -52,6 +55,7 @@ class ServerDiscovery(
                         val done = tried.getOrPut(id) { mutableSetOf() }
                         sighting.candidates.firstOrNull { it !in done }?.also { done += it }?.let { it to sighting }
                     } ?: break
+                    asked = true
                     val (url, sighting) = next
                     val answer = try {
                         health(url)
@@ -70,7 +74,13 @@ class ServerDiscovery(
                             )
                         }
                         publish()
-                        break
+                        return@launch
+                    }
+                }
+                if (asked) {
+                    this@channelFlow.launch {
+                        delay(retryAfterMs)
+                        lock.withLock { tried.remove(id) }
                     }
                 }
             }

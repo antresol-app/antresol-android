@@ -49,6 +49,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -145,7 +146,8 @@ internal fun LiveBackHandler(
  *
  * On the picture, in both: controls that a tap shows and that hide by themselves — close; audio &
  * subtitles (one sheet), picture-in-picture; play/pause in the centre; at the bottom «LIVE» at the
- * live edge or «К эфиру» behind it, the programme's start and end around its progress, full screen.
+ * live edge or «К эфиру» behind it, the programme's start and end around its progress (all of that
+ * only while the page under the portrait picture does not show it), full screen.
  * A vertical swipe on the picture switches channels inside the list it was opened from. Loading,
  * «Запуск канала…» and errors are centred in the picture only. In picture-in-picture only the
  * picture shows. Live: nothing is sent to the server; a pause resumes from the stopped picture while
@@ -216,6 +218,10 @@ fun LivePlayerScreen(
     val canTracks = viewModel.audioOptions.isNotEmpty() || viewModel.subtitleOptions.isNotEmpty()
     val canQuality = viewModel.qualityOptions.isNotEmpty()
     val density = LocalDensity.current
+    // The list under the portrait picture; anew after the full screen, on its current channel.
+    val below = remember(fullscreen) { LazyListState() }
+    // While the programme under the picture is in view, the picture's controls do not show it a second time.
+    val detailsBelow by remember(below) { derivedStateOf { !fullscreen && below.firstVisibleItemIndex == 0 } }
 
     // Outside the Column's scope, so the overlays inside are the Box's (not ColumnScope's) AnimatedVisibility.
     val picture: @Composable (Modifier) -> Unit = { size ->
@@ -268,6 +274,7 @@ fun LivePlayerScreen(
                         quality = canQuality,
                         channels = state.listed.size > 1,
                         pictureInPicture = canPictureInPicture,
+                        programme = !detailsBelow,
                     ),
                     onClose = onExit,
                     onTracks = { tracks = true; touches++ },
@@ -318,6 +325,7 @@ fun LivePlayerScreen(
                 onFavorite = viewModel::toggleFavorite,
                 onTune = tune,
                 modifier = Modifier.weight(1f),
+                listState = below,
                 path = viewModel.playbackPath,
             )
         }
@@ -363,6 +371,8 @@ internal data class LiveControlsUi(
     /** «Качество» is offered (always on our channels; on an external one when its stream has several variants). */
     val quality: Boolean = false,
     val pictureInPicture: Boolean,
+    /** «LIVE» and the programme's times on the picture (not while the page under it says the same). */
+    val programme: Boolean = true,
 )
 
 /**
@@ -445,8 +455,12 @@ internal fun LiveControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LiveEdgeMark(ui.behindLive, onGoLive)
-            ProgrammeTimes(state, Modifier.weight(1f).testTag("live-progress"))
+            if (ui.programme) {
+                LiveEdgeMark(ui.behindLive, onGoLive)
+                ProgrammeTimes(state, Modifier.weight(1f).testTag("live-progress"))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             RoundIconButton(
                 if (ui.fullscreen) MobileIcons.FullscreenExit else MobileIcons.FullscreenEnter,
                 stringResource(if (ui.fullscreen) MobileR.string.player_fullscreen_exit else MobileR.string.player_fullscreen),

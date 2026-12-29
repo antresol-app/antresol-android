@@ -89,4 +89,6 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // Reads the QR codes on the screenshots.
+    testImplementation(libs.zxing.core)
 }

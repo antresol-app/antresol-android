@@ -19,7 +19,6 @@ import app.antresol.core.discovery.DiscoveryState
 import app.antresol.core.discovery.ServerFinder
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.pairing.PairingTicket
-import app.antresol.core.pairing.QrCodes
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.InMemorySessionStore
 import app.antresol.core.session.SessionManager
@@ -263,21 +262,8 @@ class TvSetupUiTest {
         shot("tv-sign-in-qr-default-ru")
     }
 
-    private fun decode(bitmap: Bitmap, tag: String): String? {
-        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-        val left = bounds.left.toInt()
-        val top = bounds.top.toInt()
-        val w = bounds.width.toInt()
-        val h = bounds.height.toInt()
-        val luminance = ByteArray(w * h)
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val c = bitmap.getPixel(left + x, top + y)
-                luminance[y * w + x] = (((c shr 16 and 0xff) * 299 + (c shr 8 and 0xff) * 587 + (c and 0xff) * 114) / 1000).toByte()
-            }
-        }
-        return QrCodes.decode(luminance, w, w, h).also { assertNotNull("QR not readable", it) }
-    }
+    private fun decode(bitmap: Bitmap, tag: String): String? =
+        readDrawnQr(bitmap, compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot).also { assertNotNull("QR not readable", it) }
 
     private fun idle(ms: Long) {
         var left = ms

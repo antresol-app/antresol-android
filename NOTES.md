@@ -422,11 +422,9 @@ Running log between milestones. Newest entries at the bottom.
 
 ### Tests
 - JVM: `TvSettingsTest` (subtitle language matching), `ComicTargetTest` (Continue page, series volume).
-- `TvLiveUiTest.musicAudiobookComicAndSettings` (live): Down from the nav into Home, Music page → album
-  (track list) → Play → Now Playing (lyrics) → nav chip; Books → audiobook (Resume, chapters) → Now Playing
-  (speed, sleep timer); comic volume → reader (page turn); Settings via the avatar → quality panel.
-  It restores audiobook and comic progress afterwards (the server's "updated" order of Currently Reading
-  still changes). Screenshots `tv/build/screenshots/2*.png`, `3*.png`.
+- `TvLiveUiTest.musicAndSettings` (live): Down from the nav into Home, Music page → album (track list) → Play →
+  Now Playing (lyrics) → nav chip; Settings from the gear → quality panel. It once went through Books too, which
+  the TV no longer shows. Screenshots `tv/build/screenshots/2*.png`, `3*.png`.
 - Verified locally: `ANTRESOL_TEST_SERVER=1 ./gradlew :core:test :tv:testDebugUnitTest` (all 3 live UI tests
   pass), `:mobile:testDebugUnitTest`, `assembleDebug`, `:tv:assembleRelease` (R8) and `:tv:lintDebug`.
 
@@ -2032,8 +2030,8 @@ test (`DataSaverSettingTest`). An app's looper is never emptied, so users are no
 
 - **Guard:** `TestAntresolTvApp` and `TestAntresolMobileApp` (Robolectric takes `Test<Application>` by its name, which is why the two application classes are `open`) call `restartComposeDelivery`
   (test-fixtures) before every test. `ComposeDeliveryTest` makes such a write in its first test; without the guard its second one fails after 60 s with that exception.
-- **Known and not mended:** `QrCodes.decode` does not read about 0.6 % of perfectly drawn setup codes (234 of 40 000), and `TvSetupUiTest.firstRunShowsTheSetupQrAndTheRemoteFallbacks` draws a random
-  one, so it fails with «QR not readable» about once in 170 runs. A camera's frames differ from each other, a test's picture does not.
+- `QrCodes.decode` does not read about 0.6 % of perfectly drawn setup codes (234 of 40 000). A camera's frames differ from each other, so the phone gets there; a test has one picture, so the
+  TV tests read it with `readDrawnQr`, which falls back to reading the code as a drawing.
 
 ## The avatar opens «Who's watching?»; a gear opens Settings (TV)
 

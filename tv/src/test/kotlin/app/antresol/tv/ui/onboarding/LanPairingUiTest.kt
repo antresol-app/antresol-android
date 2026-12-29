@@ -25,7 +25,6 @@ import app.antresol.core.model.Me
 import app.antresol.core.model.PairPoll
 import app.antresol.core.model.PairStart
 import app.antresol.core.pairing.PairingApi
-import app.antresol.core.pairing.QrCodes
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.InMemorySessionStore
 import app.antresol.core.session.SessionManager
@@ -254,21 +253,8 @@ class LanPairingUiTest {
         assertTrue(left)
     }
 
-    private fun decode(bitmap: Bitmap): String? {
-        val tag = compose.onNodeWithTag("pair-qr").fetchSemanticsNode().boundsInRoot
-        val left = tag.left.toInt()
-        val top = tag.top.toInt()
-        val w = tag.width.toInt()
-        val h = tag.height.toInt()
-        val luminance = ByteArray(w * h)
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val c = bitmap.getPixel(left + x, top + y)
-                luminance[y * w + x] = (((c shr 16 and 0xff) * 299 + (c shr 8 and 0xff) * 587 + (c and 0xff) * 114) / 1000).toByte()
-            }
-        }
-        return QrCodes.decode(luminance, w, w, h)
-    }
+    private fun decode(bitmap: Bitmap): String? =
+        readDrawnQr(bitmap, compose.onNodeWithTag("pair-qr").fetchSemanticsNode().boundsInRoot)
 
     private fun idle(ms: Long) {
         var left = ms

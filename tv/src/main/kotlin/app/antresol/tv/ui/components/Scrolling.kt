@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /**
  * D-pad scrolling that keeps the focused element inside a comfortable zone instead of flush with an
@@ -33,16 +34,23 @@ private class ZoneBringIntoViewSpec(
     }
 }
 
-/** Vertical lists of shelves: the focused card keeps [leadingFraction] of the height above it. */
+/**
+ * Under the artwork of a focused card: its caption at its longest (title, second line, badges), clear of the edge a TV may
+ * cut off.
+ */
+val CaptionRoom = 67.dp + OverscanV
+
+/** Vertical lists of shelves: the focused card keeps [leadingFraction] of the height above it and [trailing] below it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VerticalShelfScrolling(
     leadingFraction: Float = 0.16f,
-    trailingFraction: Float = 0.12f,
+    trailing: Dp = CaptionRoom,
     content: @Composable () -> Unit,
 ) {
-    val spec = remember(leadingFraction, trailingFraction) {
-        ZoneBringIntoViewSpec({ it * leadingFraction }, { it * trailingFraction })
+    val trailingPx = with(LocalDensity.current) { trailing.toPx() }
+    val spec = remember(leadingFraction, trailingPx) {
+        ZoneBringIntoViewSpec({ it * leadingFraction }, { trailingPx })
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }

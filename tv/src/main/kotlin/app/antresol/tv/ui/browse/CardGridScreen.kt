@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -54,6 +55,7 @@ import app.antresol.core.model.Card
 import app.antresol.core.model.CatalogItem
 import app.antresol.core.ways.AddonCatalog
 import app.antresol.core.ways.WayPlayback
+import app.antresol.tv.ui.components.CaptionRoom
 import app.antresol.tv.ui.components.CardShape
 import app.antresol.tv.ui.components.CardSizes
 import app.antresol.tv.ui.components.ErrorView
@@ -229,10 +231,10 @@ fun CardGridScreen(
         selected != null -> remember(selected, found?.items) { found?.items.orEmpty().map { catalogKey(selected, it) } }
         else -> (state as? LoadState.Ready)?.value?.cards.let { cards -> remember(cards) { cards.orEmpty().map(::gridKey) } }
     }
-    val rows = rememberGridRows(gridState, focus, cardKeys)
+    val rows = rememberGridRows(gridState, focus, cardKeys, aspect = (if (selected != null) CardShape.Poster else source.shape).aspect)
 
     Box(Modifier.fillMaxSize()) {
-    VerticalShelfScrolling(leadingFraction = GridLeading, trailingFraction = GridTrailing) {
+    VerticalShelfScrolling(leadingFraction = GridLeading) {
         LazyVerticalGrid(
             columns = GridCells.FixedSize(cardWidth),
             state = gridState,
@@ -406,14 +408,15 @@ fun CardGridScreen(
     }
 }
 
-/** The zone of the grid the focused card is kept in: this much of its height is left above it and below it. */
+/** The zone of the grid the focused card is kept in: this much of its height is left above it, and [CaptionRoom] below it. */
 private const val GridLeading = 0.12f
-private const val GridTrailing = 0.14f
 
 @Composable
-private fun rememberGridRows(grid: LazyGridState, focus: FocusMemory, keys: List<String>): GridRows {
+private fun rememberGridRows(grid: LazyGridState, focus: FocusMemory, keys: List<String>, aspect: Float): GridRows {
     val rows = remember(grid, focus) { GridRows(grid, focus) }
     rows.keys = keys
+    rows.aspect = aspect
+    rows.captionRoom = with(LocalDensity.current) { CaptionRoom.toPx() }
     rows.scope = rememberCoroutineScope()
     rows.steps = rememberHeldSteps(rows::move)
     return rows
@@ -427,6 +430,10 @@ private fun rememberGridRows(grid: LazyGridState, focus: FocusMemory, keys: List
 private class GridRows(private val grid: LazyGridState, private val focus: FocusMemory) {
     /** The cards' keys in order; card 0 is the grid's item 1, after the header. */
     var keys: List<String> = emptyList()
+
+    /** The width of the cards' artwork over its height, and the room under it, in pixels. */
+    var aspect = AntresolMotion.POSTER_ASPECT
+    var captionRoom = 0f
     lateinit var steps: HeldSteps
     lateinit var scope: CoroutineScope
     private var held = false
@@ -487,8 +494,8 @@ private class GridRows(private val grid: LazyGridState, private val focus: Focus
         val height = info.viewportSize.height
         val top = item.offset.y - info.viewportStartOffset + moved
         // The caption is under the focused artwork, in the room the zone leaves.
-        val artwork = item.size.width / AntresolMotion.POSTER_ASPECT
-        val end = height * (1 - GridTrailing)
+        val artwork = item.size.width / aspect
+        val end = height - captionRoom
         val start = height * GridLeading
         return if (top < start) top - start else (top + minOf(artwork, end - start) - end).coerceAtLeast(0f)
     }

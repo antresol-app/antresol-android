@@ -703,6 +703,26 @@ class TvShellUiTest {
         assertTrue("the New Releases shelf (its card in the library) was not shown", trackedShown)
     }
 
+    /** The caption of the focused card is inside the margin a TV may cut off, on every shelf that scrolls. */
+    @Test
+    fun theCaptionOfTheFocusedCardIsClearOfTheScreensEdge() {
+        val height = compose.activity.window.decorView.height
+        var measured = 0
+        repeat(6) {
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            settleImages()
+            val card = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+            // Under the card, in its own column: the title, the second line, the badges.
+            val caption = compose.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true)
+                .fetchSemanticsNodes().map { it.boundsInRoot }
+                .filter { it.height > 0 && it.left >= card.left - 1 && it.right <= card.right + 1 && it.top >= card.bottom && it.top <= card.bottom + height * 67f / 540f }
+            val bottom = caption.maxOfOrNull { it.bottom } ?: return@repeat
+            measured++
+            assertTrue("card $card, its caption ends at $bottom of $height", bottom <= height * 513.5f / 540f)
+        }
+        assertTrue("no caption was measured", measured > 2)
+    }
+
     /**
      * Focus selects in the top navigation: resting on a tab opens it (focus staying on the tab), passing over tabs
      * opens none of the ones passed. Only the focused element is white: the current page's selected sort pill is grey

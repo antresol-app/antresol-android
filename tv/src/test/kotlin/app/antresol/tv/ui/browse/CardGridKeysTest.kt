@@ -42,18 +42,18 @@ class CardGridKeysTest {
     private val cards get() = hasClickAction() and hasText("Film ", substring = true)
 
     /** The grid of [count] films, with focus on film 3 (the third column). */
-    private fun show(count: Int = 60) {
+    private fun show(count: Int = 60, kind: GridKind = GridKind.Movies) {
         val films = (1..count).joinToString(",") { """{"id":$it,"kind":"movie","title":"Film $it","year":2000}""" }
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse =
-                if (request.path.orEmpty().startsWith("/api/items")) {
+                if (request.path.orEmpty().let { it.startsWith("/api/items") || it.startsWith("/api/music/albums") }) {
                     MockResponse().setHeader("Content-Type", "application/json").setBody("""{"items":[$films],"total":$count}""")
                 } else {
                     MockResponse().setResponseCode(404)
                 }
         }
         server.start()
-        val viewModel = CardGridViewModel(AntresolClient(server.url("/").toString()), GridSource(GridKind.Movies)) { "$it" }
+        val viewModel = CardGridViewModel(AntresolClient(server.url("/").toString()), GridSource(kind)) { "$it" }
         compose.setContent {
             AntresolTvTheme { CardGridScreen("Movies", viewModel, onOpen = {}, onScrolledToTop = {}, canTakeFocus = { true }) }
         }
@@ -141,6 +141,30 @@ class CardGridKeysTest {
             assertEquals("$apart ms apart", 3, focused())
             assertWhole("held up, $apart ms apart")
         }
+    }
+
+    /** Square covers are shorter than posters: a held key leaves a row where presses do, not half a card higher. */
+    @Test
+    fun aHeldKeyLeavesAnAlbumWhereAPressDoes() {
+        show(kind = GridKind.Albums)
+        val rows = 5
+        repeat(rows) { step(KeyEvent.KEYCODE_DPAD_DOWN) }
+        val pressed = focusedNode()!!.boundsInRoot
+        val album = focused()
+        repeat(rows) { step(KeyEvent.KEYCODE_DPAD_UP) }
+        compose.mainClock.autoAdvance = false
+        for (i in 0 until rows) {
+            compose.runOnUiThread { send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, i) }
+            compose.mainClock.advanceTimeBy(50)
+        }
+        // Still held: the place the row was put at by the last repeat, before the release looks at it again.
+        val held = focusedNode()!!.boundsInRoot
+        compose.runOnUiThread { send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0) }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(album, focused())
+        assertEquals("held", pressed.top, held.top, 4f)
+        assertEquals("released", pressed.top, focusedNode()!!.boundsInRoot.top, 4f)
     }
 
     @Test

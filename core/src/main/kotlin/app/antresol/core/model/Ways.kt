@@ -193,7 +193,7 @@ data class WayTitle(
     val libraryItemId: Long? = null,
 )
 
-/** Body of `POST x/app/step`. */
+/** Body of `POST x/app/step`: a question that changes nothing (the choice itself is `POST x/app/run`), so the kept Home stays. */
 @Serializable
 data class StepRequest(
     val way: String,

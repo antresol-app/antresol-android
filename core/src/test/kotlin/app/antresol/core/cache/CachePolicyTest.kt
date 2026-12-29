@@ -45,6 +45,7 @@ class CachePolicyTest {
         assertEquals(Change(items = setOf(5)), CachePolicy.change("PUT", "api/items/5/track-prefs"))
         assertEquals(Change(home = true, items = setOf(5)), CachePolicy.change("DELETE", "api/watchlist/5"))
         assertEquals(Change(home = true), CachePolicy.change("PUT", "api/addons/x/x/app/progress"))
+        assertEquals(Change(home = true), CachePolicy.change("POST", "api/addons/x/x/app/run"))
         assertEquals(Change(home = true), CachePolicy.change("PUT", "api/play/input/abc/progress"))
         assertEquals(Change(musicHome = true), CachePolicy.change("POST", "api/music/plays"))
         assertEquals(Change(music = true), CachePolicy.change("POST", "api/music/star/3"))
@@ -52,7 +53,8 @@ class CachePolicyTest {
             "PUT api/me/ui-language", "POST api/play/5", "POST api/play/input/abc", "PUT api/hls/abc", "DELETE api/hls/abc",
             "POST api/auth/token", "POST api/auth/media-key", "PUT api/me/playback-prefs/auto-skip", "PATCH api/me/device",
             "DELETE api/me/devices/4", "PUT api/channels/last", "POST api/channels/opened", "POST api/logout",
-            "GET api/home", "POST api/title/movie/603/offers", "POST api/addons/x/x/app/catalog/open",
+            "GET api/home", "POST api/title/movie/603/offers", "POST api/addons/x/x/app/catalog/open", "POST api/addons/x/x/app/step",
+            "POST api/trailers/abc/play",
         ).forEach { val (m, p) = it.split(' '); assertNull(it, CachePolicy.change(m, p)) }
         listOf("PUT api/me/devices/current/history", "POST api/me/managed", "POST api/requests", "POST api/requests/3/approve")
             .forEach { val (m, p) = it.split(' '); assertEquals(it, Change.ALL, CachePolicy.change(m, p)) }

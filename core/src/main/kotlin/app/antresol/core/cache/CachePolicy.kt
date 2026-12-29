@@ -110,7 +110,7 @@ object CachePolicy {
     /** Calls that change nothing a kept answer shows: playback plumbing, sign-in, the device's own report, channels… */
     private val UNTOUCHED = listOf(
         "api/hls/", "api/auth/", "api/channels/", "api/files/", "api/sendto", "api/logout", "api/annotations/",
-        "api/me/playback-prefs", "api/me/ui-language",
+        "api/me/playback-prefs", "api/me/ui-language", "api/trailers/",
     )
 
     /**
@@ -119,7 +119,7 @@ object CachePolicy {
      * - the item's own track choices: what shows X (not Home);
      * - an addon's or an input's place of a title off the library, a title's adoption: Home;
      * - the interface language: nothing (answers are kept per language, `me` is not kept);
-     * - play sessions, playback preferences, sign-in, the device's platform, channels: nothing;
+     * - play sessions, trailers, playback preferences, sign-in, the device's platform, channels: nothing;
      * - music: music's Home for a play, all of music for a star or a playlist;
      * - any other write (a request, a managed history, this device's history…): the whole profile.
      */
@@ -133,6 +133,8 @@ object CachePolicy {
         if (parts.size == 4 && parts[0] == "title" && parts[3] == "offers") return null
         // So is what a title of an addon's catalogue opens.
         if (parts.size == 6 && parts[0] == "addons" && parts[4] == "catalog" && parts[5] == "open") return null
+        // And one step of an addon's choice; what is chosen is sent by `x/app/run`, which changes Home.
+        if (parts.size == 5 && parts[0] == "addons" && parts[2] == "x" && parts[3] == "app" && parts[4] == "step") return null
         val id = parts.getOrNull(1)?.toLongOrNull()
         return when (parts[0]) {
             // `api/play/{fileId}` opens a play session; `api/play/input/{id}` too, its `progress` is a place off the library.

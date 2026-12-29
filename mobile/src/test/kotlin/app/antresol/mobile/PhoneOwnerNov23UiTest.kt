@@ -109,7 +109,7 @@ abstract class PhoneOwnerNov23Base {
         }
         // The main button says the whole word, with the episode.
         val label = textLayouts("detail-play").single().layoutInput.text.text
-        assertTrue(label, label.endsWith("S1 E2"))
+        assertTrue(label, label.endsWith(if (lang == "ru") "С1 Э2" else "S1 E2"))
         assertTrue(label, label.startsWith(if (lang == "ru") "Продолжить" else "Resume"))
     }
 

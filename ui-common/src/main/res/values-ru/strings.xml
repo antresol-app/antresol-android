@@ -141,8 +141,8 @@
     <string name="episode_view_tmdb">Как в TMDB</string>
     <string name="detail_season_on_tmdb">Сезон %1$d в TMDB</string>
     <!-- Detail actions and player -->
-    <string name="detail_play_episode">Смотреть S%1$d E%2$d</string>
-    <string name="detail_resume_episode">Продолжить S%1$d E%2$d</string>
+    <string name="detail_play_episode">Смотреть С%1$d Э%2$d</string>
+    <string name="detail_resume_episode">Продолжить С%1$d Э%2$d</string>
     <string name="detail_episode_title">%1$d. %2$s</string>
     <string name="detail_watched">Просмотрено</string>
     <string name="detail_in_watchlist">В «Буду смотреть»</string>
@@ -311,7 +311,7 @@
     <string name="tv_path_source">Источник %1$d из %2$d</string>
     <string name="tv_no_supported_audio">У канала нет поддерживаемого звука</string>
     <!-- Способы аддонов сервера (их названия, шаги и ответы — слова сервера) -->
-    <string name="way_episode_code">S%1$d · E%2$d</string>
+    <string name="way_episode_code">С%1$d · Э%2$d</string>
     <string name="way_watch_title">Смотреть</string>
     <string name="way_more">Другие способы посмотреть</string>
     <string name="way_hold_hint">Удерживайте способ, чтобы выбрать вручную</string>

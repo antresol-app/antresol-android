@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -30,6 +32,7 @@ import app.antresol.ui.components.Badge
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.trailers.trailerLabel
 
 /** The trailer chooser of a detail page with several trailers: one row per trailer, best first. */
@@ -41,13 +44,13 @@ fun TrailerSheet(trailers: List<Trailer>, onDismiss: () -> Unit, onOpen: (Traile
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(bottom = AntresolSpacing.l)) {
             Text(
                 stringResource(UiR.string.trailer_choose),
                 style = Antresol.typography.sectionTitle,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.s),
             )
             trailers.forEachIndexed { index, trailer ->
                 Row(
@@ -55,7 +58,7 @@ fun TrailerSheet(trailers: List<Trailer>, onDismiss: () -> Unit, onOpen: (Traile
                         .fillMaxWidth()
                         .focusClickable(AntresolShapes.control) { onOpen(trailer) }
                         .testTag("trailer-$index")
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = AntresolSpacing.xl, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

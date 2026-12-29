@@ -1,5 +1,7 @@
 package app.antresol.mobile.ui.shell
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import app.antresol.mobile.ui.LocalMediaUrls
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +39,7 @@ import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /** The avatar's sheet: who is signed in where, Settings, Switch Profile, Change Server and Sign Out. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,11 +62,11 @@ fun AccountSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(bottom = AntresolSpacing.l)) {
             Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -79,7 +82,7 @@ fun AccountSheet(
                     Text(role, style = Antresol.typography.caption)
                 }
             }
-            HorizontalDivider(color = AntresolColors.Hairline, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = AntresolColors.Hairline, modifier = Modifier.padding(vertical = AntresolSpacing.s))
             onMyRequests?.let { SheetAction(AntresolIcons.Send, stringResource(UiR.string.requests_mine), AntresolColors.Label, it, "account-my-requests") }
             onRequests?.let {
                 val label = stringResource(UiR.string.requests_title)
@@ -106,7 +109,7 @@ private fun SheetAction(icon: ImageVector, label: String, color: Color, onClick:
             .fillMaxWidth()
             .focusClickable(AntresolShapes.control, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = AntresolSpacing.xl, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

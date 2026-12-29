@@ -83,7 +83,7 @@ internal fun InviteSheet(model: TogetherInviteModel, onDismiss: () -> Unit, onCa
         modifier = Modifier.testTag("together-sheet"),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         InviteRow(model, onCalled, Modifier.windowInsetsPadding(WindowInsets.navigationBars))
     }

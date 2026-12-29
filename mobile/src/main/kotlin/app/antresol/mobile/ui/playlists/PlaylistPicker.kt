@@ -49,6 +49,7 @@ import app.antresol.mobile.ui.components.GlassTextField
 import app.antresol.mobile.ui.components.MobileIcons
 import app.antresol.mobile.ui.components.focusClickable
 import app.antresol.ui.load
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.userMessage
 import app.antresol.ui.R
 import app.antresol.ui.theme.Antresol
@@ -135,27 +136,27 @@ fun PlaylistPickerHost(picker: PlaylistPicker, snackbar: SnackbarHostState) {
         onDismissRequest = picker::dismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 16.dp),
+                .padding(bottom = AntresolSpacing.l),
         ) {
             Text(
                 stringResource(R.string.playlist_add),
                 style = Antresol.typography.sectionTitle,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.s),
             )
             SheetRow(MobileIcons.Plus, stringResource(R.string.playlist_new), tag = "playlist-new") { naming = true }
             when (val state = picker.playlists) {
-                LoadState.Loading -> Text(stringResource(R.string.state_loading), style = Antresol.typography.caption, modifier = Modifier.padding(20.dp))
+                LoadState.Loading -> Text(stringResource(R.string.state_loading), style = Antresol.typography.caption, modifier = Modifier.padding(AntresolSpacing.xl))
                 is LoadState.Failed -> Text(
                     state.error.userMessage(LocalContext.current.resources),
                     style = Antresol.typography.caption,
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(AntresolSpacing.xl),
                 )
                 is LoadState.Ready -> state.value.forEach { playlist ->
                     SheetRow(
@@ -188,7 +189,7 @@ private fun SheetRow(icon: ImageVector, label: String, detail: String? = null, t
             .fillMaxWidth()
             .focusClickable(AntresolShapes.control, onClick = onClick)
             .testTag(tag)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -211,7 +212,7 @@ fun PlaylistNameSheet(title: String, confirm: String, onConfirm: (String) -> Uni
             value = name,
             onValueChange = { name = it },
             placeholder = stringResource(R.string.playlist_name),
-            modifier = Modifier.padding(horizontal = 20.dp).testTag("playlist-name"),
+            modifier = Modifier.padding(horizontal = AntresolSpacing.xl).testTag("playlist-name"),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(name) }),
         )
@@ -224,7 +225,7 @@ fun PlaylistNameSheet(title: String, confirm: String, onConfirm: (String) -> Uni
 @Composable
 fun ConfirmSheet(title: String, message: String, confirm: String, confirmTag: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ActionSheet(title = title, onDismiss = onDismiss) {
-        Text(message, style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary), modifier = Modifier.padding(horizontal = 20.dp))
+        Text(message, style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary), modifier = Modifier.padding(horizontal = AntresolSpacing.xl))
         SheetButtons(confirm = confirm, confirmColor = AntresolColors.Red, confirmTag = confirmTag, onConfirm = onConfirm, onDismiss = onDismiss)
     }
 }
@@ -236,13 +237,13 @@ private fun ActionSheet(title: String, onDismiss: () -> Unit, content: @Composab
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).imePadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).imePadding().verticalScroll(rememberScrollState()).padding(bottom = AntresolSpacing.l),
+            verticalArrangement = Arrangement.spacedBy(AntresolSpacing.m),
         ) {
-            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = AntresolSpacing.xl))
             content()
         }
     }
@@ -257,7 +258,7 @@ private fun SheetButtons(
     confirmEnabled: Boolean = true,
     confirmColor: androidx.compose.ui.graphics.Color = AntresolColors.Accent,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = AntresolSpacing.m), horizontalArrangement = Arrangement.End) {
         TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = AntresolColors.Label) }
         TextButton(onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.testTag(confirmTag)) {
             Text(confirm, color = if (confirmEnabled) confirmColor else AntresolColors.LabelTertiary)

@@ -52,6 +52,7 @@ import app.antresol.core.ways.OfferRow
 import app.antresol.core.ways.WayInstead
 import app.antresol.mobile.ui.components.GlassPillButton
 import app.antresol.mobile.ui.components.PrimaryPillButton
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.ways.OfferTexts
 import app.antresol.ui.ways.rememberHeldRows
 import app.antresol.core.ways.WayPicker
@@ -87,9 +88,9 @@ fun WaysSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp).testTag("ways-sheet")) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(bottom = AntresolSpacing.l).testTag("ways-sheet")) {
             Text(
                 stringResource(UiR.string.way_watch_title),
                 style = Antresol.typography.sectionTitle,
@@ -149,7 +150,7 @@ fun OffersSheet(state: BestOfferState, onPick: (OfferRow) -> Unit, onOther: () -
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
             Modifier
@@ -236,7 +237,7 @@ fun WayStepSheet(picker: WayPicker, onChoose: (StepRow) -> Unit, onBack: () -> U
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
             Modifier
@@ -369,7 +370,7 @@ fun KeepMenuSheet(way: AddonWay, state: WayState?, onCancel: () -> Unit, onDismi
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp).testTag("way-keep-menu")) {
             Text(way.label, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

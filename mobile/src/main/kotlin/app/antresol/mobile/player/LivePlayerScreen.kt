@@ -693,7 +693,7 @@ internal fun LiveTrackSheet(sections: List<TrackSection>, onDismiss: () -> Unit)
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         val scroll = rememberScrollState()
         var selectedTop by remember { mutableIntStateOf(-1) }

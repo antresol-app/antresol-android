@@ -270,7 +270,7 @@ private fun PlayingLayer(
                 modifier = Modifier
                     .align(if (direction < 0) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(horizontal = 64.dp)
-                    .background(AntresolColors.Glass.copy(alpha = 0.6f), AntresolShapes.pill)
+                    .background(AntresolColors.GlassOverVideo, AntresolShapes.pill)
                     .padding(horizontal = 20.dp, vertical = 10.dp),
             )
         }
@@ -566,7 +566,7 @@ private fun UpNextPanel(phase: PlayerPhase.UpNext, onPlayNow: () -> Unit, onCanc
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, AntresolColors.ScrimEdge)))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(24.dp),
         contentAlignment = Alignment.BottomEnd,
@@ -605,7 +605,7 @@ internal fun PlayerMenuSheet(content: PlayerMenuContent, onDismiss: () -> Unit) 
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(content.title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

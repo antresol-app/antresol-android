@@ -9,7 +9,12 @@ object AntresolShapes {
     val card = RoundedCornerShape(12.dp)
     val smallCard = RoundedCornerShape(10.dp)
     val control = RoundedCornerShape(12.dp)
+
+    /** Panels that float, and the artwork of Now Playing. */
     val sheet = RoundedCornerShape(20.dp)
+
+    /** A sheet that stands on the bottom edge of the screen: square corners there. */
+    val bottomSheet = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val pill = RoundedCornerShape(percent = 50)
     val badge = RoundedCornerShape(6.dp)
     val smallLogo = RoundedCornerShape(4.dp)

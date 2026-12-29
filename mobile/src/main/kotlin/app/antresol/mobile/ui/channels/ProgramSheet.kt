@@ -55,7 +55,7 @@ fun ProgramSheet(pick: GuidePick, nowMs: Long, onWatch: () -> Unit, onToggleFavo
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
             Modifier

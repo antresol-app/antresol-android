@@ -32,11 +32,23 @@ object AntresolColors {
     val GlassLight = Color(0xFF282830).copy(alpha = 0.60f)
     val GlassBorder = Color(0x14FFFFFF)
 
+    /** The round buttons and pills over a playing video, which shows through. */
+    val GlassOverVideo = Glass.copy(alpha = 0.6f)
+
+    /** The floating bars of the phone: near opaque, since nothing blurs what is behind them. */
+    val BarGlass = BackgroundElevated.copy(alpha = 0.97f)
+
+    /** The part of a slider's track that is not filled. */
+    val SliderTrack = Label.copy(alpha = 0.25f)
+
     /** Behind video, comic and book pages: the screen around the picture. */
     val Letterbox = Color(0xFF000000)
 
     /** Darkens artwork and video under text and panels; used with an alpha. */
     val Scrim = Color(0xFF000000)
+
+    /** The dark end of the gradient under a title or a slider laid over a page, artwork or video. */
+    val ScrimEdge = Scrim.copy(alpha = 0.85f)
 
     /** Pure white on artwork, generated tiles, switches and subtitles. */
     val OnMedia = Color(0xFFFFFFFF)

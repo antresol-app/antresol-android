@@ -2033,6 +2033,16 @@ test (`DataSaverSettingTest`). An app's looper is never emptied, so users are no
 - `QrCodes.decode` does not read about 0.6 % of perfectly drawn setup codes (234 of 40 000). A camera's frames differ from each other, so the phone gets there; a test has one picture, so the
   TV tests read it with `readDrawnQr`, which falls back to reading the code as a drawing.
 
+## UI tests wait for the server, not for the clock (29 December)
+
+The UI tests' `settle()` slept 20 × 50 ms and `key()` 150 ms per press, whatever the screen was doing: more than half of the time of the TV's UI tests, which are what a CI run waits for. The helpers
+were also copied into every test file. `UiDriver` (test-fixtures) now has `settle`, `key`, `press`, `runFor` and `shot`; a test keeps one-line helpers over it.
+
+- A step ends when the fake server has answered nothing for 20 ms (`FakeServer.quietForMs`) and no coroutine worker runs, and after the old time at the latest: a busy machine, or an answer a test
+  holds back on purpose, waits as long as before. The looper and the frame clock move as far as before.
+- The helpers that differ on purpose (`waitFor` with its own failure picture, `hold`'s 50 ms key repeat, the pairing tests' `settle`) stay in their files.
+- Times of the 18 changed TV classes: 658 s before, 289 s after (308 s with 4 `yes` processes beside it); of the 10 phone classes: 192 s and 93 s.
+
 ## The avatar opens «Who's watching?»; a gear opens Settings (TV)
 
 `TopNav` has two controls at its right end: the gear (`AntresolIcons.Settings`, `nav_settings`) opens `SettingsRoute`, and the avatar

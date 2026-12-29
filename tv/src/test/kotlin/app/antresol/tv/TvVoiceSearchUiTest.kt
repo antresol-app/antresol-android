@@ -4,8 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ResolveInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -25,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.ui.shell.MainShell
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -37,7 +36,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -51,7 +49,7 @@ abstract class TvVoiceSearchBase {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     protected abstract val lang: String
     private val label get() = if (lang == "ru") "Голосовой поиск" else "Voice search"
@@ -197,40 +195,11 @@ abstract class TvVoiceSearchBase {
 
     // region Helpers
 
-    private fun runFor(ms: Long) {
-        var left = ms
-        while (left > 0) {
-            Thread.sleep(8)
-            ShadowLooper.idleMainLooper()
-            compose.mainClock.advanceTimeBy(16)
-            left -= 16
-        }
-        ShadowLooper.idleMainLooper()
-    }
+    private fun runFor(ms: Long) = ui.runFor(ms)
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
+    private fun key(code: Int) = ui.key(code)
 
-    private fun key(code: Int) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
-
-    private fun settle() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
+    private fun settle() = ui.settle()
 
     /** Waits for [condition] on something the app does off the main thread, on the rule's own loop (it moves the test clock). */
     private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean) {
@@ -249,13 +218,7 @@ abstract class TvVoiceSearchBase {
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) = waitUntil(timeoutMs) { exists(matcher) }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 }

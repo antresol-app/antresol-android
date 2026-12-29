@@ -1,7 +1,5 @@
 package app.antresol.tv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.fixtures.runOnMainLooper
 import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.root.AntresolTvRoot
@@ -36,7 +35,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -59,7 +57,7 @@ class TvShellUiTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     @Before
     fun setUp() {
@@ -864,23 +862,9 @@ class TvShellUiTest {
     }
 
     /** Runs the clock and the main looper for [ms] in 16 ms frames, letting network answers arrive. */
-    private fun runFor(ms: Long) {
-        var left = ms
-        while (left > 0) {
-            Thread.sleep(8)
-            ShadowLooper.idleMainLooper()
-            compose.mainClock.advanceTimeBy(16)
-            left -= 16
-        }
-        ShadowLooper.idleMainLooper()
-    }
+    private fun runFor(ms: Long) = ui.runFor(ms)
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
+    private fun press(code: Int) = ui.press(code)
 
     /** Holds [code]: the first down, [repeats] long-press repeats about 50 ms apart, then the release. */
     private fun hold(code: Int, repeats: Int) {
@@ -909,15 +893,7 @@ class TvShellUiTest {
     }
 
     /** Lets Coil fetch and draw the artwork. */
-    private fun settleImages() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            // Frames, so Coil's crossfade runs to its end before a screenshot.
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
+    private fun settleImages() = ui.settle()
 
     /** The title of the focused card (artwork description or placeholder title). */
     private fun focusedTitle(): String {
@@ -927,13 +903,7 @@ class TvShellUiTest {
             ?: error("Focused node has no title: ${node.config}")
     }
 
-    private fun key(code: Int, times: Int = 1) = repeat(times) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int, times: Int = 1) = ui.key(code, times)
 
     /**
      * Something in the shell's page has focus (the nav, the gear and the avatar do not count): a TV without focus ignores
@@ -969,13 +939,7 @@ class TvShellUiTest {
         }
     }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 }

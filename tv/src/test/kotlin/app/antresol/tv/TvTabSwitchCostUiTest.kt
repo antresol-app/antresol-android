@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.ui.shell.MainShell
 import app.antresol.tv.ui.shell.TAB_RESET_MS
 import kotlinx.coroutines.runBlocking
@@ -42,6 +43,7 @@ class TvTabSwitchCostUiTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val fake = FakeServer()
+    private val ui = UiDriver(compose, fake)
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
 
     @Before
@@ -105,16 +107,7 @@ class TvTabSwitchCostUiTest {
         compose.waitForIdle()
     }
 
-    private fun key(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int) = ui.key(code)
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) {
         compose.waitUntil(timeoutMs) {

@@ -1,7 +1,5 @@
 package app.antresol.tv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
@@ -20,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.fixtures.FakeServer.FakeFamilyMember
 import app.antresol.fixtures.FakeServer.FakeOwnMark
 import app.antresol.tv.ui.shell.MainShell
@@ -33,7 +32,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -51,7 +49,7 @@ class TvOnlineHomeUiTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     private val episodes = FakeServer.EPISODE_IDS
 
@@ -281,40 +279,11 @@ class TvOnlineHomeUiTest {
 
     // region Driving the UI
 
-    private fun runFor(ms: Long) {
-        var left = ms
-        while (left > 0) {
-            Thread.sleep(8)
-            ShadowLooper.idleMainLooper()
-            compose.mainClock.advanceTimeBy(16)
-            left -= 16
-        }
-        ShadowLooper.idleMainLooper()
-    }
+    private fun runFor(ms: Long) = ui.runFor(ms)
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
+    private fun settle() = ui.settle()
 
-    private fun settle() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
-
-    private fun key(code: Int, times: Int = 1) = repeat(times) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int, times: Int = 1) = ui.key(code, times)
 
     private fun assertFocusedText(text: String) {
         waitFor(isFocused() and (hasText(text) or hasAnyDescendant(hasText(text))))
@@ -349,13 +318,7 @@ class TvOnlineHomeUiTest {
         }
     }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 }

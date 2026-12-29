@@ -1,7 +1,5 @@
 package app.antresol.mobile
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.mobile.ui.components.LocalPosterZoom
 import app.antresol.mobile.ui.search.SearchKeyboard
 import app.antresol.mobile.ui.shell.MainShell
@@ -40,7 +39,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 import java.net.URLDecoder
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -59,7 +57,7 @@ class PhoneCardsUiTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolMobileApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     private val first = "A very long clip title"
     private val link = "https://example.com/v?x=1&y=a+b%20#t=5"
@@ -314,13 +312,7 @@ class PhoneCardsUiTest {
         }
     }
 
-    private fun settle() {
-        repeat(25) {
-            Thread.sleep(40)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-        }
-        compose.waitForIdle()
-    }
+    private fun settle() = ui.settle(steps = 25, frames = false)
 
     private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean) {
         try {
@@ -342,11 +334,5 @@ class PhoneCardsUiTest {
         condition()
     }
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 }

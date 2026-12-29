@@ -1,7 +1,5 @@
 package app.antresol.tv.ui.player
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.fixtures.FakeServer.FakeFamilyMember
 import app.antresol.tv.AntresolTvApp
 import app.antresol.tv.AntresolTvTheme
@@ -38,7 +37,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -56,7 +54,7 @@ class FamilyResumePromptTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
     private val store = ViewModelStore()
     private var keys = 0
 
@@ -430,29 +428,9 @@ class FamilyResumePromptTest {
 
     // region Driving the UI
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
+    private fun settle() = ui.settle()
 
-    private fun settle() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
-
-    private fun key(code: Int, times: Int = 1) = repeat(times) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int, times: Int = 1) = ui.key(code, times)
 
     // The rule's own loop: it moves the test clock a frame at a time, and Compose navigates and starts what comes next
     // only on those frames (a bare looper loop stalls once the server's answer lands after the last key press settled).
@@ -483,13 +461,7 @@ class FamilyResumePromptTest {
         }
     }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 }

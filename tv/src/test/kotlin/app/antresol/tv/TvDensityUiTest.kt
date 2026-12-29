@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.ui.shell.MainShell
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -47,6 +48,7 @@ abstract class TvDensityBase(private val density: String) {
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
     private val shots = File(System.getenv("DENSITY_SHOTS_DIR") ?: "build/density-shots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake, shots)
 
     @Before
     fun setUp() {
@@ -113,25 +115,9 @@ abstract class TvDensityBase(private val density: String) {
         assertEquals("page height in canvas dp", 540f, page.height / scale, 1f)
     }
 
-    private fun settleImages() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
+    private fun settleImages() = ui.settle()
 
-    private fun key(code: Int, times: Int = 1) = repeat(times) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int, times: Int = 1) = ui.key(code, times)
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) {
         try {

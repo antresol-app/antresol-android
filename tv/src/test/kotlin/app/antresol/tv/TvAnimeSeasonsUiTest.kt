@@ -1,7 +1,5 @@
 package app.antresol.tv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
@@ -19,6 +17,7 @@ import app.antresol.core.model.Kind
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.ui.shell.MainShell
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -30,7 +29,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
@@ -47,7 +45,7 @@ class TvAnimeSeasonsUiTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     private fun start() {
         fake.animeSeasons = true
@@ -115,29 +113,9 @@ class TvAnimeSeasonsUiTest {
 
     // region Helpers
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
+    private fun settle() = ui.settle()
 
-    private fun settle() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
-
-    private fun key(code: Int) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int) = ui.key(code)
 
     private fun waitUntil(timeoutMs: Long = 15_000, condition: () -> Boolean) {
         try {
@@ -155,13 +133,7 @@ class TvAnimeSeasonsUiTest {
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) = waitUntil(timeoutMs) { exists(matcher) }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 }

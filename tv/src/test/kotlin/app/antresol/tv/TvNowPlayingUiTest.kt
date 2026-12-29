@@ -1,7 +1,5 @@
 package app.antresol.tv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -43,6 +41,7 @@ import app.antresol.core.model.Profile
 import app.antresol.core.model.Track
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.playback.SleepTimer
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.tv.ui.nowplaying.LyricsList
@@ -59,7 +58,6 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -78,7 +76,7 @@ class TvNowPlayingUiTest {
 
     private val fake = FakeServer()
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
-    private val shots = File("build/screenshots").apply { mkdirs() }
+    private val ui = UiDriver(compose, fake)
 
     private val title = "Morning Light (Extended Orchestral Version with the Whole Choir and a Very Long Subtitle)"
 
@@ -372,20 +370,7 @@ class TvNowPlayingUiTest {
         compose.waitForIdle()
     }
 
-    private fun press(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-    }
-
-    private fun key(code: Int, times: Int = 1) = repeat(times) {
-        press(code)
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int, times: Int = 1) = ui.key(code, times)
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) {
         try {
@@ -401,13 +386,7 @@ class TvNowPlayingUiTest {
         }
     }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File(shots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 
     // endregion
 

@@ -1,7 +1,5 @@
 package app.antresol.tv
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
@@ -19,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
+import app.antresol.fixtures.UiDriver
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.home.UpdateCardTags
 import app.antresol.ui.update.UpdateBanner
@@ -49,6 +48,7 @@ class TvUpdateHomeUiTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val fake = FakeServer()
+    private val ui = UiDriver(compose, fake)
     private val app get() = ApplicationProvider.getApplicationContext<AntresolTvApp>()
 
     @After
@@ -103,25 +103,9 @@ class TvUpdateHomeUiTest {
 
     private fun centre(r: DpRect) = (r.top.value + r.bottom.value) / 2
 
-    private fun key(code: Int) {
-        compose.runOnUiThread {
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
-            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
-        }
-        compose.waitForIdle()
-        Thread.sleep(150)
-        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-        compose.waitForIdle()
-    }
+    private fun key(code: Int) = ui.key(code)
 
-    private fun settle() {
-        repeat(20) {
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(50)
-        }
-        compose.waitForIdle()
-    }
+    private fun settle() = ui.settle()
 
     private fun waitFor(matcher: SemanticsMatcher, timeoutMs: Long = 10_000) {
         try {
@@ -137,11 +121,5 @@ class TvUpdateHomeUiTest {
         }
     }
 
-    private fun shot(name: String) {
-        if (compose.mainClock.autoAdvance) compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
-        File("build/screenshots").apply { mkdirs() }.resolve("$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = ui.shot(name)
 }

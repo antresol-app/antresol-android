@@ -376,9 +376,25 @@ class FakeServer {
 
     val baseUrl: String get() = server.url("/").toString().trimEnd('/')
 
+    private val answering = java.util.concurrent.atomic.AtomicInteger()
+    @Volatile private var answeredAt = System.nanoTime()
+
+    /** How long ago the last answer was given; 0 while one is being made. */
+    fun quietForMs(): Long = if (answering.get() > 0) 0 else (System.nanoTime() - answeredAt) / 1_000_000
+
     fun start() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                answering.incrementAndGet()
+                try {
+                    return answer(request)
+                } finally {
+                    answeredAt = System.nanoTime()
+                    answering.decrementAndGet()
+                }
+            }
+
+            private fun answer(request: RecordedRequest): MockResponse {
                 val path = request.path.orEmpty()
                 requests += "${request.method} $path"
                 if (path == "/api/auth/token" || path == "/api/me/device") {

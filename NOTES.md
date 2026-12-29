@@ -1947,6 +1947,10 @@ Owner's projector: pause a film, the system screensaver starts, resume: sound an
 - The screen-on flag is off while paused (`rememberKeepScreenOn`), so the screensaver may start then; it never starts while a video plays.
 - Tests: `VideoRenderersTest` (Robolectric with Media3's `ShadowMediaCodecConfig`: a paused video whose surface changes gets a second decoder; ExoPlayer's own
   renderers keep one).
+- A file played as it is (no transcode) has no stream to reopen on return, and the new decoder would start at the next key frame of what the player has
+  not read yet: the picture seconds ahead of the place, sound at the place. `VideoPlayerViewModel.onForeground` seeks a millisecond back: ExoPlayer
+  ignores a seek to the very millisecond it stands at (`ExoPlayerImplInternal.seekToInternal`), so seeking to `currentPosition` does nothing (seen on
+  an emulator, 29.12: picture at 60 s, place at 52 s). `BackgroundReturnTest` asks for a seek that moves.
 
 ## TV Now Playing: layout, lyrics, focus (round 25.11)
 
@@ -2461,3 +2465,10 @@ comic is read (`comic_unavailable`) and has no «Семья» line, as nobody's 
 Read» and its volumes; a volume, which cannot be wanted, has «All Volumes» (`action/series`), so the focus has somewhere to be.
 Test: `TvComicPageUiTest`. The store's TV posters lost «Books»; the other TV captures still show the old «Books» tab in the
 navigation and want taking again.
+
+## Pull to refresh takes only a finger's scroll (29 December)
+
+Compose reports the scroll that brings a focused control into view as `NestedScrollSource.UserInput` (`ContentInViewNode`). At the top of a page the
+list cannot take it, material3's pull-to-refresh counts the rest as a pull that nobody lets go of, and the sign stays on the page: seen on Home after a
+sign-in submitted with a keyboard's Enter (and reported after the player). `RefreshBox` keeps the leftover unless a pointer is down. It also puts the
+sign away after every pull, as material3 only does when `refreshing` changes. `RefreshBoxTest`.

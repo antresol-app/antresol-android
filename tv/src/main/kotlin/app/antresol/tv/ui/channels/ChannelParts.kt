@@ -1,11 +1,10 @@
 package app.antresol.tv.ui.channels
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,7 +12,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -34,22 +35,23 @@ import app.antresol.ui.theme.AntresolShapes
 
 /** A live progress capsule in [color] on a translucent track of it (readable on white focus too). */
 @Composable
-fun LiveProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
-    Box(
+fun LiveProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier) = LiveProgressBar(fraction, modifier) { color }
+
+/** The same with a [color] read when drawing: focus does not compose a list row again. */
+@Composable
+fun LiveProgressBar(fraction: Float, modifier: Modifier = Modifier, color: () -> Color) {
+    Spacer(
         modifier
             .fillMaxWidth()
             .height(3.dp)
-            .clip(AntresolShapes.pill)
-            .background(color.copy(alpha = 0.25f)),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .height(3.dp)
-                .clip(AntresolShapes.pill)
-                .background(color),
-        )
-    }
+            .drawBehind {
+                val ink = color()
+                val round = CornerRadius(size.height / 2)
+                drawRoundRect(ink.copy(alpha = 0.25f), cornerRadius = round)
+                val done = size.width * fraction.coerceIn(0f, 1f)
+                if (done > 0f) drawRoundRect(ink, size = Size(done, size.height), cornerRadius = round)
+            },
+    )
 }
 
 /** The small star after a favourite channel's name. */

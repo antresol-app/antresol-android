@@ -13,7 +13,6 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,15 +20,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.antresol.ui.image.AntresolImageLoader
+import app.antresol.ui.components.tileImage
 import app.antresol.ui.theme.AntresolShapes
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
+import androidx.compose.ui.graphics.RectangleShape
 
 /** A logo box is 3:2, the shape most channel logos are drawn for. */
 const val CHANNEL_LOGO_ASPECT = 3f / 2f
@@ -111,20 +107,13 @@ fun ChannelLogo(
         }
         return
     }
-    Box(modifier.size(width = height * CHANNEL_LOGO_ASPECT, height = height).testTag("channel-logo")) {
-        val context = LocalContext.current
-        // A logo is drawn as it is, never as the server's smaller JPEG copy (it would get a background).
-        val request = remember(current, context) {
-            ImageRequest.Builder(context).data(current).setParameter(AntresolImageLoader.TRANSPARENT, true, memoryCacheKey = null).build()
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            onError = { failed++ },
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+    // A logo is drawn as it is, never as the server's smaller JPEG copy (it would get a background).
+    Spacer(
+        modifier
+            .size(width = height * CHANNEL_LOGO_ASPECT, height = height)
+            .testTag("channel-logo")
+            .tileImage(current, RectangleShape, transparent = true, crop = false, onFailed = { failed++ }),
+    )
 }
 
 /** The generated tile of a channel without a logo: its colour and its initials in white. */

@@ -1825,6 +1825,27 @@ How to make the profiles again (after big UI changes):
 
 Profiles: lines naming kotlinx CoroutineScheduler idle-worker stack methods (their names hold a word) are dropped after generation, as the public gate refuses that word; they only cover a coroutine idle path.
 
+## Held lists on a slow TV (29 December)
+
+A real 32-bit TV box, compiled with the profile (`speed` was no faster): a held Down made 5-7 fps in the poster grid, 14-26 in
+the channel list. Its trace: 82 % of the grid's main-thread time lies between frames, in `compose:lazy:prefetch` (the next row's
+cards, 70-86 ms a row); the channel list's «Record View#draw» is mostly the new row, composed and measured inside it.
+
+What a card spent, by leaving its parts out on an emulator: `AsyncImage` about 40 % of the preparation (its request also starts
+on the main thread), tv-material's `Surface` and the badges about 15 % each, the caption less. So tiles have their own:
+- `Modifier.tileImage` (ui-common): the picture drawn by one modifier; found in the memory cache at once, else looked up and loaded
+  off the main thread. `ChannelLogo` uses it too.
+- `TileSurface` (tv): focus, OK, held OK, scale, edge and glow of tv-material's surface in four modifiers. Focus only draws.
+- `BadgeStrip`: the badges drawn from texts laid out once.
+- The placeholder's title is composed only when the picture is missing or 300 ms late.
+
+Main-thread time of 33 held steps, emulator, same profile, 3 runs each: grid 258-269 → 192-203 ms (`prefetch` 85-89 → 45-47), channel
+list 180-191 → 115-121 ms.
+
+To measure again: the release build is `profileable`, so `atrace -a app.antresol.mobile view input sched gfx` names Compose's sections;
+`scripts/fake-server.py --movies 400 --channels 300`; a held key on an emulator is a virtual keyboard made with `adb shell hid`.
+Do not use `uiautomator dump` on a real box while measuring: it left that one under load until a reboot.
+
 ## Kid requests («Попросить», TV and phone)
 
 A kid profile asks a parent for a title the library does not have, as the web does (docs/API.md section 14).

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -81,7 +82,9 @@ import app.antresol.tv.ui.components.LoadingView
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.SegmentedPills
-import app.antresol.tv.ui.components.listRowColors
+import app.antresol.tv.ui.components.TileFocus
+import app.antresol.tv.ui.components.TileLook
+import app.antresol.tv.ui.components.TileSurface
 import app.antresol.tv.ui.components.rememberHeldSteps
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.R
@@ -608,34 +611,33 @@ private fun TvChannelRow(
         program?.let(Channels::programLine),
         stringResource(R.string.tv_last_channel).takeIf { last },
     ).joinToString(". ")
-    var hasFocus by remember { mutableStateOf(false) }
-    Surface(
+    val focus = remember { TileFocus() }
+    val ink = { if (focus.focused || focus.pressed) AntresolColors.LabelInverse else AntresolColors.Label }
+    TileSurface(
         onClick = onClick,
         onLongClick = onLongClick,
+        focus = focus,
+        look = RowLook,
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .onFocusChanged { hasFocus = it.isFocused }
             .semantics { contentDescription = description },
-        shape = ClickableSurfaceDefaults.shape(AntresolShapes.control),
-        colors = listRowColors(),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.PANEL_FOCUS_SCALE),
     ) {
-        val content = LocalContentColor.current
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
+            BasicText(
                 channel.number.toString(),
-                style = ChannelNumberStyle,
-                color = when {
-                    hasFocus -> content
-                    last -> AntresolColors.Accent
-                    else -> AntresolColors.LabelSecondary
+                style = ChannelNumberStyle.copy(textAlign = TextAlign.End),
+                color = {
+                    when {
+                        focus.focused -> ink()
+                        last -> AntresolColors.Accent
+                        else -> AntresolColors.LabelSecondary
+                    }
                 },
-                textAlign = TextAlign.End,
                 maxLines = 1,
                 softWrap = false,
                 // As wide as the list's widest number (four digits fit).
@@ -644,20 +646,24 @@ private fun TvChannelRow(
             // As the web's /tv rows: the logo, else the guide icon, else the channel's initials.
             ChannelLogo(urls?.image(channel.logoUrl), height = 26.dp, reserve = true, altUrl = urls?.image(channel.logoAlt), name = channel.name)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(channel.name, style = Antresol.typography.title, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (channel.favorite) FavoriteMark(tint = if (hasFocus) content else AntresolColors.Orange)
+                if (channel.favorite) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        BasicText(channel.name, style = Antresol.typography.title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        FavoriteMark(tint = if (focus.focused) ink() else AntresolColors.Orange)
+                    }
+                } else {
+                    BasicText(channel.name, style = Antresol.typography.title, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
+                BasicText(
                     program?.let(Channels::programLine) ?: stringResource(R.string.tv_nothing),
                     style = Antresol.typography.caption,
-                    color = content.copy(alpha = 0.75f),
+                    color = { ink().copy(alpha = 0.75f) },
                     maxLines = if (still) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (program != null) {
                     // Times and «Далее» are on the card at the right; the row stays a TV list row.
-                    LiveProgressBar(Channels.progress(program, nowMs), content.copy(alpha = 0.8f), Modifier.padding(top = 4.dp))
+                    LiveProgressBar(Channels.progress(program, nowMs), Modifier.padding(top = 4.dp)) { ink().copy(alpha = 0.8f) }
                 }
             }
             // The programme's picture only when it has one: no empty grey box.
@@ -673,6 +679,15 @@ private fun TvChannelRow(
         }
     }
 }
+
+/** As `listRowColors`, for a [TileSurface]. */
+private val RowLook = TileLook(
+    shape = AntresolShapes.control,
+    fill = Color.Transparent,
+    focusedFill = AntresolColors.Label,
+    pressedFill = AntresolColors.LabelSecondary,
+    focusedScale = AntresolMotion.PANEL_FOCUS_SCALE,
+)
 
 /** How long focus rests on a channel of a list run through with a held key before the card shows it. */
 private const val CARD_REST_MS = 150L

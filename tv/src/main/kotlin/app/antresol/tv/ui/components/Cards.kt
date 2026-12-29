@@ -1,6 +1,5 @@
 package app.antresol.tv.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,43 +10,46 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
-import androidx.tv.material3.Surface
-import androidx.tv.material3.Text
 import app.antresol.core.api.MediaUrls
 import app.antresol.core.model.Card
 import app.antresol.core.model.Kind
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.ui.R
-import app.antresol.ui.components.ArtworkImage
-import app.antresol.ui.components.BadgeRow
+import app.antresol.ui.components.ArtworkTitle
+import app.antresol.ui.components.BadgeStrip
 import app.antresol.ui.components.ProgressBar
 import app.antresol.ui.components.WatchedMarkOverlay
 import app.antresol.ui.components.WatchedStyle
+import app.antresol.ui.components.tileImage
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolGradients
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Card geometry on the 960 dp TV canvas. */
 object CardSizes {
@@ -98,7 +100,7 @@ fun MediaCard(
         CardShape.Wide -> urls?.image(card.wideImage)
         else -> urls?.image(card.poster)
     }
-    var focused by remember { mutableStateOf(false) }
+    val focus = remember { TileFocus() }
     Column(
         modifier = modifier.width(width),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -113,21 +115,19 @@ fun MediaCard(
             onClick = onClick,
             onLongClick = onLongClick,
             outline = outline,
+            focus = focus,
             modifier = surfaceModifier
                 .semantics { if (spoken.isNotEmpty()) stateDescription = spoken }
                 .fillMaxWidth()
-                .aspectRatio(aspect)
-                .onFocusChanged { focused = it.hasFocus },
+                .aspectRatio(aspect),
         ) {
-            ArtworkImage(
+            TileArtwork(
                 url = image,
                 title = card.title,
                 shape = outline,
                 fallbackUrl = if (shape == CardShape.Wide) urls?.image(card.wideFallback) else null,
                 fitsBox = MediaUrls.artworkFitsTile(card.kind, wideTile = shape == CardShape.Wide),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(WatchedStyle.artworkAlpha(card.watched, focused)),
+                alpha = { WatchedStyle.artworkAlpha(card.watched, focus.focused) },
             )
             // Over the dimmed artwork, at full strength.
             if (card.watched) {
@@ -141,9 +141,57 @@ fun MediaCard(
                 )
             }
         }
-        CardCaption(card, focused, showBadges, centered = shape == CardShape.Round)
+        CardCaption(card, focus, showBadges, centered = shape == CardShape.Round)
     }
 }
+
+/**
+ * The card's picture over its placeholder (as `ArtworkImage`, made for grids: see [tileImage]). The placeholder's title is
+ * composed only when the picture is missing or late: most come at once, and a title nobody sees costs as much as the caption.
+ */
+@Composable
+private fun TileArtwork(url: String?, title: String, shape: Shape, fallbackUrl: String?, fitsBox: Boolean, alpha: () -> Float) {
+    var failed by remember(url) { mutableStateOf(false) }
+    val model = if (failed && fallbackUrl != null) fallbackUrl else url
+    var missing by remember(model) { mutableStateOf(model == null) }
+    // Read when drawing only.
+    val shown = remember(model) { mutableStateOf(false) }
+    if (model != null) {
+        LaunchedEffect(model) {
+            delay(PLACEHOLDER_TITLE_MS)
+            if (!shown.value) missing = true
+        }
+    }
+    val gradient = remember(title) { AntresolGradients.placeholder(title) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .drawBehind { if (!shown.value) drawOutline(shape.createOutline(size, layoutDirection, this), gradient, alpha = alpha()) }
+            .tileImage(
+                url = model,
+                shape = shape,
+                fitsBox = fitsBox,
+                alpha = alpha,
+                onShown = {
+                    shown.value = true
+                    missing = false
+                },
+                onFailed = {
+                    if (model == url) failed = true
+                    missing = true
+                },
+            )
+            .semantics {
+                contentDescription = title
+                role = Role.Image
+            },
+    ) {
+        if (missing) ArtworkTitle(title, Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() })
+    }
+}
+
+/** How long a tile waits for its picture before its title stands in for it. */
+private const val PLACEHOLDER_TITLE_MS = 300L
 
 /** The focusable artwork frame of every card: 1.04 lift, white edge and soft glow on focus. */
 @Composable
@@ -152,60 +200,64 @@ fun CardSurface(
     outline: Shape,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    focus: TileFocus = remember { TileFocus() },
     content: @Composable BoxScope.() -> Unit,
 ) {
-    // Whether this card still has focus, for the held-OK guard of its long press.
-    val focusFlag = remember { booleanArrayOf(false) }
-    DisposableEffect(Unit) { onDispose { focusFlag[0] = false } }
-    Surface(
+    TileSurface(
         onClick = onClick,
         onLongClick = onLongClick?.let { longClick ->
             {
-                HeldKeyGuard.arm { focusFlag[0] }
+                // Whether this card still has focus, for the held-OK guard of its long press.
+                HeldKeyGuard.arm { focus.focused }
                 longClick()
             }
         },
-        modifier = modifier.onFocusChanged { focusFlag[0] = it.hasFocus },
-        shape = ClickableSurfaceDefaults.shape(outline),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = AntresolColors.BackgroundElevated,
-            focusedContainerColor = AntresolColors.BackgroundElevated,
-            pressedContainerColor = AntresolColors.BackgroundElevated,
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.CARD_FOCUS_SCALE),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, AntresolColors.Hairline), shape = outline),
-            focusedBorder = Border(BorderStroke(2.5.dp, AntresolColors.Label), inset = 0.dp, shape = outline),
-        ),
-        glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.25f), elevation = 16.dp),
-        ),
+        look = if (outline === CircleShape) RoundCardLook else if (outline === AntresolShapes.card) CardLook else cardLook(outline),
+        modifier = modifier,
+        focus = focus,
         content = content,
     )
 }
 
+private fun cardLook(outline: Shape) = TileLook(
+    shape = outline,
+    fill = AntresolColors.BackgroundElevated,
+    focusedScale = AntresolMotion.CARD_FOCUS_SCALE,
+    edge = AntresolColors.Hairline,
+    edgeWidth = 1.dp,
+    focusedEdge = AntresolColors.Label,
+    focusedEdgeWidth = 2.5.dp,
+    glow = AntresolColors.FocusGlow.copy(alpha = 0.25f),
+    glowRadius = 16.dp,
+)
+
+private val CardLook = cardLook(AntresolShapes.card)
+private val RoundCardLook = cardLook(CircleShape)
+
+private val CaptionTitle = AntresolColors.Label.copy(alpha = 0.88f)
+
 @Composable
-private fun CardCaption(card: Card, focused: Boolean, showBadges: Boolean, centered: Boolean) {
+private fun CardCaption(card: Card, focus: TileFocus, showBadges: Boolean, centered: Boolean) {
     val typography = Antresol.typography
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
+        BasicText(
             text = card.title,
             style = typography.title,
-            color = if (focused) AntresolColors.Label else AntresolColors.Label.copy(alpha = 0.88f),
+            color = { if (focus.focused) AntresolColors.Label else CaptionTitle },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         // A member's place on the Family's «Продолжить» («Anna · 0:43»), else the context line, else the year.
         val secondary = card.viewerLine ?: card.subtitle.ifBlank { card.year?.toString().orEmpty() }
         if (secondary.isNotEmpty()) {
-            Text(text = secondary, style = typography.body, color = AntresolColors.LabelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(text = secondary, style = typography.body, color = { AntresolColors.LabelSecondary }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (showBadges && card.badges.isNotEmpty()) {
-            Box(Modifier.padding(top = 4.dp)) { BadgeRow(card.badges, max = 2) }
+            BadgeStrip(card.badges, max = 2, modifier = Modifier.padding(top = 4.dp))
         }
     }
 }

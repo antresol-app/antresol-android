@@ -887,6 +887,7 @@ IMAGE_CACHE = [("Cache-Control", "private, max-age=604800")]
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     embed_key = "aqz-KE-bpKQ"
+    movies = 23
 
     def send(self, status, body, content_type="application/json", headers=()):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -986,7 +987,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, item(int(match[1])))
         if path == "/api/items":
             series = query.get("kind") == ["series"]
-            cards = [series_card()] + [series_card(SERIES + 100 + i, f"Show {i + 1}") for i in range(1, 30)] if series else [movie_card(MOVIE + i) for i in range(23)]
+            cards = [series_card()] + [series_card(SERIES + 100 + i, f"Show {i + 1}") for i in range(1, 30)] if series else [movie_card(MOVIE + i, **({"badges": ["4K", "Audio RU EN"]} if i % 3 else {})) for i in range(Handler.movies)]
             return self.send(200, {"items": cards, "total": len(cards)})
         answers = {
             "/api/health": {"ok": True, "serverId": SERVER_ID, "version": "1.5.0"},
@@ -1022,6 +1023,7 @@ if __name__ == "__main__":
     args.add_argument("--trailer", default=Handler.embed_key, help="the YouTube video the embedded trailer plays")
     args.add_argument("--rebuild-after", type=int, metavar="PAGES", help="rebuild the schedule once, after this many guide pages were answered")
     args.add_argument("--channels", type=int, metavar="N", help="serve N channels (default 8), to try a big playlist")
+    args.add_argument("--movies", type=int, default=Handler.movies, metavar="N", help="the Movies grid has N films (default 23), to try a long one")
     args.add_argument("--categories", type=int, metavar="M", help="spread the channels over M categories (named like a playlist's groups)")
     args.add_argument("--old-categories", action="store_true", help="answer as a server without `categories` (the apps use each channel's `category` text)")
     args.add_argument("--live-hls", type=Path, metavar="DIR", help="an HLS stream (index.m3u8 and segments) every channel plays, e.g. made with "
@@ -1063,6 +1065,7 @@ if __name__ == "__main__":
     if options.categories:
         big["categories"] = [f"{GROUPS[i % len(GROUPS)]}" + (f" {i // len(GROUPS) + 1}" if i >= len(GROUPS) else "") for i in range(options.categories)]
     Handler.embed_key = options.trailer
+    Handler.movies = options.movies
     rebuild["pages_left"] = options.rebuild_after
     print(f"http://127.0.0.1:{options.port} (in an emulator: http://10.0.2.2:{options.port})", flush=True)
     ThreadingHTTPServer((options.host, options.port), Handler).serve_forever()

@@ -146,7 +146,7 @@ class TvRequestsUiTest {
         // Back on the results the row says so, with no new search typed.
         key(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Find and Ask"))
-        waitFor(hasText("Waiting")) // the card's badge
+        waitFor(hasContentDescription("Waiting")) // the card's badge
         // …and Back lands on the card that was opened.
         waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or hasContentDescription("Far Away Film")))
         settle()

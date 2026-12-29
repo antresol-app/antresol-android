@@ -67,7 +67,7 @@ fun ArtworkImage(
             .background(AntresolColors.BackgroundElevated)
             .background(AntresolGradients.placeholder(title)),
     ) {
-        if (!loaded) PlaceholderTitle(title, Modifier.matchParentSize())
+        if (!loaded) ArtworkTitle(title, Modifier.matchParentSize())
         if (model != null) {
             val context = LocalContext.current
             // Tile artwork sits in a box of about its own shape, so the server's copy only has to be the box's larger side.
@@ -96,7 +96,7 @@ fun ArtworkImage(
  * and only that one is measured: no subcomposition (`BoxWithConstraints`) in every tile.
  */
 @Composable
-private fun PlaceholderTitle(title: String, modifier: Modifier) {
+fun ArtworkTitle(title: String, modifier: Modifier) {
     Layout(
         content = {
             Text(text = title.trim().take(1).uppercase(), style = Antresol.typography.title)

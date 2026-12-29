@@ -354,11 +354,11 @@ class AntresolClient(
 
     // region Library
 
-    /** Only the cards an app can open, each once ([HomeResponse.openable]): every screen built on Home relies on it. */
     /**
      * `GET /api/home`. With [online] (the TV's Home) it also asks for what is watched outside the library: the addons'
      * «Продолжить» (`addons=1`, with the Family's online places on the Family profile) and the online part of «Семья
      * смотрит» (`family=1`), and keeps those cards ([HomeResponse.openable]). Left out, it is the library's Home.
+     * Only the cards an app can open, each once: every screen built on Home relies on it.
      */
     suspend fun home(online: Boolean = false): HomeResponse = if (online) {
         get<HomeResponse>("api/home") {
@@ -388,8 +388,8 @@ class AntresolClient(
 
     /**
      * `POST` a trailer's [app.antresol.core.model.Trailer.play] path: the server fetches the trailer
-     * into its cache (up to about a minute the first time) and answers where to play it. 503 with
-     * `Retry-After` while it is busy, 502 when the fetch failed, 404 for a key it never listed.
+     * into its cache and answers where to play it. 503 with `Retry-After` while it is busy or still
+     * fetching (it holds the request for up to 15 s first), 502 when the fetch failed, 404 for a key it never listed.
      * [app.antresol.core.playback.TrailerPlayback.open] adds the retries.
      */
     suspend fun trailerPlay(play: String): TrailerPlay {
@@ -1091,7 +1091,7 @@ class AntresolClient(
         /** A live channel can be watched for hours: its key is refreshed with less than this left. */
         private val LIVE_KEY_LIFETIME: java.time.Duration = java.time.Duration.ofHours(6)
 
-        /** The server waits up to about 60 s for a trailer's first fetch. */
+        /** The server holds a trailer's request while it fetches: up to 15 s, an older one about a minute. */
         private const val SLOW_READ_TIMEOUT_SEC = 90L
 
         private val JSON = "application/json; charset=utf-8".toMediaType()

@@ -117,8 +117,8 @@ class MediaUrls(baseUrl: String) {
         /**
          * Turns user input such as `nas.local`, `192.168.1.5:8420/` or `https://media.example.com`
          * into a base URL without a trailing slash. A bare host gets `http://` and port [DEFAULT_PORT].
+         * Throws [InvalidServerAddressException] for an empty or malformed address.
          */
-        /** Throws [InvalidServerAddressException] for an empty or malformed address. */
         fun normalizeBaseUrl(url: String): String {
             val trimmed = url.trim().trimEnd('/')
             if (trimmed.isEmpty()) throw InvalidServerAddressException("Server address is empty")

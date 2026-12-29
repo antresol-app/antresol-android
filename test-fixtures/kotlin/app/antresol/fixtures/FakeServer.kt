@@ -313,6 +313,18 @@ class FakeServer {
     /** Items `GET /api/items/{id}` fails for (500). */
     val failingItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * The music, books and comic of `core/src/test/resources/api-samples` (answers of a real server): shelves, an album, an
+     * artist, a playlist, an audiobook with chapters, a comic volume whose pages are [comicPageSize]. Off: the shelves are empty.
+     */
+    @Volatile var mediaLibrary = false
+
+    /** The width and height of a comic page's picture. */
+    @Volatile var comicPageSize = 800 to 1200
+
+    /** How many channels there are, each with six programmes of an hour (the first one is on air). */
+    @Volatile var channelCount = 0
+
     /** `GET /api/items/{id}` of the series waits for this. */
     @Volatile var seriesHold: CountDownLatch? = null
 
@@ -465,6 +477,9 @@ class FakeServer {
         }
         if (path.startsWith("/api/images/")) return image(path)
         if (path.startsWith("/api/trailers/")) return trailer(method, path, query)
+        if (mediaLibrary) media(path)?.let { return it }
+        if (channelCount > 0 && path == "/api/channels") return json(channels(guide = false))
+        if (channelCount > 0 && path == "/api/channels/epg") return json(channels(guide = true))
         return when {
             path.startsWith("/api/subtitles/") && subtitlePartial -> MockResponse().setHeader("Content-Type", "text/vtt")
                 .setHeader("X-Vault-Partial", "1").setHeader("Retry-After", "1")
@@ -992,6 +1007,41 @@ class FakeServer {
         return """{"offers":[${offers.joinToString(",")}],"more":$more$habit}"""
     }
 
+    /** The answers of [mediaLibrary]; null: not one of its paths. */
+    private fun media(path: String): MockResponse? {
+        if (path.matches(Regex("/api/comics/\\d+/page/\\d+"))) return image(path)
+        val sample = when {
+            path == "/api/music/home" -> "music-home"
+            path == "/api/music/genres" -> "music-genres"
+            path == "/api/music/songs" -> "music-songs"
+            path == "/api/music/albums" -> "music-albums"
+            path.startsWith("/api/music/albums/") -> "music-album"
+            path.startsWith("/api/music/artists/") -> "music-artist"
+            path == "/api/music/playlists" -> "playlists"
+            path.startsWith("/api/music/playlists/") -> "playlist"
+            path.endsWith("/lyrics") -> "music-lyrics"
+            path == "/api/books/home" -> "books-home"
+            path == "/api/books/21" -> "book-comic-volume"
+            path == "/api/books/20" -> "book-comic"
+            path.startsWith("/api/books/") -> "book-audiobook"
+            path.matches(Regex("/api/comics/\\d+/pages")) -> "comic-pages"
+            else -> return null
+        }
+        val answer = apiSample(sample)
+        // The sample's pages are 800 by 1200.
+        return json(if (sample == "comic-pages") answer.replace("1200", "${comicPageSize.second}").replace("800", "${comicPageSize.first}") else answer)
+    }
+
+    private fun channels(guide: Boolean): String {
+        val start = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+        fun program(channel: Int, hour: Int) =
+            """{"id":"$channel-$hour","itemId":${100 + hour},"kind":"movie","title":"Programme $hour","start":"${start.plusSeconds(3600L * hour)}","end":"${start.plusSeconds(3600L * (hour + 1))}"}"""
+        return (1..channelCount).joinToString(",", """{"canCreate":true,"canManage":true,"channels":[""", "]}") { channel ->
+            """{"id":$channel,"number":$channel,"name":"Channel $channel","category":"Films","auto":true,"enabled":true,"favorite":${channel == 2},""" +
+                (if (guide) """"programs":[${(0..5).joinToString(",") { program(channel, it) }}]""" else """"now":${program(channel, 0)},"next":${program(channel, 1)}""") + "}"
+        }
+    }
+
     private fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
 
     private fun image(path: String): MockResponse {
@@ -1006,7 +1056,7 @@ class FakeServer {
     private fun render(path: String): ByteArray {
         if (path.endsWith("/logo")) return renderLogo()
         val portrait = path.endsWith("/poster") || path.contains("/cast/")
-        val (w, h) = if (portrait) 200 to 300 else 480 to 270
+        val (w, h) = if (path.startsWith("/api/comics/")) comicPageSize else if (portrait) 200 to 300 else 480 to 270
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val hue = ((path.hashCode().toLong() * 2654435761L) ushr 8).mod(360L).toFloat()
@@ -1204,3 +1254,7 @@ class FakeServer {
         ]""".trimIndent()
     }
 }
+
+/** An answer of a real server kept in `core/src/test/resources/api-samples`, by its name there. */
+fun apiSample(name: String): String =
+    requireNotNull(FakeServer::class.java.getResourceAsStream("/api-samples/$name.json")) { "no sample $name" }.use { it.readBytes().decodeToString() }

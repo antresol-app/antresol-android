@@ -54,4 +54,12 @@ copy mobile mobile/tablet \
   08-music:tablet-05-music 09-albums:tablet-06-albums 10-album:tablet-10-album 11-now-playing:tablet-11-now-playing \
   12-books:tablet-07-books 13-audiobook:tablet-12-audiobook 14-search:tablet-08-search 15-settings:tablet-13-settings
 
+# Two shots that are the same picture: one of them missed its screen (a sheet not drawn, a click that did nothing).
+same=$(find docs/screenshots -name '*.png' -exec md5sum {} + | sort | uniq -w32 -D)
+if [[ -n "$same" ]]; then
+  echo "the same picture under several names:" >&2
+  echo "$same" >&2
+  exit 1
+fi
+
 echo "Gallery updated: $(find docs/screenshots -name '*.png' | wc -l) screenshots."

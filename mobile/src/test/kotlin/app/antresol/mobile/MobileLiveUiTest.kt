@@ -1,7 +1,6 @@
 package app.antresol.mobile
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
 import app.antresol.core.session.AuthState
+import app.antresol.fixtures.shotOfAllWindows
 import app.antresol.mobile.ui.root.AntresolMobileRoot
 import app.antresol.mobile.ui.components.LocalPosterZoom
 import app.antresol.ui.theme.AntresolTheme
@@ -323,9 +323,8 @@ class MobileLiveUiTest {
 
     private fun shot(name: String) {
         compose.waitForIdle()
-        val view = compose.activity.window.decorView
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        compose.runOnUiThread { view.draw(Canvas(bitmap)) }
+        lateinit var bitmap: Bitmap
+        compose.runOnUiThread { bitmap = shotOfAllWindows(compose.activity) }
         File(screenshots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

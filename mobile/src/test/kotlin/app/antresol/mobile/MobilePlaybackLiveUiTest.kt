@@ -1,11 +1,10 @@
 package app.antresol.mobile
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
-import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +25,7 @@ import app.antresol.core.model.Track
 import app.antresol.core.model.Progress
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.session.AuthState
+import app.antresol.fixtures.shotOfAllWindows
 import app.antresol.mobile.playback.PlaybackService
 import app.antresol.mobile.player.VideoPlayerActivity
 import app.antresol.mobile.ui.root.AntresolMobileRoot
@@ -337,17 +337,16 @@ class MobilePlaybackLiveUiTest {
 
     private fun shot(name: String) {
         compose.waitForIdle()
-        save(compose.activity.window.decorView, name)
+        compose.runOnUiThread { save(compose.activity, name) }
     }
 
     private fun shot(scenario: ActivityScenario<VideoPlayerActivity>, name: String) {
         compose.waitForIdle()
-        scenario.onActivity { save(it.window.decorView, name) }
+        scenario.onActivity { save(it, name) }
     }
 
-    private fun save(view: View, name: String) {
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(bitmap))
+    private fun save(activity: Activity, name: String) {
+        val bitmap = shotOfAllWindows(activity)
         File(screenshots, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

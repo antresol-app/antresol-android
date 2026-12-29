@@ -146,7 +146,13 @@ fun SeasonsSection(
         }
         Box(Modifier.padding(horizontal = ScreenPaddingH)) {
             if (seasons.size > 1) {
-                SegmentedPills(options = titles, selectedIndex = seasons.indexOf(season), onSelect = { selected = seasons[it].id }, selectOnFocus = true)
+                SegmentedPills(
+                    options = titles,
+                    selectedIndex = seasons.indexOf(season),
+                    onSelect = { selected = seasons[it].id },
+                    modifier = Modifier.trapHorizontalFocus(),
+                    selectOnFocus = true,
+                )
             } else {
                 Text(titles.first(), style = Antresol.typography.sectionTitle)
             }
@@ -254,12 +260,10 @@ private fun EpisodeTile(
     val card = episode.card
     val title = episode.title.ifBlank { stringResource(R.string.detail_episode_number, episode.shownNumber) }
     var focused by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .width(CardSizes.wideWidth)
-            .alpha(EpisodeLabels.alpha(episode.state, playable)),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    // On the picture and on the lines, not on the tile: a layer around the card cuts its frame and glow, which are drawn
+    // outside its bounds, and would dim them too.
+    val dim = EpisodeLabels.alpha(episode.state, playable)
+    Column(Modifier.width(CardSizes.wideWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // What the lines under the still say, on the focusable still (named by the title).
         val spoken = listOfNotNull(
             stringResource(R.string.detail_episode_number, episode.shownNumber),
@@ -285,10 +289,10 @@ private fun EpisodeTile(
                 shape = outline,
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(WatchedStyle.artworkAlpha(episode.watched, focused)),
+                    .alpha(dim * WatchedStyle.artworkAlpha(episode.watched, focused)),
             )
             if (episode.watched) {
-                WatchedMarkOverlay()
+                WatchedMarkOverlay(Modifier.alpha(dim))
             } else if (episode.progress > 0.0) {
                 ProgressBar(
                     fraction = episode.progress.toFloat(),
@@ -298,22 +302,24 @@ private fun EpisodeTile(
                 )
             }
         }
-        Text(
-            text = episodeHeading(episode, title),
-            style = Antresol.typography.title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (busy) {
-            Text(stringResource(R.string.way_busy), style = Antresol.typography.caption, modifier = Modifier.testTag("episode-way-busy"))
-        } else {
-            EpisodeMarks(isNew = episode.isNew, state = mark)
-        }
-        card?.durationMs?.takeIf { it > 0 }?.let {
-            Text(spokenDuration(it), style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 1)
-        }
-        card?.overview?.takeIf { it.isNotBlank() }?.let {
-            Text(it, style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = episodeHeading(episode, title),
+                style = Antresol.typography.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (busy) {
+                Text(stringResource(R.string.way_busy), style = Antresol.typography.caption, modifier = Modifier.testTag("episode-way-busy"))
+            } else {
+                EpisodeMarks(isNew = episode.isNew, state = mark)
+            }
+            card?.durationMs?.takeIf { it > 0 }?.let {
+                Text(spokenDuration(it), style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 1)
+            }
+            card?.overview?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = Antresol.typography.body, color = AntresolColors.LabelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }

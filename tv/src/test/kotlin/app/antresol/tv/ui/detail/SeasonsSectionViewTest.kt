@@ -1,5 +1,7 @@
 package app.antresol.tv.ui.detail
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -8,20 +10,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.library.EpisodeGuide
 import app.antresol.core.library.GuideView
 import app.antresol.core.model.AnimeSeason
+import app.antresol.core.model.EpisodeCard
 import app.antresol.core.model.EpisodeGuideResponse
 import app.antresol.core.model.GuideEntry
 import app.antresol.core.model.ItemDetail
 import app.antresol.core.model.Kind
+import app.antresol.core.model.SeasonInfo
 import app.antresol.tv.AntresolTvTheme
 import app.antresol.tv.ui.components.FocusMemory
 import org.junit.Assert.assertEquals
@@ -58,13 +67,13 @@ class SeasonsSectionViewTest {
         AnimeSeason(2, "Season 2", listOf(listOf(1, 3), listOf(1, 4), listOf(1, 5))),
     )
 
-    private fun show(guide: EpisodeGuide, view: GuideView = GuideView.Released) {
+    private fun show(guide: EpisodeGuide, view: GuideView = GuideView.Released, episodeId: Long? = null) {
         compose.setContent {
             AntresolTvTheme {
                 Box(Modifier.fillMaxSize()) {
                     SeasonsSection(
                         guide = guide,
-                        initialEpisodeId = null,
+                        initialEpisodeId = episodeId,
                         focus = remember { FocusMemory(null) },
                         onPlayEpisode = {},
                         onOpenEpisode = {},
@@ -180,5 +189,73 @@ class SeasonsSectionViewTest {
         assertGone("As on TMDB")
         assertShown("Specials")
         assertShown("Season 1")
+    }
+
+    /** TMDB's [seasons] seasons of three episodes, with the first one of season 15 in the library ([IN_SEASON_15]) when [library]. */
+    private fun longGuide(seasons: Int, airDate: String = "2026-01-0", library: Boolean = false): EpisodeGuide {
+        val entries = (1..seasons).flatMap { season -> (1..3).map { GuideEntry(season = season, number = it, airDate = airDate + it) } }
+        val inLibrary = SeasonInfo(id = 15, number = 15, episodes = listOf(EpisodeCard(id = IN_SEASON_15, title = "Here", seasonNo = 15, episodeNo = 1)))
+        val item = ItemDetail(id = 7, kind = Kind.SERIES, tmdbId = 1, seasons = if (library) listOf(inLibrary) else emptyList())
+        return EpisodeGuide.build(item, EpisodeGuideResponse(episodes = entries), today)
+    }
+
+    /** The bounds of the pill that says [text], in dp of the 960 dp canvas, as much of it as is drawn. */
+    private fun pill(text: String) = compose.onNode(hasClickAction() and hasText(text)).getBoundsInRoot()
+
+    private fun assertInsideTheMargins(text: String) {
+        val pill = pill(text)
+        assertTrue("«$text» is at $pill", pill.left >= 47.5.dp && pill.right <= 912.5.dp && pill.right - pill.left > 60.dp)
+    }
+
+    @Test
+    fun theRemoteReachesTheLastOfManySeasonsAndEachIsWholeOnTheScreen() {
+        show(longGuide(seasons = 20), GuideView.Tmdb)
+        requestFocusOn("Season 1")
+        val width = pill("Season 1").run { right - left }
+        for (season in 2..20) {
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertFocused("Season $season")
+            assertInsideTheMargins("Season $season")
+        }
+        assertTrue("the pill is squeezed", pill("Season 20").run { right - left } >= width)
+        // The end of the row holds the focus, and it all goes back.
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertFocused("Season 20")
+        for (season in 19 downTo 1) {
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertFocused("Season $season")
+            assertInsideTheMargins("Season $season")
+        }
+    }
+
+    @Test
+    fun aPageThatOpensOnALateSeasonShowsItsPill() {
+        show(longGuide(seasons = 20, library = true), GuideView.Tmdb, episodeId = IN_SEASON_15)
+        assertShown("1. Here")
+        assertInsideTheMargins("Season 15")
+        compose.onNode(hasClickAction() and hasText("Season 15")).assertIsSelected()
+    }
+
+    /** The dimmed picture of an episode that is not out yet does not dim the frame that shows where the focus is. */
+    @Test
+    fun theFrameOfADimmedEpisodeIsWhite() {
+        show(longGuide(seasons = 2, airDate = "2027-01-0"), GuideView.Tmdb)
+        compose.onNodeWithTag("episode-1-2", useUnmergedTree = true).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        val card = compose.onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        val view = compose.activity.window.decorView
+        val screen = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(Canvas(screen)) }
+        fun brightest(xs: IntRange, ys: IntRange) = xs.maxOf { x -> ys.maxOf { y -> android.graphics.Color.green(screen.getPixel(x, y)) } }
+        val x = card.center.x.toInt()
+        val y = card.center.y.toInt()
+        val around = -12..12
+        assertTrue("the frame above", brightest(x..x, (card.top.toInt() + around.first).coerceAtLeast(0)..card.top.toInt() + around.last) > 240)
+        assertTrue("the frame beside", brightest(card.left.toInt() + around.first..card.left.toInt() + around.last, y..y) > 240)
+    }
+
+    private companion object {
+        const val IN_SEASON_15 = 1501L
     }
 }

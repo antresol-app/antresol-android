@@ -123,7 +123,8 @@ fun ChannelsScreen(
                     when {
                         error != null -> item("error") { ErrorView(error, onRetry = viewModel::reload) }
                         loaded == null -> item("loading") { LoadingView() }
-                        loaded.isEmpty() -> item("empty") { Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint)) }
+                        // How channels come to be is told only to who may make them: a kid's empty list says nothing of why.
+                        loaded.isEmpty() -> item("empty") { Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint).takeIf { viewModel.canCreate }) }
                         shown.isEmpty() && filter == ChannelFilter.Favorites -> item("no-favorites") {
                             Empty(stringResource(R.string.tv_favorites_empty), stringResource(R.string.tv_favorites_empty_hint))
                         }
@@ -261,7 +262,7 @@ private fun GuidePage(viewModel: ChannelsViewModel, nowMs: Long, padding: Paddin
 }
 
 @Composable
-private fun Empty(title: String, hint: String) {
+private fun Empty(title: String, hint: String?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -270,7 +271,7 @@ private fun Empty(title: String, hint: String) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(title, style = Antresol.typography.sectionTitle, textAlign = TextAlign.Center)
-        Text(hint, style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary), textAlign = TextAlign.Center)
+        if (hint != null) Text(hint, style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary), textAlign = TextAlign.Center)
     }
 }
 

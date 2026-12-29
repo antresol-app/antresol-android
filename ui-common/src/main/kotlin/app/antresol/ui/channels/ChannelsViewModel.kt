@@ -72,6 +72,10 @@ class ChannelsViewModel(
     var favoritesFirst: Boolean by mutableStateOf(false)
         private set
 
+    /** The profile may make channels of its own (`canCreate`): false for a kid, whose list the server cuts down. */
+    var canCreate: Boolean by mutableStateOf(false)
+        private set
+
     /** Why the last load failed while nothing is shown (the page offers Try Again), else null. */
     var error: Throwable? by mutableStateOf(null)
         private set
@@ -343,6 +347,7 @@ class ChannelsViewModel(
             val known = channels.orEmpty().associateBy { it.id }
             // The server's order as it is: by number, the favourites first when the profile wants them so.
             favoritesFirst = list.favoritesFirst
+            canCreate = list.canCreate
             channels = list.channels.map { channel -> known[channel.id]?.takeIf { it == channel } ?: channel }
             lastChannelId = list.lastChannel ?: lastChannelId
             serverCategories = list.categories

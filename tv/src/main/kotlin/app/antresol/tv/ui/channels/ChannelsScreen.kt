@@ -231,7 +231,8 @@ fun ChannelsScreen(
                 when {
                     error != null -> ErrorView(error, onRetry = viewModel::reload, modifier = Modifier.padding(top = 40.dp), takeFocus = canTakeFocus())
                     loaded == null -> LoadingView(Modifier.padding(top = 80.dp))
-                    loaded.isEmpty() -> Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint))
+                    // How channels come to be is told only to who may make them: a kid's empty list says nothing of why.
+                    loaded.isEmpty() -> Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint).takeIf { viewModel.canCreate })
                     else -> Empty(stringResource(R.string.tv_favorites_empty), stringResource(R.string.tv_favorites_empty_hint))
                 }
             }
@@ -784,14 +785,14 @@ private fun ProgrammeCard(channel: Channel, nowMs: Long, modifier: Modifier = Mo
 }
 
 @Composable
-private fun Empty(title: String, hint: String) {
+private fun Empty(title: String, hint: String?) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 80.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(title, style = Antresol.typography.sectionTitle, textAlign = TextAlign.Center)
-        Text(hint, style = Antresol.typography.body, color = AntresolColors.LabelSecondary, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 520.dp))
+        if (hint != null) Text(hint, style = Antresol.typography.body, color = AntresolColors.LabelSecondary, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 520.dp))
     }
 }
 

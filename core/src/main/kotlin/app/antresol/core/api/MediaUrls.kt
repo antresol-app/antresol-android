@@ -32,9 +32,6 @@ class MediaUrls(baseUrl: String) {
     fun stream(fileId: Long, mediaKey: String? = null): String =
         build("api", "stream", fileId.toString()) { mk(mediaKey) }
 
-    /** Download with `Content-Disposition`; Bearer only, `mk` is rejected here. */
-    fun download(fileId: Long): String = build("api", "download", fileId.toString())
-
     /** Absolute URL for a `PlayResponse.url` (direct stream or HLS playlist), signed with [mediaKey]. */
     fun playback(url: String, mediaKey: String? = null): String =
         withMediaKey(requireNotNull(resolve(url)) { "Empty playback url" }, mediaKey)

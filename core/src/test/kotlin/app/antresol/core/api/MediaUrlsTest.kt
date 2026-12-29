@@ -107,7 +107,6 @@ class MediaUrlsTest {
     @Test
     fun buildsMediaUrls() {
         assertEquals("http://nas.local:8420/api/stream/12?mk=k1", urls.stream(12, "k1"))
-        assertEquals("http://nas.local:8420/api/download/12", urls.download(12))
         assertEquals(
             "http://nas.local:8420/api/hls/abc/index.m3u8?mk=v1.2.1.9.x",
             urls.playback("/api/hls/abc/index.m3u8", "v1.2.1.9.x"),

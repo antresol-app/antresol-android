@@ -1,0 +1,10 @@
+The book reader page in this folder is built from the Antresol server's repository:
+  https://github.com/antresol-app/antresol.git
+  commit 74f668ddd5e6cfa983487e88c928c77899095099
+  (vite build --config web/vite.reader-native.config.ts --minify false)
+
+Its own files (web/reader-native.html, web/src/reader/) are under the Mozilla Public License 2.0; their source form is
+in that repository at that commit. LICENSING.md there lists them one by one.
+
+It contains foliate-js (MIT, https://github.com/johnfactotum/foliate-js), zip.js (BSD-3-Clause) and fflate (MIT).
+The licence texts are in licenses/.

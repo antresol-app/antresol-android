@@ -75,13 +75,14 @@ fun MessageView(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A short message in a glass pill (failed shuffle, subtitles that did not load). */
+/** A short message in a glass pill (failed shuffle, subtitles that did not load), said by a screen reader when it comes. */
 @Composable
 fun GlassNotice(message: String, modifier: Modifier = Modifier) {
     Text(
         text = message,
         style = Antresol.typography.body,
         modifier = modifier
+            .announces(message)
             .background(AntresolColors.Glass, AntresolShapes.pill)
             .padding(horizontal = 22.dp, vertical = 10.dp),
     )

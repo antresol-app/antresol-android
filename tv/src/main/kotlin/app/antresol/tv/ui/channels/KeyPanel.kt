@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,8 +32,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import app.antresol.tv.ui.components.PANEL_WIDTH
+import app.antresol.tv.ui.components.SidePanelFrame
 import app.antresol.tv.ui.components.announces
-import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
@@ -49,8 +47,8 @@ data class PanelAction(val label: String, val icon: ImageVector? = null)
 /**
  * A panel over the page whose choices are driven by the remote directly (the page's root passes its
  * keys to [handlePanelKey]), so it never depends on moving focus out of the list under it. It looks
- * like the app's OptionsPanel: an opaque column on the right over a dimmed page, the selected choice
- * white with black text. [content] goes above the choices (programme details). However many choices
+ * like the app's OptionsPanel, whose frame it shares ([SidePanelFrame]): the selected choice is white
+ * with black text. [content] goes above the choices (programme details). However many choices
  * there are (a live programme can have 8 audio renditions), they scroll inside the panel and the
  * selected one is kept in view, one row from the edge while there is more.
  */
@@ -59,51 +57,36 @@ fun KeyPanel(
     title: String,
     actions: List<PanelAction>,
     selected: Int,
-    width: Dp = 380.dp,
-    content: @Composable ColumnScope.() -> Unit = {},
+    width: Dp = PANEL_WIDTH,
+    content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(AntresolColors.Scrim.copy(alpha = 0.55f)),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
+    SidePanelFrame(width) {
         // The tick has no words: the choice in force is said as selected.
         val chosen = stringResource(R.string.state_selected)
         val spoken = actions.getOrNull(selected)?.let { if (it.icon == AntresolIcons.Check) "${it.label}, $chosen" else it.label }
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                // The side at the screen's edge keeps the overscan margin clear.
-                .width(width + (ScreenPaddingH - 20.dp))
-                .background(AntresolColors.BackgroundElevated)
-                .padding(start = 20.dp, end = ScreenPaddingH, top = 32.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp).announces(spoken), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (content != null) Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        val list = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
+        LaunchedEffect(selected, actions.size) {
+            val visible = list.layoutInfo.visibleItemsInfo
+            val viewportEnd = list.layoutInfo.viewportEndOffset
+            // Fully visible rows; the selection keeps one row of context on either side.
+            val whole = visible.filter { it.offset >= 0 && it.offset + it.size <= viewportEnd }.map { it.index }
+            val first = whole.firstOrNull() ?: return@LaunchedEffect
+            val last = whole.last()
+            when {
+                selected <= first && first > 0 -> list.animateScrollToItem((selected - 1).coerceAtLeast(0))
+                selected >= last && last < actions.size - 1 ->
+                    list.animateScrollToItem((selected + 2 - whole.size).coerceIn(0, actions.size - 1))
+            }
+        }
+        LazyColumn(
+            state = list,
+            userScrollEnabled = false,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.testTag("key-panel-choices"),
         ) {
-            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp).announces(spoken), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-            val list = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 1).coerceAtLeast(0))
-            LaunchedEffect(selected, actions.size) {
-                val visible = list.layoutInfo.visibleItemsInfo
-                val viewportEnd = list.layoutInfo.viewportEndOffset
-                // Fully visible rows; the selection keeps one row of context on either side.
-                val whole = visible.filter { it.offset >= 0 && it.offset + it.size <= viewportEnd }.map { it.index }
-                val first = whole.firstOrNull() ?: return@LaunchedEffect
-                val last = whole.last()
-                when {
-                    selected <= first && first > 0 -> list.animateScrollToItem((selected - 1).coerceAtLeast(0))
-                    selected >= last && last < actions.size - 1 ->
-                        list.animateScrollToItem((selected + 2 - whole.size).coerceIn(0, actions.size - 1))
-                }
-            }
-            LazyColumn(
-                state = list,
-                userScrollEnabled = false,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(top = 6.dp).testTag("key-panel-choices"),
-            ) {
-                itemsIndexed(actions) { index, action -> PanelRow(action, index == selected) }
-            }
+            itemsIndexed(actions) { index, action -> PanelRow(action, index == selected) }
         }
     }
 }

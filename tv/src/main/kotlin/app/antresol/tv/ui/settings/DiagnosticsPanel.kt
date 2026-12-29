@@ -94,6 +94,8 @@ internal fun DiagnosticsPanel(report: suspend (maxChars: Int) -> String, onDismi
                             val step = when (event.key) {
                                 Key.DirectionDown -> SCROLL_STEP
                                 Key.DirectionUp -> -SCROLL_STEP
+                                // Nothing stands beside the text: the focus would go to the page under the panel.
+                                Key.DirectionLeft, Key.DirectionRight -> return@onPreviewKeyEvent true
                                 Key.Back -> {
                                     if (event.type == KeyEventType.KeyUp) onDismiss()
                                     return@onPreviewKeyEvent true

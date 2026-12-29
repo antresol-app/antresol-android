@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -65,9 +62,6 @@ import app.antresol.ui.theme.AntresolShapes
 
 /** Frames an [OptionsPanel] keeps asking for focus until it has it. */
 private const val PANEL_FOCUS_FRAMES = 10
-
-/** Between a side panel's rows and its edge away from the screen's. */
-private val PANEL_PADDING = 20.dp
 
 /** The narrowest a [MenuOption.column] is. */
 private val PANEL_COLUMN = 54.dp
@@ -95,7 +89,7 @@ fun OptionsPanel(
     options: List<MenuOption>,
     onDismiss: () -> Unit,
     note: String? = null,
-    width: Dp = 340.dp,
+    width: Dp = PANEL_WIDTH,
     focusIndex: Int = options.indexOfFirst { it.selected }.coerceAtLeast(0),
     noteLines: Int = 3,
     fromStart: Boolean = false,
@@ -127,81 +121,66 @@ fun OptionsPanel(
     }
     BackHandler(onBack = onDismiss)
     val letsGo = LocalPanelLetsGo.current
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                if (event.key != Key.Back) return@onPreviewKeyEvent false
-                // On release, like the system Back; the press is swallowed so nothing else reacts.
-                if (event.type == KeyEventType.KeyUp) onDismiss()
-                true
-            }
-            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
+    SidePanelFrame(
+        width = width,
         // On the right, where the settings and the player open their choices; [fromStart] on the left
         // (a list to pick from next to the channel list it filters).
-        contentAlignment = if (fromStart) Alignment.CenterStart else Alignment.CenterEnd,
+        fromStart = fromStart,
+        edgePadding = edgePadding,
+        scrimModifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.key != Key.Back) return@onPreviewKeyEvent false
+            // On release, like the system Back; the press is swallowed so nothing else reacts.
+            if (event.type == KeyEventType.KeyUp) onDismiss()
+            true
+        },
+        modifier = Modifier
+            .testTag("options-panel")
+            .focusRequester(panelFocus)
+            .onFocusChanged { inPanel = it.hasFocus }
+            .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
+            .focusGroup(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                // The side at the screen's edge keeps the overscan margin clear.
-                .width(width + (ScreenPaddingH - PANEL_PADDING))
-                .background(AntresolColors.BackgroundElevated)
-                .padding(
-                    start = if (fromStart) ScreenPaddingH else edgePadding,
-                    end = if (fromStart) edgePadding else ScreenPaddingH,
-                    top = 36.dp,
-                    bottom = 36.dp,
-                )
-                .testTag("options-panel")
-                .focusRequester(panelFocus)
-                .onFocusChanged { inPanel = it.hasFocus }
-                .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
-                .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp))
-            if (note != null) {
-                Text(note, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 12.dp), maxLines = noteLines, overflow = TextOverflow.Ellipsis)
-            }
-            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                itemsIndexed(options, key = { index, option -> option.key ?: index }) { index, option ->
-                    // A thin line between groups of choices (not focusable either).
-                    if (option.divider && index > 0) {
-                        Box(
-                            Modifier
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(AntresolColors.Hairline),
-                        )
-                    }
-                    // A heading is not focusable: Up and Down walk the choices.
-                    option.section?.let { section ->
-                        Text(
-                            section.uppercase(),
-                            style = Antresol.typography.eyebrow,
-                            modifier = Modifier.padding(start = 12.dp, top = if (index == 0) 0.dp else 14.dp, bottom = 4.dp),
-                        )
-                    }
-                    MenuRow(
-                        option = option,
-                        columnWidth = columnWidth,
-                        onLongClick = option.onLongSelect?.let { longSelect ->
-                            {
-                                // The held OK goes on after the panel is gone: its release must not click what opens next.
-                                HeldKeyGuard.arm { false }
-                                longSelect()
-                                if (closeOnSelect) onDismiss()
-                            }
-                        },
-                        onClick = {
-                            option.onSelect()
-                            if (closeOnSelect) onDismiss()
-                        },
-                        modifier = if (index == focusIndex) Modifier.focusRequester(focus) else Modifier,
+        Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp))
+        if (note != null) {
+            Text(note, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 12.dp), maxLines = noteLines, overflow = TextOverflow.Ellipsis)
+        }
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            itemsIndexed(options, key = { index, option -> option.key ?: index }) { index, option ->
+                // A thin line between groups of choices (not focusable either).
+                if (option.divider && index > 0) {
+                    Box(
+                        Modifier
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(AntresolColors.Hairline),
                     )
                 }
+                // A heading is not focusable: Up and Down walk the choices.
+                option.section?.let { section ->
+                    Text(
+                        section.uppercase(),
+                        style = Antresol.typography.eyebrow,
+                        modifier = Modifier.padding(start = 12.dp, top = if (index == 0) 0.dp else 14.dp, bottom = 4.dp),
+                    )
+                }
+                MenuRow(
+                    option = option,
+                    columnWidth = columnWidth,
+                    onLongClick = option.onLongSelect?.let { longSelect ->
+                        {
+                            // The held OK goes on after the panel is gone: its release must not click what opens next.
+                            HeldKeyGuard.arm { false }
+                            longSelect()
+                            if (closeOnSelect) onDismiss()
+                        }
+                    },
+                    onClick = {
+                        option.onSelect()
+                        if (closeOnSelect) onDismiss()
+                    },
+                    modifier = if (index == focusIndex) Modifier.focusRequester(focus) else Modifier,
+                )
             }
         }
     }
@@ -344,7 +323,7 @@ fun RoundIconButton(
                 disabledContentColor = AntresolColors.LabelTertiary,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.35f), 12.dp)),
+            glow = ClickableSurfaceDefaults.glow(focusedGlow = FocusLook.PillGlow),
         ) {
             Icon(
                 imageVector = icon,
@@ -398,7 +377,7 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
 
 /**
  * An [OptionsPanel]-like panel with a [TvTextField] (focused first: OK opens the keyboard) and one
- * button, for a name to type (a new «Отдельная история»). The keyboard's action key or the button
+ * button, for a name to type (a new «Отдельная история», a new playlist). The keyboard's action key or the button
  * call [onSubmit] with the text; Back closes the panel ([onDismiss]). The field sits at the top of
  * the panel, so a TV keyboard over the middle and bottom of the screen leaves it visible.
  */
@@ -426,44 +405,39 @@ fun TextFieldPanel(
     val submit = { if (text.isNotBlank()) onSubmit(text.trim()) }
     BackHandler(onBack = onDismiss)
     val letsGo = LocalPanelLetsGo.current
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onPreviewKeyEvent { event ->
-                if (event.key != Key.Back) return@onPreviewKeyEvent false
-                if (event.type == KeyEventType.KeyUp) onDismiss()
-                true
-            }
-            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
-        contentAlignment = Alignment.CenterEnd,
+    SidePanelFrame(
+        width = width,
+        scrimModifier = Modifier.onPreviewKeyEvent { event ->
+            if (event.key != Key.Back) return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyUp) onDismiss()
+            true
+        },
+        modifier = Modifier
+            .testTag("options-panel")
+            .onFocusChanged { inPanel = it.hasFocus }
+            .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
+            .focusGroup(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                // The side at the screen's edge keeps the overscan margin clear.
-                .width(width + (ScreenPaddingH - PANEL_PADDING))
-                .background(AntresolColors.BackgroundElevated)
-                .padding(start = PANEL_PADDING, end = ScreenPaddingH, top = 36.dp, bottom = 36.dp)
-                .testTag("options-panel")
-                .onFocusChanged { inPanel = it.hasFocus }
-                .focusProperties { exit = { if (letsGo()) FocusRequester.Default else FocusRequester.Cancel } }
-                .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp))
-            if (note != null) {
-                Text(note, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 4, overflow = TextOverflow.Ellipsis)
-            }
-            TvTextField(
-                value = text,
-                onValueChange = { text = it },
-                placeholder = placeholder,
-                onSubmit = submit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(field),
-            )
-            PillButton(text = submitLabel, onClick = submit, style = PillStyle.Primary, enabled = text.isNotBlank())
+        Text(title, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 12.dp))
+        if (note != null) {
+            Text(note, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 12.dp), maxLines = 4, overflow = TextOverflow.Ellipsis)
         }
+        TvTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = placeholder,
+            onSubmit = submit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(field)
+                .testTag("panel-field"),
+        )
+        PillButton(
+            text = submitLabel,
+            onClick = submit,
+            style = PillStyle.Primary,
+            enabled = text.isNotBlank(),
+            modifier = Modifier.testTag("panel-submit"),
+        )
     }
 }

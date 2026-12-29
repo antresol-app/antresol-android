@@ -392,7 +392,7 @@ class AntresolClientTest {
         enqueue("""{"error":"busy"}""", code = 503)
         enqueue("""{"url":"/api/trailers/k1.mp4?mk=m","durationMs":1}""")
         val waits = ArrayList<Long>()
-        val answer = app.antresol.core.playback.TrailerPlayback.open(client, "/api/trailers/k1/play") { waits += it }
+        val answer = app.antresol.core.playback.TrailerPlayback.open(client, "/api/trailers/k1/play", now = { waits.sum() }) { waits += it }
         assertEquals("/api/trailers/k1.mp4?mk=m", answer.url)
         // Retry-After first, then the default step.
         assertEquals(listOf(3_000L, 2_000L), waits)
@@ -402,13 +402,15 @@ class AntresolClientTest {
     @Test
     fun trailerPlaybackGivesUpAfterTheBudget() = runTest {
         client.token = "t"
-        repeat(5) { enqueue("""{"error":"busy"}""", code = 503, headers = mapOf("Retry-After" to "10")) }
+        repeat(20) { enqueue("""{"error":"busy"}""", code = 503, headers = mapOf("Retry-After" to "2")) }
         val waits = ArrayList<Long>()
+        // The server holds each request for 15 s before it says it is busy.
+        val now = { server.requestCount * 15_000L + waits.sum() }
         try {
-            app.antresol.core.playback.TrailerPlayback.open(client, "/api/trailers/k1/play") { waits += it }
+            app.antresol.core.playback.TrailerPlayback.open(client, "/api/trailers/k1/play", budgetMs = 60_000, now = now) { waits += it }
             fail("expected TrailerBusyException")
         } catch (e: app.antresol.core.playback.TrailerBusyException) {
-            assertEquals(listOf(10_000L, 10_000L, 10_000L), waits)
+            assertEquals(listOf(2_000L, 2_000L, 2_000L), waits)
             assertEquals(4, server.requestCount)
         }
     }

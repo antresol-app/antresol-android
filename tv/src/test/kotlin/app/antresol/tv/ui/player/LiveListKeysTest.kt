@@ -4,7 +4,10 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -31,7 +34,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * The remote on the live player's channel list: a held key, the panel's wait, and the list not being
- * worked out again on a key press. The stream never opens (nothing plays).
+ * worked out again on a key press; and on the banner's buttons. The stream never opens (nothing plays).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "en-w960dp-h540dp-land-television-xhdpi")
@@ -50,12 +53,18 @@ class LiveListKeysTest {
         override suspend fun prefs() = PlaybackPrefs()
     }
 
-    /** The player with its channel list open on [channel]. The clock is driven by hand: the spinner never idles. */
-    private fun openList(channel: Int = 1): LivePlayerViewModel {
+    /** The player on [channel]. The clock is driven by hand: the spinner never idles. */
+    private fun openPlayer(channel: Int = 1): LivePlayerViewModel {
         val viewModel = LivePlayerViewModel(ApplicationProvider.getApplicationContext(), AntresolClient("http://server.test"), channelId = channel.toLong(), api = api)
         compose.mainClock.autoAdvance = false
         compose.setContent { AntresolTvTheme { LivePlayerScreen(viewModel) } }
         repeat(10) { frames(100) }
+        return viewModel
+    }
+
+    /** The player with its channel list open on [channel]. */
+    private fun openList(channel: Int = 1): LivePlayerViewModel {
+        val viewModel = openPlayer(channel)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         frames(1_000)
         assertEquals("$channel", selectedNumber())
@@ -189,5 +198,32 @@ class LiveListKeysTest {
         assertTrue("open 10 s after the last key", listShown())
         frames(7_000)
         assertTrue("closed 17 s after the last key", !listShown())
+    }
+
+    /** What the live clock sets twice a second. It has no stream here, so the tests stand in for it, between its ticks. */
+    private fun LivePlayerViewModel.fallBehind() = compose.runOnUiThread {
+        javaClass.getDeclaredMethod("setBehindLive", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(this, true)
+    }
+
+    private fun highlighted(label: String) = compose.onAllNodes(hasContentDescription(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun goLiveComingBackDoesNotTakeTheHighlight() {
+        val viewModel = openPlayer()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(highlighted("Pause"))
+        viewModel.fallBehind()
+        compose.mainClock.advanceTimeBy(100)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(highlighted("Go Live"))
+        // The next channel starts at the live edge: no «Go Live», the button before it is highlighted.
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(highlighted("Pause"))
+        viewModel.fallBehind()
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue("the highlight jumped", highlighted("Pause"))
+        // «Go Live» is back beside it.
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(highlighted("Go Live"))
     }
 }

@@ -158,7 +158,6 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     val failed = stream is LiveStream.Failed
     var banner by remember { mutableStateOf(Banner.Zap) }
     var panel by remember { mutableStateOf(Panel.None) }
-    var chosenAction by remember { mutableStateOf(LiveAction.PlayPause) }
     var panelIndex by remember { mutableIntStateOf(0) }
     var interactions by remember { mutableIntStateOf(0) }
     // The last key was a repeat: the category column jumps to the selection instead of animating after it.
@@ -176,6 +175,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
         if (viewModel.qualityOptions.isNotEmpty()) add(LiveAction.Quality)
         if (state.listed.size > 1) add(LiveAction.Channels)
     }
+    var chosenAction by rememberChosenAction(actions)
     // «Качество»: the film player's menu content (labels, choices), drawn as this player's key panel
     val quality = liveQualityMenu(viewModel)
     val guide = viewModel.miniGuide

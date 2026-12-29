@@ -625,15 +625,4 @@ object AntresolIcons {
         lineTo(9.71f, 9.44f)
         close()
     }
-
-    private fun lineIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
-            )
-        }.build()
 }

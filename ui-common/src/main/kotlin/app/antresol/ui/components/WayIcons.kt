@@ -1,13 +1,6 @@
 package app.antresol.ui.components
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathBuilder
-import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.dp
 import app.antresol.core.model.WayIcon
 
 /** The icon an addon's way asks for by name; a name the app does not know is a play triangle. */
@@ -43,15 +36,4 @@ object WayIcons {
         moveTo(12f, 3f)
         curveTo(15.5f, 7f, 15.5f, 17f, 12f, 21f)
     }
-
-    private fun lineIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
-            )
-        }.build()
 }

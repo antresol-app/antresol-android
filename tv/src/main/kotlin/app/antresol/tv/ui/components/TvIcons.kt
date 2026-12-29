@@ -2,12 +2,12 @@ package app.antresol.tv.ui.components
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import app.antresol.ui.components.lineIcon
 
 /** Line icons of the TV app's music, audiobook, reader and browse screens (same 24-grid style as `AntresolIcons`). */
 object TvIcons {
@@ -134,15 +134,4 @@ object TvIcons {
         curveTo(21f, 12f, 19f, 15.5f, 12f, 20f)
         close()
     }
-
-    private fun lineIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
-        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.9f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round,
-                pathBuilder = block,
-            )
-        }.build()
 }

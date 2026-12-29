@@ -297,11 +297,11 @@ object Channels {
     /** The displayed (rounded) time of an ISO 8601 instant, or null when it cannot be read. */
     fun displayMs(iso: String): Long? = epochMs(iso)?.let(::displayMs)
 
-    /** A programme's length in whole minutes as shown: between its rounded start and end. */
+    /** A programme's length in whole minutes as shown: between its rounded start and end; null when they are the same. */
     fun displayMinutes(program: ChannelProgram): Int? {
         val start = displayMs(program.start) ?: return null
         val end = displayMs(program.end) ?: return null
-        return ((end - start) / 60_000L).toInt()
+        return ((end - start) / 60_000L).toInt().takeIf { it > 0 }
     }
 
     /** The content of [channel]'s row in the list at [nowMs]. */

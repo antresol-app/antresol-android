@@ -261,6 +261,8 @@ class ChannelLogicTest {
         assertNull(Channels.displayMs(""))
         // 23:50:38 → 23:56:10 is shown 23:51–23:56: five minutes.
         assertEquals(5, Channels.displayMinutes(program("2026-11-11T23:50:38Z", "2026-11-11T23:56:10Z")))
+        // Starting and ending in the same shown minute has no length to show: not «0 min».
+        assertNull(Channels.displayMinutes(program("2026-11-11T19:39:00Z", "2026-11-11T19:39:20Z")))
     }
 
     @Test

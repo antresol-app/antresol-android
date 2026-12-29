@@ -44,6 +44,10 @@ import androidx.tv.material3.Text
 import app.antresol.core.api.ApiException
 import app.antresol.core.model.Quality
 import app.antresol.core.playback.DataSaver
+import app.antresol.tv.ui.components.PageTop
+import app.antresol.tv.ui.components.ScreenPaddingH
+import app.antresol.tv.ui.components.rememberFocusMemory
+import app.antresol.tv.ui.components.remembersFocus
 import app.antresol.ui.history.DeviceHistoryModel
 import app.antresol.tv.ui.components.TextFieldPanel
 import app.antresol.core.session.AuthState
@@ -79,6 +83,9 @@ import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** The key of «Switch Profile» in the page's focus memory. */
+private const val SWITCH_PROFILE_KEY = "switch-profile"
 
 private enum class SettingsMenu {
     Quality, Subtitles, Language, AutostartTarget, OverlayGuide, OverlayManual, ConfirmSignOut, History, HistoryNew, HistoryOff, Diagnostics, ClearCache;
@@ -149,7 +156,8 @@ fun SettingsScreen(
     // The control that opened each panel gets focus back when the panel closes.
     val openers = remember { SettingsMenu.entries.associateWith { FocusRequester() } }
     var lastMenu by remember { mutableStateOf<SettingsMenu?>(null) }
-    val first = remember { FocusRequester() }
+    // What leads to a page of its own gets focus back from it; a new visit starts on «Switch Profile».
+    val focus = rememberFocusMemory()
     val autostartRow = remember { FocusRequester() }
     LaunchedEffect(menu) {
         val current = menu
@@ -159,14 +167,15 @@ fun SettingsScreen(
             lastMenu?.let {
                 // The permission row is gone once it is granted: its switch above takes the focus.
                 val opener = if (it == SettingsMenu.OverlayGuide && overlayGranted) autostartRow else openers.getValue(it.opener)
-                if (!opener.tryRequestFocus()) first.tryRequestFocus()
+                if (!opener.tryRequestFocus()) focus.requesters.tryRequestFocus(SWITCH_PROFILE_KEY)
             }
         }
     }
     BackHandler(enabled = menu != null) { menu = null }
     LaunchedEffect(Unit) {
         onScrolledToTop(true)
-        first.tryRequestFocus()
+        // At once, also from the navigation: the gear there has just been pressed.
+        focus.restore(SWITCH_PROFILE_KEY)
     }
     LaunchedEffect(deviceHistory) { deviceHistory?.load() }
     val history = state.user?.deviceHistory
@@ -175,14 +184,14 @@ fun SettingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 48.dp, end = 48.dp, top = 84.dp),
+                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = PageTop),
             horizontalArrangement = Arrangement.spacedBy(48.dp),
         ) {
             ProfileColumn(
                 state = state,
                 onSwitchProfile = onSwitchProfile,
                 onSignOut = { menu = SettingsMenu.ConfirmSignOut },
-                switchModifier = Modifier.focusRequester(first),
+                switchModifier = Modifier.remembersFocus(focus, SWITCH_PROFILE_KEY),
                 signOutModifier = Modifier.focusRequester(openers.getValue(SettingsMenu.ConfirmSignOut)),
             )
             LazyColumn(
@@ -196,7 +205,7 @@ fun SettingsScreen(
                     item { Section(stringResource(R.string.requests_title)) }
                     onMyRequests?.let { open ->
                         item {
-                            SettingRow(label = stringResource(R.string.requests_mine), value = "", onClick = open, modifier = Modifier.testTag("settings-my-requests"))
+                            SettingRow(label = stringResource(R.string.requests_mine), value = "", onClick = open, modifier = Modifier.remembersFocus(focus, "my-requests").testTag("settings-my-requests"))
                         }
                     }
                     onRequests?.let { open ->
@@ -205,7 +214,7 @@ fun SettingsScreen(
                                 label = stringResource(R.string.requests_title),
                                 value = waitingRequestsText(pendingRequests?.count ?: 0).orEmpty(),
                                 onClick = open,
-                                modifier = Modifier.testTag("settings-requests"),
+                                modifier = Modifier.remembersFocus(focus, "requests").testTag("settings-requests"),
                             )
                         }
                     }

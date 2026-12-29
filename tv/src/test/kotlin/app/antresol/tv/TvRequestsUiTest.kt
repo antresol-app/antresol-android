@@ -264,6 +264,11 @@ class TvRequestsUiTest {
         waitFor(hasText("No new requests."))
         settle()
         shot("requests-tv-admin-done")
+        // Back in Settings the row that was opened has the focus, not «Switch Profile».
+        key(KeyEvent.KEYCODE_BACK)
+        waitFor(hasText("Switch Profile"))
+        settle()
+        waitFor(isFocused() and hasTestTag("settings-requests"))
     }
 
     @Test

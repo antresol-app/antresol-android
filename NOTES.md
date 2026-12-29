@@ -748,7 +748,7 @@ green, plus `:ui-common:testDebugUnitTest`.
 
 ### Release builds
 - Root `build.gradle.kts` configures both apps (`plugins.withId("com.android.application")`): `versionName` from
-  `antresolVersionName` in `gradle.properties` (1.0.0), `versionCode` = `GITHUB_RUN_NUMBER` or 1, release = R8 +
+  `antresolVersionName` in `gradle.properties` (1.0.0), `versionCode` = `GITHUB_RUN_NUMBER` or 1 (since 29 December always `antresolVersionCode`), release = R8 +
   resource shrinking + `proguard-android-optimize.txt`, signing from `ANTRESOL_KEYSTORE_FILE` / `_PASSWORD` /
   `ANTRESOL_KEY_ALIAS` / `ANTRESOL_KEY_PASSWORD` (env or Gradle property), unsigned when absent. The modules no
   longer set versions or release build types themselves. Details and secret names: `docs/RELEASE.md`.
@@ -885,8 +885,9 @@ Every gallery shot was compared with the web/iOS reference shots and DESIGN.md; 
   status bar, fixed with a short status-bar gradient in `MainShell` (not on readers/player). Back handling is all
   `BackHandler` (predictive back works); the player's `sensorLandscape` is ignored on large screens from API 36,
   which is fine (the tablet is landscape anyway, and the player handles any orientation).
-- **Version**: local builds, and the Play uploads made from them, take `versionCode` from `antresolVersionCode` in
-  `gradle.properties` (raised for every upload), CI builds from the run number (`docs/RELEASE.md`).
+- **Version**: every build takes `versionCode` from `antresolVersionCode` in `gradle.properties`, raised once for each
+  version, whose Play upload and GitHub release share it (`docs/RELEASE.md`). CI's builds had the run number until 29 December: an app from Play (46) was offered
+  each GitHub release (148), which Play did not have.
   `changelogs/2.txt` (copy of 1.txt) in all four locale folders.
 - **Store screenshots**: emulator captures (API 36 Google APIs / Android TV images, Pixel 8, Pixel Tablet, TV 1080p)
   of the debug builds signed in to a demo server with open-licensed content, demo-mode status bar; 8 per form factor

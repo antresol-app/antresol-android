@@ -14,8 +14,8 @@ each device can only get its own bundle.
 Each locale folder has `title.txt` (≤ 30 characters), `short_description.txt` (≤ 80), `full_description.txt`
 (≤ 4000) and `changelogs/<versionCode>.txt` (≤ 500). The folders follow fastlane `supply`'s layout, so they can be
 uploaded with `fastlane supply --metadata_path mobile/fastlane/metadata/android --package_name app.antresol.mobile`. `changelogs/1.txt` is the first release's text and `changelogs/2.txt` the same text for the first Play upload.
-A local build's versionCode is `antresolVersionCode`, a CI build's the run number (TV: 1 000 000 + it): put the text
-into `changelogs/<versionCode>.txt` (or `default.txt`) for the build you upload.
+The versionCode is `antresolVersionCode` in `gradle.properties` (TV: 1 000 000 + it): put the text into
+`changelogs/<versionCode>.txt` (or `default.txt`) for the build you upload.
 The copy follows the server README: the app needs the user's own Antresol server and provides no content.
 
 ## Graphics

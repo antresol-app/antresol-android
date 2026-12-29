@@ -56,7 +56,7 @@ class TvUpdateHomeUiTest {
 
     @Test
     fun theCardSitsUnderTheHeroAndDownReachesUpdate() {
-        // One build newer than this one, whatever its version code (CI builds it from the run number: a fixed 93 was older there).
+        // One build newer than this one, whatever its version code (it rises with every version: a fixed number would become older).
         val build = BuildConfig.VERSION_CODE % 1_000_000 + 1
         fake.appRelease = """{"version":"1.1.0","versionCode":$build,"tvVersionCode":${1_000_000 + build},"page":"https://github.com/o/r/releases/tag/v1.1.0"}"""
         fake.start()

@@ -22,10 +22,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
     timeout-minutes: 10
     outputs:
       tested: ${{ steps.tested.outputs.yes }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # An app offers only a release whose version code is above its own: one that kept the last code would reach nobody.
+      - name: Is the version code above every release's
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-version-code.sh
+
       # A tag names a commit of main, whose own run has tested it: a green one is not repeated here. No such run (still
       # going, failed, stopped by a newer push) or a lookup that failed: the tests run as usual.
       - name: Has main's run tested this commit
@@ -81,6 +90,7 @@ jobs:
           if-no-files-found: ignore
 
   lint:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -103,6 +113,7 @@ jobs:
           if-no-files-found: ignore
 
   debug:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -133,6 +144,7 @@ jobs:
           path: dist/debug/*.apk
 
   release-build:
+    needs: plan
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -223,9 +235,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # The text: changelogs/<tag>.txt when there is one, else the commits since the tag before.
-        # The version code line is read by the servers (their /api/about tells the apps «Доступно обновление»): this run built
-        # the release, so its number is the phone's version code and 1 000 000 + it the TV's (docs/RELEASE.md).
+        # The version code line is read by the servers (their /api/about tells the apps «Доступно обновление»): the phone's is
+        # `antresolVersionCode` of the tagged commit, the TV's 1 000 000 + it (docs/RELEASE.md).
         run: |
+          code="$(sed -n 's/^antresolVersionCode=//p' gradle.properties)"
           text="mobile/fastlane/metadata/android/en-US/changelogs/$GITHUB_REF_NAME.txt"
           if [ -f "$text" ]; then
             cat "$text" > notes.md
@@ -233,6 +246,6 @@ jobs:
             before=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^") || before=""
             git log --no-merges --max-count=100 --invert-grep --grep='^Version code' --pretty='- %s' "${before:+$before..}$GITHUB_REF_NAME" > notes.md
           fi
-          printf '\nversionCode: %s (TV %s)\n' "$GITHUB_RUN_NUMBER" "$((1000000 + GITHUB_RUN_NUMBER))" >> notes.md
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Antresol for Android $GITHUB_REF_NAME ($GITHUB_RUN_NUMBER)" --notes-file notes.md \
+          printf '\nversionCode: %s (TV %s)\n' "$code" "$((1000000 + code))" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Antresol for Android $GITHUB_REF_NAME ($code)" --notes-file notes.md \
             dist/release/*.apk dist/release/*.aab dist/debug-apks/*.apk

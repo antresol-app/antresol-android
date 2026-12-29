@@ -7,12 +7,13 @@
 
 Both apps share one release setup in the root `build.gradle.kts`:
 
-- **Version**: `versionName` is `antresolVersionName` in `gradle.properties` (1.0.0). `versionCode` is the
-  CI run number (`GITHUB_RUN_NUMBER`), or `antresolVersionCode` in `gradle.properties` for local builds
-  (and the Play uploads made from them: raise it for every upload, Play needs a higher code each time). The apps compare
-  their own code with the run number of the latest GitHub release. The TV app adds 1 000 000 (`TV_VERSION_CODE_OFFSET`): both apps ship under the one Play
+- **Version**: `versionName` is `antresolVersionName` in `gradle.properties` (1.0.0). `versionCode` is
+  `antresolVersionCode` in the same file, for local builds and CI alike. Raise it once for each version: its Play upload
+  and its GitHub release share the number, so do not raise it between them. Play needs a higher code for every upload, and the
+  apps compare their own with the latest GitHub release's. The TV app adds 1 000 000 (`TV_VERSION_CODE_OFFSET`): both apps ship under the one Play
   package `app.antresol.mobile` (phone bundles on the main tracks, TV bundles on the Android TV tracks), and no
-  two bundles of a package may share a version code.
+  two bundles of a package may share a version code. Until 29 December CI took its run number instead, up to 148 (Play was
+  at 46), so the shared numbers begin at 200.
 - **R8**: minification and resource shrinking. Keep rules: `ui-common/consumer-rules.pro` (API models and
   navigation routes) plus the rules that kotlinx.serialization, Media3, OkHttp, Coil and AndroidX ship in their
   artifacts. The R8 mapping is in `build/outputs/mapping/release/mapping.txt`; keep it for every published build
@@ -47,6 +48,8 @@ Both apps share one release setup in the root `build.gradle.kts`:
   has no artifacts of its own.
 - A tag does not repeat the tests when the run of `main` for the same commit was green. Still running, stopped or failed:
   the tag tests the commit itself. Tag a commit after its run on `main` has ended.
+- A tag whose `antresolVersionCode` is not above every release's is not built (`scripts/check-version-code.sh`). Raise the
+  code, push, and give the new commit the next tag, or remove the refused one first: `git push --delete origin <tag> && git tag -d <tag>`.
 - Lint (`lintDebug` of both apps and `ui-common`) is a job of its own; its report is the artifact `lint-report` of a red run.
 - Tags `v*` (for example `v1.0.0`): a GitHub Release with the release and debug APKs and the AABs, its notes taken
   from `mobile/fastlane/metadata/android/en-US/changelogs/<tag>.txt` (for example `v1.0.0-b24.txt`), or without that
@@ -68,16 +71,16 @@ Both apps share one release setup in the root `build.gradle.kts`:
 The apps learn of a new version from their own server, not from Play (a closed test's testers and sideloaded installs
 hear nothing from Play): the server reads this repository's **latest GitHub release** (at most every 6 hours) and its
 `/api/about` gives the apps `androidApp` `{version, versionCode, tvVersionCode, page}`. An app whose installed version
-code is lower shows «Доступно обновление (1.0.0 · 93)» on Home; «Обновить» opens the Play page (phone: Play's own
+code is lower shows «Доступно обновление (1.0.0 · 200)» on Home; «Обновить» opens the Play page (phone: Play's own
 update flow when Play offers one), or this release's page for an install not from Play.
 
 The check is exact because the release says its version code. The `github-release` job writes it as the last line of
-the release's text, from the run that built the release:
+the release's text, from `antresolVersionCode` of the tagged commit:
 
-    versionCode: 93 (TV 1000093)
+    versionCode: 200 (TV 1000200)
 
-and titles the release `Antresol for Android v1.0.0 (93)`. A release without that line is not offered. Edit the text if
-you like, but keep the line; a release replaced by hand (its APKs built in another run) must carry that run's number.
+and titles the release `Antresol for Android v1.0.0 (200)`. A release without that line is not offered. Edit the text if
+you like, but keep the line; a release replaced by hand must carry the version code of its APKs.
 
 The bundles carry every language in the base APK (`bundle { language { enableSplit = false } }` in the root build file):
 the interface language is the profile's, and with Play's language splits a device set to English got no Russian strings.
@@ -86,14 +89,19 @@ an `en-US` device spec shows what Play would install).
 
 To release:
 
-1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (Play: `docs/PLAY_STORE.md`; GitHub: `changelogs/<tag>.txt`, optional), push to `main`.
-2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds the tag (and tests it, unless the run of `main` for that commit was green), and its `github-release` job creates the
-   GitHub Release with the APKs and AABs (unsigned: CI has no signing secrets) and the `versionCode` line of its run.
-3. Sign the release APKs locally with the upload key, keeping the CI build (same version code), for example
+1. Raise `antresolVersionCode` (and `antresolVersionName` for a new version name) in `gradle.properties`, add the changelogs
+   (Play: `docs/PLAY_STORE.md`; GitHub: `changelogs/<tag>.txt`, optional), push to `main`.
+2. Play first: build that commit locally with the upload key set (Signing, above),
+   `./gradlew :mobile:bundleRelease :tv:bundleRelease`, upload the two AABs and wait until Play offers the version. An app from
+   Play is told of the GitHub release too and its «Обновить» opens Play, so a tag before that sends its users to a page
+   without the update.
+3. Tag the same code: `git tag v1.0.0 && git push origin v1.0.0`. CI builds the tag (and tests it, unless the run of `main`
+   for that commit was green), and its `github-release` job creates the GitHub Release with the APKs and AABs (unsigned: CI
+   has no signing secrets) and the `versionCode` line.
+4. Sign CI's release APKs locally with the upload key, for example
    `apksigner sign --ks antresol-upload.jks --out antresol-mobile-1.0.0.apk antresol-mobile-1.0.0-unsigned.apk`,
    then attach them: `gh release upload v1.0.0 antresol-mobile-1.0.0.apk antresol-tv-1.0.0.apk`.
-4. Servers offer the update within 6 hours (a server restart reads it at once).
+5. Servers offer the update within 6 hours (a server restart reads it at once).
 
-To upload to Play: raise `antresolVersionCode` in `gradle.properties`, build locally with the upload key set (Signing,
-above) `./gradlew :mobile:bundleRelease :tv:bundleRelease`, and upload the two AABs. Do not mix in a CI bundle: its
-version code is the run number, and after a higher one Play refuses every lower local code.
+An upload to Play alone needs a raised code as well; a release on GitHub alone is offered to the installs from Play, which cannot
+get it.

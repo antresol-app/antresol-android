@@ -113,7 +113,8 @@ class TranscodeSeekingPlayer(
         val target = positionMs.coerceAtLeast(0)
         when {
             currentOffset() == 0L && streamIsSeekable() -> exo.seekTo(target)
-            !streamIsKnown() -> {
+            // An item already loaded from an offset is known to be unseekable, also before its stream has come.
+            currentOffset() == 0L && !streamIsKnown() -> {
                 exo.seekTo(target)
                 pending = mediaItemIndex to target
             }
@@ -178,6 +179,8 @@ class TranscodeSeekingPlayer(
 
     /** Replaces the item with one streaming from [positionMs] (or the original for 0). */
     private fun reload(index: Int, positionMs: Long) {
+        // A start asked for before is not where the listener is going now.
+        pending = null
         val item = exo.getMediaItemAt(index)
         val base = original?.takeIf { index == offsetIndex && item.mediaId == offsetMediaId } ?: item
         if (positionMs <= 0) {

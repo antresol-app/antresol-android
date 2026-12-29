@@ -189,6 +189,8 @@ class VideoPlayerOptions(
      * near, ask where to start, with a row for each (the TV). The phone's player leaves it off and asks only as before.
      */
     val familyResume: Boolean = false,
+    /** A kid profile: the server is asked how much of the day is left, and the viewer is told before it runs out. */
+    val isKid: Boolean = false,
 )
 
 /**
@@ -548,6 +550,28 @@ open class VideoPlayerViewModel(
         }
         ways?.let { controller -> viewModelScope.launch { controller.outcomes.collect(::onWayOutcome) } }
         loadAutoSkip()
+        if (options.isKid) viewModelScope.launch { warnOfScreenTime() }
+    }
+
+    /**
+     * «Экранное время» of a kid: while something plays, asks what is left, and says it once when it is little. The end
+     * itself is the server's: it refuses the stream, in words of its own.
+     */
+    private suspend fun warnOfScreenTime() {
+        while (true) {
+            if (player.playWhenReady && phase == PlayerPhase.Playing) {
+                val video = attempt { client.screenTime() }?.takeIf { it.limited }?.video
+                val left = video?.remainingSec
+                if (video?.allowed == true && left != null && left <= SCREEN_TIME_WARN_SEC) {
+                    val minutes = ((left + 59) / 60).toInt().coerceAtLeast(1)
+                    noticeText = context.resources.getQuantityString(R.plurals.player_screen_time_left, minutes, minutes)
+                    return
+                }
+                delay(SCREEN_TIME_POLL_MS)
+            } else {
+                delay(TICK_MS)
+            }
+        }
     }
 
     // region Starting
@@ -2110,6 +2134,10 @@ open class VideoPlayerViewModel(
         /** How long the start waits for the family's places before it plays without them. */
         private const val FAMILY_ASK_MS = 2_500L
         const val UP_NEXT_SECONDS = 10
+
+        /** How often a kid's screen time is asked for, and how much of it left is worth a word. */
+        private const val SCREEN_TIME_POLL_MS = 30_000L
+        private const val SCREEN_TIME_WARN_SEC = 5 * 60L
         private const val TICK_MS = 500L
         private const val SEEK_SETTLE_MS = 700L
 

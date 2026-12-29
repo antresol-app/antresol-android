@@ -84,6 +84,7 @@ import app.antresol.core.model.RememberAudioRequest
 import app.antresol.core.model.RequestCount
 import app.antresol.core.model.RunRequest
 import app.antresol.core.model.RunResult
+import app.antresol.core.model.ScreenTime
 import app.antresol.core.model.SearchResults
 import app.antresol.core.model.SendBody
 import app.antresol.core.model.SendResult
@@ -659,6 +660,9 @@ class AntresolClient(
 
     /** `GET /api/me/playback-prefs`: the profile's audio and subtitle languages. */
     suspend fun playbackPrefs(): PlaybackPrefs = get("api/me/playback-prefs")
+
+    /** `GET /api/me/screen-time`: how much of today a kid profile has left. */
+    suspend fun screenTime(): ScreenTime = get("api/me/screen-time")
 
     /** `PUT /api/items/{id}/track-prefs`: a voice chosen in an episode, kept for its series (a movie keeps nothing). */
     suspend fun rememberAudio(itemId: Long, audio: TrackChoice) =

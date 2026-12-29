@@ -886,6 +886,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 app, client, app.appScope, route.itemId, ResumeMode.valueOf(route.resume), app.settings.current, app.pendingWrites,
                                 way = route.way.takeIf { it.isNotEmpty() }?.let { WayTicket.get(it) }, waysSource = app.ways,
                                 startAtMs = route.startAtMs.takeIf { it >= 0 }, asksOwnMark = route.askOwn, savedState = createSavedStateHandle(),
+                                isKid = state.user?.isKid == true,
                             )
                         },
                         onExit = { navController.popBackStack() },

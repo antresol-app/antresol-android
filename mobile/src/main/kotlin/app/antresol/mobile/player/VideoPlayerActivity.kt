@@ -151,6 +151,7 @@ class VideoPlayerActivity : MobileActivity() {
                         options = VideoPlayerOptions(
                             defaultQuality = settings.videoQuality,
                             autoplayNext = { settings.autoplayNext },
+                            isKid = (app.session.state.value as? AuthState.SignedIn)?.user?.isKid == true,
                         ),
                         pendingWrites = app.pendingWrites,
                         way = way,

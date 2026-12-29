@@ -34,6 +34,7 @@ class PlayerViewModel(
     startAtMs: Long? = null,
     asksOwnMark: Boolean = true,
     savedState: SavedStateHandle? = null,
+    isKid: Boolean = false,
 ) : VideoPlayerViewModel(
     context = context,
     client = client,
@@ -45,6 +46,7 @@ class PlayerViewModel(
         subtitleLanguage = preferences.subtitleLanguage,
         // Somebody else of the family is somewhere in what starts: the prompt lists them.
         familyResume = true,
+        isKid = isKid,
     ),
     pendingWrites = pendingWrites,
     way = way,

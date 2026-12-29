@@ -111,7 +111,7 @@ fun FamilyFaces(
 
 /**
  * The folded line's content, drawn inside the app's own button: the faces, a small «Семья» above who is where
- * («Alex · С2 Э5 · 34 мин, ещё 2»), and a chevron. [contentColor] and [secondaryColor] follow the button's state.
+ * («Alex · С2, Э5 · 34 мин, ещё 2»), and a chevron. [contentColor] and [secondaryColor] follow the button's state.
  */
 @Composable
 fun FamilyLineContent(
@@ -155,7 +155,7 @@ fun FamilyLineContent(
     }
 }
 
-/** What a row of the list says about [m]: «С2 Э5 · 34 мин · 2 ч назад». */
+/** What a row of the list says about [m]: «С2, Э5 · 34 мин · 2 ч назад». */
 fun familyRowDetail(resources: Resources, kind: FamilyKind, m: FamilyMember, chapters: List<Chapter> = emptyList()): String =
     listOf(FamilyTexts.placeOf(resources, kind, m, chapters), relativeTime(m.updatedAt)).filter { it.isNotEmpty() }.joinToString(" · ")
 

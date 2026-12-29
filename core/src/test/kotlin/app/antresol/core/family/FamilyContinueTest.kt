@@ -31,7 +31,7 @@ import java.util.Locale
 
 /**
  * The Family profile's «Продолжить» names whose place each card is, and a member goes back to its own mark: the library's
- * (`POST /api/progress/{id}/own`) and the addon's (`x/app/own`), with the place in the web's words («С1 Э2 0:43»).
+ * (`POST /api/progress/{id}/own`) and the addon's (`x/app/own`), with the place in the web's words («С1, Э2 0:43»).
  */
 class FamilyContinueTest {
     private lateinit var server: MockWebServer
@@ -58,7 +58,7 @@ class FamilyContinueTest {
     }
 
     /** The place in Russian, as the apps' strings write it. */
-    private fun ru(place: OwnPlace) = place.text(code = { s, e -> "С$s Э$e" }, clock = ::clock, watched = "просмотрено")
+    private fun ru(place: OwnPlace) = place.text(code = { s, e -> "С$s, Э$e" }, clock = ::clock, watched = "просмотрено")
 
     // region The Family profile's «Продолжить»
 
@@ -98,10 +98,10 @@ class FamilyContinueTest {
 
     @Test
     fun thePlaceReadsAsTheWebSaysIt() {
-        assertEquals("С1 Э2 0:43", ru(OwnMark(32, season = 1, episode = 2, positionMs = 43_000).place))
+        assertEquals("С1, Э2 0:43", ru(OwnMark(32, season = 1, episode = 2, positionMs = 43_000).place))
         assertEquals("a movie: the clock alone", "0:43", ru(OwnMark(19, positionMs = 43_000).place))
-        assertEquals("С1 Э2 просмотрено", ru(OwnMark(32, season = 1, episode = 2, positionMs = 43_000, played = true).place))
-        assertEquals("С2 Э7 1:01", ru(AddonPlace(season = 2, episode = 7, positionMs = 61_000).place))
+        assertEquals("С1, Э2 просмотрено", ru(OwnMark(32, season = 1, episode = 2, positionMs = 43_000, played = true).place))
+        assertEquals("С2, Э7 1:01", ru(AddonPlace(season = 2, episode = 7, positionMs = 61_000).place))
         assertEquals("1:01:40", ru(AddonPlace(positionMs = 3_700_000).place))
     }
 
@@ -119,7 +119,7 @@ class FamilyContinueTest {
         val progress = Progress(updatedAt = "2026-12-06T18:00:00.000Z", own = OwnMark(32, season = 1, episode = 2, positionMs = 43_000), viaFamily = FamilyRef(9, "Family"))
         val back = OwnMarkReturn.library(progress, itemId = series, seriesId = series)!!
         assertEquals("Family", back.family)
-        assertEquals("Вернуться к своей отметке С1 Э2 0:43", "Вернуться к своей отметке ${ru(back.place)}")
+        assertEquals("Вернуться к своей отметке С1, Э2 0:43", "Вернуться к своей отметке ${ru(back.place)}")
         enqueue("""{"positionMs":43000,"durationMs":1500000,"updatedAt":"2026-12-06T18:01:00.000Z"}""")
         val start = client.returnToOwnMark(back)
         assertEquals(OwnMarkStart.Item(32, 43_000), start)
@@ -162,7 +162,7 @@ class FamilyContinueTest {
         assertEquals("/api/addons/web1/x/app/own?kind=series&tmdbId=1399", server.takeRequest().path)
         assertEquals(AddonOwnAnswer(own = AddonPlace(1, 2, 43_000), viaFamily = null, current = AddonPlace(1, 5, 120_000)), answer)
         val back = OwnMarkReturn.addon(answer, "web1", target)!!
-        assertEquals("offered by `own`, whatever `viaFamily` says", "С1 Э2 0:43", ru(back.place))
+        assertEquals("offered by `own`, whatever `viaFamily` says", "С1, Э2 0:43", ru(back.place))
         assertNull("no `own`: no button", OwnMarkReturn.addon(AddonOwnAnswer(viaFamily = "Family"), "web1", target))
 
         enqueue("""{"error":"Not found"}""", 404)

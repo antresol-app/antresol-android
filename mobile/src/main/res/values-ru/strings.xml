@@ -10,7 +10,7 @@
     <string name="sort_new">Новые</string>
     <string name="sort_az">А–Я</string>
     <string name="sort_by_year">По году</string>
-    <string name="sort_by_artist">По исполнителю</string>
+    <string name="sort_by_artist">По артисту</string>
     <string name="sort_by_author">По автору</string>
 
     <!-- Music and books pages -->
@@ -29,13 +29,13 @@
     <string name="password_wrong">Неверный пароль. Попробуйте ещё раз.</string>
 
     <!-- Detail -->
-    <string name="detail_watchlist">Буду смотреть</string>
+    <string name="detail_watchlist">Хочу посмотреть</string>
     <string name="detail_want">Хочу прочитать</string>
     <string name="detail_up_next">Далее</string>
     <string name="detail_episodes">Эпизоды</string>
     <string name="detail_about">Описание</string>
     <string name="detail_file">Файл</string>
-    <string name="detail_episode_code">С%1$d · Э%2$d</string>
+    <string name="detail_episode_code">С%1$d, Э%2$d</string>
     <string name="detail_mark_season_watched">Отметить сезон просмотренным</string>
     <string name="detail_mark_season_unwatched">Снять отметку с сезона</string>
     <string name="detail_action_failed">Не удалось сохранить изменение. Проверьте подключение и попробуйте ещё раз.</string>

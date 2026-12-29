@@ -50,7 +50,7 @@ class FamilyTextsTest {
         // Another episode than the one that starts says which one; the same one does not.
         val elsewhere = daria.copy(itemId = 11, season = 1, episode = 5, positionMs = 760_000)
         assertEquals("Daria · S1 E5 · 12:40", FamilyTexts.resumeRow(en, elsewhere, startingItemId = 10))
-        assertEquals("Дарья · С1 Э5 · 12:40", FamilyTexts.resumeRow(ru, elsewhere.copy(name = "Дарья"), startingItemId = 10))
+        assertEquals("Дарья · С1, Э5 · 12:40", FamilyTexts.resumeRow(ru, elsewhere.copy(name = "Дарья"), startingItemId = 10))
         assertEquals("Daria · 12:40", FamilyTexts.resumeRow(en, elsewhere, startingItemId = 11))
         assertEquals("Living Room · Daria · Special 1 · 12:40", FamilyTexts.resumeRow(en, elsewhere.copy(name = "Living Room", ownerName = "Daria", season = 0, episode = 1), 10))
     }
@@ -59,15 +59,15 @@ class FamilyTextsTest {
     fun aSeriesSaysTheEpisodeAndHowFarIn() {
         val m = member(positionMs = 17 * 60_000, season = 2, episode = 5)
         assertEquals("S2 E5 · 17 min", FamilyTexts.placeOf(en, FamilyKind.Series, m))
-        assertEquals("С2 Э5 · 17 мин", FamilyTexts.placeOf(ru, FamilyKind.Series, m))
+        assertEquals("С2, Э5 · 17 мин", FamilyTexts.placeOf(ru, FamilyKind.Series, m))
         assertEquals("S2 E5 from 17:00", FamilyTexts.jumpLabel(en, FamilyKind.Series, m))
-        assertEquals("С2 Э5 с 17:00", FamilyTexts.jumpLabel(ru, FamilyKind.Series, m))
+        assertEquals("С2, Э5 с 17:00", FamilyTexts.jumpLabel(ru, FamilyKind.Series, m))
         // The next episode is not started: it says what is next and just plays it.
         val next = member(next = true, season = 1, episode = 3)
         assertEquals("Up next: S1 E3", FamilyTexts.placeOf(en, FamilyKind.Series, next))
-        assertEquals("Далее: С1 Э3", FamilyTexts.placeOf(ru, FamilyKind.Series, next))
+        assertEquals("Далее: С1, Э3", FamilyTexts.placeOf(ru, FamilyKind.Series, next))
         assertEquals("Play S1 E3", FamilyTexts.jumpLabel(en, FamilyKind.Series, next))
-        assertEquals("Смотреть С1 Э3", FamilyTexts.jumpLabel(ru, FamilyKind.Series, next))
+        assertEquals("Смотреть С1, Э3", FamilyTexts.jumpLabel(ru, FamilyKind.Series, next))
         assertEquals("Special 1", FamilyTexts.code(en, member(season = 0, episode = 1)))
         assertEquals("Спецвыпуск 1", FamilyTexts.code(ru, member(season = 0, episode = 1)))
     }

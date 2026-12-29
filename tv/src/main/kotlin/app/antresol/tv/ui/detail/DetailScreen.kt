@@ -840,7 +840,7 @@ private fun VideoActions(
     /** A kid's «Ask a Parent» of this title off the library (null: not a kid's page). */
     request: TitleRequest? = null,
     onAsk: () -> Unit = {},
-    /** A Family member's own mark here: «Вернуться к своей отметке С1 Э2 0:43» after the primary button. */
+    /** A Family member's own mark here: «Вернуться к своей отметке С1, Э2 0:43» after the primary button. */
     ownMark: OwnMarkReturn? = null,
     ownMarkBusy: Boolean = false,
     onOwnMark: () -> Unit = {},

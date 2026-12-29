@@ -153,7 +153,7 @@ sealed interface PlayerPhase {
         val family: List<FamilyMember> = emptyList(),
         /**
          * A Family member whose place the Family's watching moved: its own mark, offered under the Family's place («Моя отметка ·
-         * С1 Э2 0:43», chosen with [VideoPlayerViewModel.chooseOwnMark]); null for anyone else.
+         * С1, Э2 0:43», chosen with [VideoPlayerViewModel.chooseOwnMark]); null for anyone else.
          */
         val own: OwnMarkReturn? = null,
     ) : PlayerPhase {

@@ -156,7 +156,7 @@ abstract class TvVoiceSearchBase {
         assertEquals(compose.activity.resources.configuration.locales[0].toLanguageTag(), language)
         assertTrue("the language is $lang: $language", language!!.startsWith(lang))
         assertEquals(1, asked.getIntExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 0))
-        assertEquals(if (lang == "ru") "Назовите фильм, сериал или исполнителя" else "Say a movie, show or artist", asked.getStringExtra(RecognizerIntent.EXTRA_PROMPT))
+        assertEquals(if (lang == "ru") "Назовите фильм, сериал или артиста" else "Say a movie, show or artist", asked.getStringExtra(RecognizerIntent.EXTRA_PROMPT))
 
         // Focus leaves for the recognizer and the TV sends the app back to where it was.
         val heard = Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS, arrayListOf(" far ", "fur"))

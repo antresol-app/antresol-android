@@ -78,7 +78,7 @@
     <string name="search_tv_hint">Фильмы, сериалы, музыка</string>
     <string name="search_tv_prompt">Ищите фильмы, сериалы и музыку в своей медиатеке.</string>
     <string name="search_voice">Голосовой поиск</string>
-    <string name="search_voice_prompt">Назовите фильм, сериал или исполнителя</string>
+    <string name="search_voice_prompt">Назовите фильм, сериал или артиста</string>
 
     <!-- Запуск: спрашивать, кто смотрит, когда приложение стартует -->
     <string name="settings_launch_section">Запуск</string>

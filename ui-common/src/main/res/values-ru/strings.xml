@@ -28,7 +28,7 @@
     <string name="action_details">Подробнее</string>
     <string name="action_play_from_start">Смотреть сначала</string>
     <string name="action_shuffle">Перемешать</string>
-    <string name="action_add_watchlist">Буду смотреть</string>
+    <string name="action_add_watchlist">Хочу посмотреть</string>
     <string name="action_mark_watched">Отметить просмотренным</string>
     <string name="action_mark_unwatched">Отметить непросмотренным</string>
     <string name="action_read">Читать</string>
@@ -42,15 +42,15 @@
     <string name="sort_recent">Недавно добавленные</string>
     <string name="sort_title">По названию</string>
     <string name="sort_year">По году</string>
-    <string name="sort_artist">По исполнителю</string>
+    <string name="sort_artist">По артисту</string>
 
     <!-- Герой -->
-    <string name="hero_new_in_library">Новое в библиотеке</string>
+    <string name="hero_new_in_library">Новое в медиатеке</string>
     <string name="kind_movie">Фильм</string>
     <string name="kind_series">Сериал</string>
     <string name="kind_episode">Эпизод</string>
     <string name="kind_album">Альбом</string>
-    <string name="kind_artist">Исполнитель</string>
+    <string name="kind_artist">Артист</string>
     <string name="kind_playlist">Плейлист</string>
     <string name="kind_audiobook">Аудиокнига</string>
     <string name="kind_book">Книга</string>
@@ -113,7 +113,7 @@
     <string name="home_empty">Медиатека пуста. Добавьте файлы на сервер, и они появятся здесь.</string>
     <string name="search_section_library">Фильмы и сериалы</string>
     <string name="search_section_albums">Альбомы</string>
-    <string name="search_section_artists">Исполнители</string>
+    <string name="search_section_artists">Артисты</string>
     <string name="search_section_songs">Песни</string>
     <string name="search_section_audiobooks">Аудиокниги</string>
     <string name="search_section_books">Книги</string>
@@ -141,11 +141,11 @@
     <string name="episode_view_tmdb">Как в TMDB</string>
     <string name="detail_season_on_tmdb">Сезон %1$d в TMDB</string>
     <!-- Detail actions and player -->
-    <string name="detail_play_episode">Смотреть С%1$d Э%2$d</string>
-    <string name="detail_resume_episode">Продолжить С%1$d Э%2$d</string>
+    <string name="detail_play_episode">Смотреть С%1$d, Э%2$d</string>
+    <string name="detail_resume_episode">Продолжить С%1$d, Э%2$d</string>
     <string name="detail_episode_title">%1$d. %2$s</string>
     <string name="detail_watched">Просмотрено</string>
-    <string name="detail_in_watchlist">В «Буду смотреть»</string>
+    <string name="detail_in_watchlist">В списке «Хочу посмотреть»</string>
     <string name="player_resume_title">Продолжить просмотр?</string>
     <string name="player_resume_from">Продолжить с %1$s</string>
     <string name="player_from_beginning">Сначала</string>
@@ -259,7 +259,7 @@
 
     <!-- Music, Now Playing and settings words both apps use -->
     <string name="music_all_albums">Все альбомы</string>
-    <string name="music_artists">Исполнители</string>
+    <string name="music_artists">Артисты</string>
     <string name="music_songs">Песни</string>
     <string name="music_playlists">Плейлисты</string>
     <string name="music_genres">Жанры</string>
@@ -311,7 +311,7 @@
     <string name="tv_path_source">Источник %1$d из %2$d</string>
     <string name="tv_no_supported_audio">У канала нет поддерживаемого звука</string>
     <!-- Способы аддонов сервера (их названия, шаги и ответы — слова сервера) -->
-    <string name="way_episode_code">С%1$d · Э%2$d</string>
+    <string name="way_episode_code">С%1$d, Э%2$d</string>
     <string name="way_watch_title">Смотреть</string>
     <string name="way_more">Другие способы посмотреть</string>
     <string name="way_hold_hint">Удерживайте способ, чтобы выбрать вручную</string>
@@ -397,7 +397,7 @@
     <string name="family_percent">%1$d %%</string>
     <string name="family_chapter">Глава %1$d</string>
     <string name="family_volume">Том %1$s</string>
-    <string name="family_episode_code">С%1$d Э%2$d</string>
+    <string name="family_episode_code">С%1$d, Э%2$d</string>
     <string name="family_episode_special">Спецвыпуск %1$d</string>
     <string name="family_watch_at">Смотреть с %1$s</string>
     <string name="family_watch_episode">Смотреть %1$s</string>

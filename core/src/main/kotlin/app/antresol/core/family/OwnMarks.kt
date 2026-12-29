@@ -16,7 +16,7 @@ import kotlinx.coroutines.coroutineScope
 // своей отметке»: `POST /api/progress/{id}/own`). An addon that keeps its own history keeps its own mark too (`x/app/own`).
 // The words are the apps'; this says what a place is made of and what plays after going back.
 
-/** Where an own mark is, in what the words are made of: «С1 Э2 0:43», «0:43» for a movie, «С1 Э2 просмотрено». */
+/** Where an own mark is, in what the words are made of: «С1, Э2 0:43», «0:43» for a movie, «С1, Э2 просмотрено». */
 data class OwnPlace(
     /** Season and episode; null for a movie. */
     val code: Pair<Int, Int>?,

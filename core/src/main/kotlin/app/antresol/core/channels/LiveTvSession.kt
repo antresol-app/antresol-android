@@ -218,6 +218,8 @@ class LiveTvSession(
     quality: String = Quality.AUTO,
     /** The external sources that played badly here: tried last. */
     private val sourceMemory: ExternalSourceMemory = InMemoryExternalSourceMemory(),
+    /** The pause before a stream that broke is opened again. */
+    private val retryAfterErrorMs: Long = RETRY_AFTER_PLAYER_ERROR_MS,
 ) {
     /** The [Quality] our channels are opened in (`?q=`); external channels play their own variants. */
     var quality: String = quality
@@ -227,6 +229,8 @@ class LiveTvSession(
     val state: StateFlow<LiveTvState> = _state.asStateFlow()
 
     private var failures = 0
+    /** Runs while the stream plays, until it has played long enough to forget [failures]. */
+    private var healthyJob: Job? = null
     private var generation = 0
     private var openJob: Job? = null
     private var guideJob: Job? = null
@@ -263,6 +267,7 @@ class LiveTvSession(
 
     /** Stops opening streams and refreshing (the app went to background, the player closed). */
     fun stop() {
+        healthyJob?.cancel()
         openJob?.cancel()
         guideJob?.cancel()
         refreshJob?.cancel()
@@ -271,15 +276,15 @@ class LiveTvSession(
         refreshJob = null
     }
 
-    /**
-     * Switches to the channel [step] places away in the list the player was opened from (+1 up, −1
-     * down), by number, wrapping. False when there is none.
-     */
     /** The list the player zaps in becomes [filter] (the TV player's category column); the channel on stays. */
     fun setFilter(filter: ChannelFilter) {
         _state.update { it.copy(filter = filter) }
     }
 
+    /**
+     * Switches to the channel [step] places away in the list the player was opened from (+1 up, −1
+     * down), by number, wrapping. False when there is none.
+     */
     fun zap(step: Int): Boolean {
         val state = _state.value
         val target = Channels.neighbour(state.listed, state.channelId, step, state.channel?.number) ?: return false
@@ -411,15 +416,24 @@ class LiveTvSession(
         open()
     }
 
-    /** The player shows pictures: later failures get the whole retry budget again. */
+    /**
+     * The player shows pictures. After [HEALTHY_AFTER_MS] of it later failures get the whole retry budget again: a stream
+     * that breaks after its first moments every time must not be opened forever. Said again after each pause for data.
+     */
     fun streamPlaying() {
-        failures = 0
+        if (failures > 0 && healthyJob?.isActive != true) {
+            healthyJob = scope.launch {
+                delay(HEALTHY_AFTER_MS)
+                failures = 0
+            }
+        }
         if ((_state.value.stream as? LiveStream.Ready)?.external == true) externalPlayed = true
     }
 
     /** The player could not load or play the stream: open it again (the request finds out why). */
     fun streamFailed() {
         val stream = _state.value.stream as? LiveStream.Ready ?: return
+        healthyJob?.cancel()
         if (stream.external) {
             externalFailed()
             return
@@ -430,10 +444,11 @@ class LiveTvSession(
             _state.update { it.copy(stream = LiveStream.Failed(null)) }
             return
         }
-        open(delayMs = RETRY_AFTER_PLAYER_ERROR_MS)
+        open(delayMs = retryAfterErrorMs)
     }
 
     private fun open(delayMs: Long = 0) {
+        healthyJob?.cancel()
         openJob?.cancel()
         val channelId = _state.value.channelId
         _state.update { it.copy(stream = LiveStream.Starting(failures), noSupportedAudio = false) }
@@ -543,7 +558,7 @@ class LiveTvSession(
         openJob?.cancel()
         _state.update { it.copy(stream = LiveStream.Starting(externalIndex)) }
         openJob = scope.launch {
-            if (reopen) delay(RETRY_AFTER_PLAYER_ERROR_MS)
+            if (reopen) delay(retryAfterErrorMs)
             openExternal(channelId)
         }
     }
@@ -593,6 +608,9 @@ class LiveTvSession(
 
         /** A stream that broke while playing is reopened after this pause. */
         const val RETRY_AFTER_PLAYER_ERROR_MS = 1_000L
+
+        /** A stream that played this long is healthy: its earlier failures no longer count. */
+        const val HEALTHY_AFTER_MS = 30_000L
 
         /** How long opening a channel waits for the first channel list (is it external?). */
         const val CHANNELS_WAIT_MS = 10_000L

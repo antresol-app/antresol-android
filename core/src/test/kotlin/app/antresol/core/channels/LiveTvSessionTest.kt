@@ -233,6 +233,37 @@ class LiveTvSessionTest {
     }
 
     @Test
+    fun aStreamThatBreaksAfterItsFirstMomentsEveryTimeIsGivenUp() = runTest {
+        val session = session()
+        session.start()
+        runCurrent()
+        repeat(LiveStartPolicy.MAX_ATTEMPTS) {
+            session.streamPlaying()
+            advanceTimeBy(2_000)
+            session.streamFailed()
+            advanceTimeBy(LiveTvSession.RETRY_AFTER_PLAYER_ERROR_MS + 1)
+        }
+        assertEquals(LiveStream.Failed(null), session.state.value.stream)
+    }
+
+    @Test
+    fun aStreamThatPlayedForAWhileGetsTheWholeBudgetAgain() = runTest {
+        val session = session()
+        session.start()
+        runCurrent()
+        repeat(LiveStartPolicy.MAX_ATTEMPTS * 2) {
+            // Pauses for data on the way do not start the count over.
+            repeat(4) {
+                session.streamPlaying()
+                advanceTimeBy(LiveTvSession.HEALTHY_AFTER_MS / 4 + 1)
+            }
+            session.streamFailed()
+            advanceTimeBy(LiveTvSession.RETRY_AFTER_PLAYER_ERROR_MS + 1)
+        }
+        assertTrue(session.state.value.stream is LiveStream.Ready)
+    }
+
+    @Test
     fun refreshesEveryThirtySecondsUntilStopped() = runTest {
         val session = session()
         session.start()

@@ -77,7 +77,7 @@ class LiveTvNoHistoryTest {
         val client = AntresolClient(server.url("/").toString(), token = "device-token")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val session = LiveTvSession(client.liveApi(), scope, channelId = 1, filter = ChannelFilter.Favorites)
+            val session = LiveTvSession(client.liveApi(), scope, channelId = 1, filter = ChannelFilter.Favorites, retryAfterErrorMs = RETRY_MS)
             session.start()
             awaitReady(session)
             session.zap(1)
@@ -98,7 +98,6 @@ class LiveTvNoHistoryTest {
             assertTrue(hidden, hidden.startsWith(server.url("/api/channels/live/ext/4/0").toString()) && hidden.contains("mk=k"))
             session.streamPlaying()
             session.streamFailed()
-            delay(LiveTvSession.RETRY_AFTER_PLAYER_ERROR_MS + 200)
             awaitReady(session)
             session.streamFailed()
             awaitReady(session)
@@ -140,5 +139,10 @@ class LiveTvNoHistoryTest {
 
     private suspend fun awaitReady(session: LiveTvSession) = withTimeout(10_000) {
         while (session.state.value.stream !is LiveStream.Ready) delay(20)
+    }
+
+    private companion object {
+        /** The pause before a broken stream is opened again, in real time here. */
+        const val RETRY_MS = 50L
     }
 }

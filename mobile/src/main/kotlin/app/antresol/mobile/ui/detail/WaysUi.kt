@@ -372,10 +372,10 @@ fun KeepMenuSheet(way: AddonWay, state: WayState?, onCancel: () -> Unit, onDismi
         containerColor = AntresolColors.BackgroundElevated,
         shape = AntresolShapes.bottomSheet,
     ) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 16.dp).testTag("way-keep-menu")) {
-            Text(way.label, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(bottom = AntresolSpacing.l).testTag("way-keep-menu")) {
+            Text(way.label, style = Antresol.typography.sectionTitle, modifier = Modifier.padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.s))
             state?.text?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+                Text(it, style = Antresol.typography.caption, modifier = Modifier.padding(horizontal = AntresolSpacing.xl, vertical = 2.dp))
             }
             Text(
                 stringResource(UiR.string.way_cancel),
@@ -387,7 +387,7 @@ fun KeepMenuSheet(way: AddonWay, state: WayState?, onCancel: () -> Unit, onDismi
                         onDismiss()
                     }
                     .testTag("way-keep-cancel")
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = AntresolSpacing.xl, vertical = 14.dp),
             )
         }
     }

@@ -47,7 +47,7 @@ class SpacingTest {
     }
 
     private companion object {
-        val PADDINGS = mapOf("mobile" to 469, "ui-common" to 16)
+        val PADDINGS = mapOf("mobile" to 464, "ui-common" to 16)
         val ALPHAS = mapOf("mobile" to 29, "ui-common" to 6)
 
         val COMMENT = Regex("/\\*.*?\\*/|(?<![:\"])//[^\\n]*", RegexOption.DOT_MATCHES_ALL)

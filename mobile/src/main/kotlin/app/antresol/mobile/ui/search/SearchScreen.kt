@@ -25,8 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -344,7 +346,7 @@ private fun askBadge(): (KidRequest?) -> String? {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onDismiss: () -> Unit) {
+internal fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onDismiss: () -> Unit) {
     val made = request?.request
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -353,7 +355,7 @@ private fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onDismiss:
         shape = AntresolShapes.bottomSheet,
     ) {
         Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = AntresolSpacing.xl).padding(bottom = AntresolSpacing.xl).testTag("ask-sheet"),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).verticalScroll(rememberScrollState()).padding(horizontal = AntresolSpacing.xl).padding(bottom = AntresolSpacing.xl).testTag("ask-sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(candidate.title, style = Antresol.typography.sectionTitle)

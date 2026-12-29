@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.io.ByteArrayOutputStream
@@ -33,8 +34,12 @@ class TvSetupAccepted(val answer: TvSetupAnswer, val commit: suspend () -> Unit 
 /**
  * The TV's tiny HTTP listener of «TV setup by phone»: `GET /setup?n=` → the HTML form,
  * `POST /setup` (form or JSON) → [TvSetupHandler]. Only clients on private, link-local (or
- * loopback) addresses get an answer; at most [maxRequestsPerMinute] requests to `/setup` per
- * minute in total; bodies up to 4 KB; one nonce at a time, single use, 10 minutes.
+ * loopback) addresses get an answer; bodies up to 4 KB; one nonce at a time, single use, 10 minutes.
+ * A request must arrive whole within [requestTimeoutMs].
+ *
+ * Requests to `/setup` a minute: at most [maxRequestsPerMinute] with the current nonce (the TV is
+ * not made to ask address after address), as many without it from one address and
+ * [OTHERS_FACTOR] times as many in all. So nobody without the nonce can keep the phone out.
  *
  * [start] binds a random free port on the given LAN address and returns the QR link; [renew]
  * issues a new nonce on the same port; [stop] closes the port (requests already being answered
@@ -46,11 +51,16 @@ class TvSetupListener(
     private val now: () -> Long = System::currentTimeMillis,
     private val maxRequestsPerMinute: Int = 10,
     private val handlerTimeoutMs: Long = 25_000,
-    private val socketTimeoutMs: Int = 10_000,
+    private val requestTimeoutMs: Int = 10_000,
 ) {
     private val nonces = SetupNonces(now)
-    private val recent = ArrayDeque<Long>()
+    /** Requests of the last minute: with the current nonce, and the others with the address they came from. */
+    private val known = ArrayDeque<Long>()
+    private val others = ArrayDeque<Pair<Long, InetAddress>>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_CONNECTIONS))
+
+    /** Closes the requests that take too long; not on [scope], whose threads wait in their reads. */
+    private val deadlines = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile
     private var socket: ServerSocket? = null
@@ -120,7 +130,12 @@ class TvSetupListener(
     }
 
     private suspend fun serve(client: Socket) {
-        client.soTimeout = socketTimeoutMs
+        client.soTimeout = requestTimeoutMs
+        // The socket's timeout starts anew with every byte; closing it ends a request sent byte by byte.
+        val deadline = deadlines.launch {
+            delay(requestTimeoutMs.toLong())
+            runCatching { client.close() }
+        }
         val request = try {
             readRequest(client.getInputStream())
         } catch (e: BadHttpException) {
@@ -128,8 +143,10 @@ class TvSetupListener(
             return
         } catch (_: IOException) {
             return
+        } finally {
+            deadline.cancel()
         }
-        val response = handle(request)
+        val response = handle(request, client.inetAddress)
         try {
             respond(client, response.response)
         } catch (_: IOException) {
@@ -144,10 +161,10 @@ class TvSetupListener(
 
     private class Handled(val response: Response, val afterAnswer: (suspend () -> Unit)? = null)
 
-    private suspend fun handle(request: HttpRequest): Handled {
+    private suspend fun handle(request: HttpRequest, from: InetAddress): Handled {
         if (request.path != "/setup") return Handled(Response.text(404, "Not Found"))
         val lang = TvSetupPage.language(request.headers["accept-language"])
-        if (!allowRequest()) {
+        if (!allowRequest(nonces.isValid(nonceOf(request)), from)) {
             val error = TvSetupError.RateLimited
             return Handled(
                 if (request.method == "POST" && request.isJson) Response.json(error.status, TvSetupProtocol.errorJson(error))
@@ -207,12 +224,25 @@ class TvSetupListener(
         return Handled(response, accepted.commit)
     }
 
+    private fun nonceOf(request: HttpRequest): String? =
+        if (request.method == "POST") {
+            runCatching { TvSetupProtocol.parseRequest(request.headers["content-type"], request.body).nonce }.getOrNull()
+        } else {
+            request.query["n"]
+        }
+
     @Synchronized
-    private fun allowRequest(): Boolean {
+    private fun allowRequest(withNonce: Boolean, from: InetAddress): Boolean {
         val time = now()
-        while (recent.isNotEmpty() && time - recent.first() >= 60_000) recent.removeFirst()
-        if (recent.size >= maxRequestsPerMinute) return false
-        recent.addLast(time)
+        if (withNonce) {
+            while (known.isNotEmpty() && time - known.first() >= 60_000) known.removeFirst()
+            if (known.size >= maxRequestsPerMinute) return false
+            known.addLast(time)
+            return true
+        }
+        while (others.isNotEmpty() && time - others.first().first >= 60_000) others.removeFirst()
+        if (others.size >= maxRequestsPerMinute * OTHERS_FACTOR || others.count { it.second == from } >= maxRequestsPerMinute) return false
+        others.addLast(time to from)
         return true
     }
 
@@ -320,6 +350,7 @@ class TvSetupListener(
 
     private companion object {
         const val MAX_CONNECTIONS = 4
+        const val OTHERS_FACTOR = 4
         const val MAX_HEAD_BYTES = 8192
     }
 }

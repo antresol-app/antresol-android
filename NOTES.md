@@ -1187,8 +1187,9 @@ implement the same wire format.
 - `SetupNonces`: 128-bit base64url (22 chars), 10 min, one at a time; a POST claims it, a failed POST
   gives it back (the person can fix the address on the same page), a successful one consumes it.
 - `TvSetupListener`: hand-written HTTP/1.1 on a `ServerSocket` (one request per connection, Connection:
-  close, 10 s socket timeout, ≤ 4 concurrent). Clients not on private/link-local/loopback get the socket
-  closed without an answer. ≤ 10 requests to `/setup` per minute in total (429 `rate_limited`), body
+  close, a request must arrive whole within 10 s, ≤ 4 concurrent). Clients not on private/link-local/loopback get the
+  socket closed without an answer. Requests to `/setup` per minute: ≤ 10 with the current nonce, without it ≤ 10 from one
+  address and ≤ 40 in all (429 `rate_limited`), so a device without the QR cannot keep the phone out. Body
   ≤ 4 KB, no chunked bodies. `GET /setup?n=` → HTML form (ru/en by `Accept-Language`, inline CSS, no
   scripts, CSP, `Referrer-Policy: no-referrer`), wrong nonce → 404 «Код устарел…». `POST /setup`: JSON
   (`n, server, serverId?`) → `200 {code, sid, server, device}` or `{"error": "<code>"}` with the spec's

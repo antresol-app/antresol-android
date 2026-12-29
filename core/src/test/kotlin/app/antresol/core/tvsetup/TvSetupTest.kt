@@ -38,6 +38,7 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
 
 class TvSetupTest {
     private val serverId = "0123456789abcdef0123456789abcdef"
@@ -329,6 +330,52 @@ class TvSetupTest {
         assertEquals("""{"error":"rate_limited"}""", body)
         clock += 60_000
         assertEquals(200, get(link.toString()).first)
+    }
+
+    /** What a client on [from] (any 127.x.x.x is this machine) gets for `GET /setup` with [nonce]; null: the socket was closed. */
+    private fun statusFor(link: TvSetupLink, from: String, nonce: String): Int? =
+        Socket(InetAddress.getByName(link.host), link.port, InetAddress.getByName(from), 0).use { socket ->
+            socket.soTimeout = 5_000
+            socket.getOutputStream().write("GET /setup?n=$nonce&v=1 HTTP/1.1\r\nHost: tv\r\n\r\n".toByteArray())
+            socket.getInputStream().bufferedReader().readLine()?.split(' ')?.get(1)?.toInt()
+        }
+
+    @Test
+    fun aDeviceWithoutTheCodeCannotKeepThePhoneOut() {
+        var clock = 1_000_000L
+        val (_, link) = listen(clock = { clock }, handler = okHandler())
+        val wrong = "B".repeat(22)
+        repeat(10) { assertEquals(404, statusFor(link, "127.0.0.2", wrong)) }
+        assertEquals(429, statusFor(link, "127.0.0.2", wrong))
+        // Another device that scanned an old code is told so, and the phone with the current one gets the form.
+        assertEquals(404, statusFor(link, "127.0.0.3", wrong))
+        assertEquals(200, statusFor(link, "127.0.0.3", link.nonce))
+        // Many addresses together have a limit too, and the phone still gets in.
+        for (host in 3..5) repeat(10) { statusFor(link, "127.0.0.$host", wrong) }
+        assertEquals(429, statusFor(link, "127.0.0.9", wrong))
+        assertEquals(200, statusFor(link, "127.0.0.9", link.nonce))
+        assertEquals(200, post(link, "application/json", """{"n":"${link.nonce}","server":"192.168.1.10:8420"}""").first)
+    }
+
+    @Test
+    fun aRequestSentByteByByteDoesNotHoldTheListener() {
+        val listener = TvSetupListener(okHandler(), requestTimeoutMs = 400).also(listeners::add)
+        val link = listener.start(InetAddress.getLoopbackAddress())
+        val slow = List(4) { Socket(link.host, link.port) }
+        try {
+            val head = "GET /setup?n=${"B".repeat(200)}".iterator()
+            var answered = false
+            val phone = thread { answered = get(link.toString()).first == 200 }
+            val until = System.currentTimeMillis() + 5_000
+            while (phone.isAlive && head.hasNext() && System.currentTimeMillis() < until) {
+                val next = head.next().code
+                slow.forEach { socket -> runCatching { socket.getOutputStream().write(next) } }
+                Thread.sleep(50)
+            }
+            assertTrue("the phone waited for the slow requests", answered)
+        } finally {
+            slow.forEach { runCatching { it.close() } }
+        }
     }
 
     @Test

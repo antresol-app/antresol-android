@@ -39,12 +39,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.antresol.mobile.ui.components.focusClickable
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.theme.AntresolTextSizes
 
 /** Height of the floating bar itself (without the system navigation bar). */
@@ -53,6 +57,16 @@ val BottomBarHeight = 64.dp
 /** Narrowest a tab gets, so a short label («ТВ») still has a usable target and selection disc. */
 private val TabMinWidth = 36.dp
 
+/** The least room between two labels. */
+private val TabLabelGap = 4.dp
+
+/** Smaller than this a label is not read any more: the tabs then show their icons alone. */
+private val TabLabelMinSize = 9.dp
+
+/** The room beside the floating bars (this one and the mini player over it) and their greatest width. */
+val FloatingBarInset = AntresolSpacing.s
+val FloatingBarMaxWidth = 560.dp
+
 /** Tab labels: 10 sp Medium without tracking, so six labels fit a 360 dp phone in full. */
 private val TabLabelStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = AntresolTextSizes.phoneTabLabel, lineHeight = AntresolTextSizes.phoneTabLabelLine, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
 
@@ -60,32 +74,40 @@ private val TabLabelStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSiz
 val BottomBarSpace = BottomBarHeight + 24.dp
 
 /**
+ * The style and the widths of [labels] in [width]: at their own size when they fit side by side, else all of them one
+ * size smaller and smaller (a larger system font, a narrow window). Null when that would go under [TabLabelMinSize].
+ */
+private fun fitTabLabels(labels: List<String>, width: Dp, measurer: TextMeasurer, density: Density): Pair<TextStyle, List<Dp>>? = with(density) {
+    generateSequence(1f) { it - 0.05f }
+        .map { TabLabelStyle.copy(fontSize = TabLabelStyle.fontSize * it, lineHeight = TabLabelStyle.lineHeight * it) }
+        .takeWhile { it.fontSize.toDp() >= TabLabelMinSize }
+        .map { style -> style to labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp() } }
+        .firstOrNull { (_, widths) -> widths.fold(0.dp) { sum, label -> sum + maxOf(label, TabMinWidth) + TabLabelGap } <= width }
+}
+
+/**
  * The floating glass tab bar of the phone design: a pill with Home, Movies, Shows, ТВ (live
  * channels), Music, Books and a separate round Search button. Six tabs fit a 360 dp phone with the
- * 10 sp labels (as on the web and the iPhone app, where «ТВ» is a tab too). The selected tab gets a lighter disc and the accent colour.
+ * 10 sp labels (as on the web and the iPhone app, where «ТВ» is a tab too); a larger system font grows them only as far as
+ * they fit. The selected tab gets a lighter disc and the accent colour.
  */
 @Composable
 fun BottomBar(selected: NavTab?, onSelect: (NavTab) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = FloatingBarInset)
             .padding(bottom = 10.dp)
-            .widthIn(max = 560.dp)
+            .widthIn(max = FloatingBarMaxWidth)
             .fillMaxWidth()
             .height(BottomBarHeight),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val tabs = NavTab.entries.filter { it != NavTab.Search }
         val labels = tabs.map { stringResource(it.label) }
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        // Each tab is as wide as its label (at least TabMinWidth) plus an equal share of what is
-        // left, so the gaps between labels are even and no label is cut, in any language.
-        val labelWidths = remember(labels, density) {
-            labels.map { with(density) { measurer.measure(it, TabLabelStyle, maxLines = 1, softWrap = false).size.width.toDp() } }
-        }
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -93,11 +115,14 @@ fun BottomBar(selected: NavTab?, onSelect: (NavTab) -> Unit, modifier: Modifier 
                 .glass(AntresolShapes.pill)
                 .padding(2.dp),
         ) {
-            val bases = labelWidths.map { maxOf(it, TabMinWidth) }
-            val extra = ((maxWidth - bases.fold(0.dp) { a, b -> a + b }) / tabs.size).coerceAtLeast(0.dp)
+            // Each tab is as wide as its label (at least TabMinWidth) plus an equal share of what is left, so the gaps
+            // between labels are even and no label is cut.
+            val fitted = remember(labels, maxWidth, density) { fitTabLabels(labels, maxWidth, measurer, density) }
+            val bases = fitted?.second?.map { maxOf(it, TabMinWidth) } ?: tabs.map { 0.dp }
+            val extra = (maxWidth - bases.fold(0.dp) { a, b -> a + b }) / tabs.size
             Row(Modifier.fillMaxSize()) {
                 tabs.forEachIndexed { index, tab ->
-                    TabItem(tab, labels[index], tab == selected, { onSelect(tab) }, Modifier.width(bases[index] + extra))
+                    TabItem(tab, labels[index], fitted?.first, tab == selected, { onSelect(tab) }, Modifier.width(bases[index] + extra))
                 }
             }
         }
@@ -121,8 +146,9 @@ fun BottomBar(selected: NavTab?, onSelect: (NavTab) -> Unit, modifier: Modifier 
     }
 }
 
+/** One tab; without a [labelStyle] the icon stands alone and says the [label]. */
 @Composable
-private fun TabItem(tab: NavTab, label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun TabItem(tab: NavTab, label: String, labelStyle: TextStyle?, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val tint by animateColorAsState(if (selected) AntresolColors.Accent else AntresolColors.LabelSecondary, label = "tab-tint")
     val disc by animateColorAsState(if (selected) AntresolColors.FillSecondary else Color.Transparent, label = "tab-disc")
     Column(
@@ -136,19 +162,20 @@ private fun TabItem(tab: NavTab, label: String, selected: Boolean, onClick: () -
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        Text(
-            text = label,
-            style = TabLabelStyle.copy(color = tint),
-            maxLines = 1,
-            softWrap = false,
-        )
+        Icon(tab.icon, contentDescription = label.takeIf { labelStyle == null }, tint = tint, modifier = Modifier.size(22.dp))
+        if (labelStyle != null) {
+            Text(
+                text = label,
+                style = labelStyle.copy(color = tint),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
 private fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape): Modifier = this
     .shadow(16.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
     .clip(shape)
-    // Android has no backdrop blur for this: a near-opaque fill keeps labels readable over artwork.
-    .background(AntresolColors.BackgroundElevated.copy(alpha = 0.97f))
+    .background(AntresolColors.BarGlass)
     .border(1.dp, AntresolColors.GlassBorder, shape)

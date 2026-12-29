@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -36,7 +38,8 @@ class BottomBarTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun labelsFitAndKeepApart(name: String) {
+    private fun labelsFitAndKeepApart(name: String, fontScale: Float = 1f) {
+        RuntimeEnvironment.setFontScale(fontScale)
         compose.setContent {
             AntresolTheme {
                 Box(Modifier.fillMaxSize().background(AntresolColors.Background)) {
@@ -66,6 +69,22 @@ class BottomBarTest {
         capture(name)
     }
 
+    /** A window too narrow for any label: icons alone, each still a tab with a name, all of them inside the bar. */
+    private fun iconsStandAlone(fontScale: Float) {
+        RuntimeEnvironment.setFontScale(fontScale)
+        compose.setContent { AntresolTheme { BottomBar(selected = NavTab.entries.first(), onSelect = {}) } }
+        compose.waitForIdle()
+        val tabs = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).fetchSemanticsNodes()
+        assertEquals(NavTab.entries.size, tabs.size)
+        val density = compose.activity.resources.displayMetrics.density
+        for (tab in tabs) {
+            assertFalse(SemanticsProperties.Text in tab.config)
+            assertTrue(tab.config[SemanticsProperties.ContentDescription].single().isNotBlank())
+            assertTrue("a tab is ${tab.size.width / density} dp wide", tab.boundsInRoot.width / density >= 28f)
+        }
+        tabs.sortedBy { it.boundsInRoot.left }.zipWithNext().forEach { (a, b) -> assertTrue(a.boundsInRoot.right <= b.boundsInRoot.left + 1) }
+    }
+
     private fun capture(name: String) {
         val dir = System.getenv("ANTRESOL_SHOTS_DIR") ?: return
         compose.waitForIdle()
@@ -83,4 +102,20 @@ class BottomBarTest {
     @Test
     @Config(sdk = [35], qualifiers = "en-w360dp-h640dp-port")
     fun englishLabelsFitA360dpPhone() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-en")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w360dp-h640dp-port-xhdpi")
+    fun russianLabelsFitAtALargeFont() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-ru-130", 1.3f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w360dp-h640dp-port-xhdpi")
+    fun russianLabelsFitAtTheLargestFont() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-ru-200", 2f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "en-w360dp-h640dp-port-xhdpi")
+    fun englishLabelsFitAtTheLargestFont() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-en-200", 2f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "ru-w280dp-h640dp-port-xhdpi")
+    fun aWindowTooNarrowForTheLabelsShowsTheIcons() = iconsStandAlone(2f)
 }

@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,12 +30,15 @@ import app.antresol.mobile.ui.components.MobileIcons
 import app.antresol.mobile.ui.components.RoundIconButton
 import app.antresol.mobile.ui.components.SkipSecondsButton
 import app.antresol.mobile.ui.components.focusClickable
+import app.antresol.mobile.ui.shell.FloatingBarInset
+import app.antresol.mobile.ui.shell.FloatingBarMaxWidth
 import app.antresol.ui.R as UiR
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /** Height the mini-player adds above the tab bar, including its gap. */
 val MiniPlayerSpace = 72.dp
@@ -54,18 +54,19 @@ fun MiniPlayer(playback: PlaybackConnection, onOpen: () -> Unit, modifier: Modif
     val shape = AntresolShapes.control
     Box(
         modifier
-            .widthIn(max = 640.dp)
+            // As wide as the tab bar under it.
+            .padding(horizontal = FloatingBarInset)
+            .widthIn(max = FloatingBarMaxWidth)
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
             .shadow(16.dp, shape)
             .clip(shape)
-            .background(AntresolColors.BackgroundElevated.copy(alpha = 0.97f))
+            .background(AntresolColors.BarGlass)
             .border(1.dp, AntresolColors.GlassBorder, shape)
             .focusClickable(shape, onClick = onOpen)
             .testTag("mini-player"),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = AntresolSpacing.s, end = AntresolSpacing.xs, top = AntresolSpacing.s, bottom = AntresolSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -78,8 +79,7 @@ fun MiniPlayer(playback: PlaybackConnection, onOpen: () -> Unit, modifier: Modif
             Column(Modifier.weight(1f)) {
                 Text(playing.title, style = Antresol.typography.bodyEmphasis, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 // Changes with the chapter, not with every tick of the position.
-                val chapterTitle by remember(playback) { derivedStateOf { playback.currentChapter?.title } }
-                val subtitle = if (playing.isAudiobook) chapterTitle ?: playing.artist else playing.artist
+                val subtitle = if (playing.isAudiobook) playback.currentChapter?.title ?: playing.artist else playing.artist
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, style = Antresol.typography.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -87,7 +87,7 @@ fun MiniPlayer(playback: PlaybackConnection, onOpen: () -> Unit, modifier: Modif
             val paused = !playback.playWhenReady
             RoundIconButton(
                 icon = if (paused) AntresolIcons.Play else AntresolIcons.Pause,
-                contentDescription = stringResource(if (paused) UiR.string.action_play else UiR.string.player_pause),
+                contentDescription = stringResource(if (paused) UiR.string.player_play else UiR.string.player_pause),
                 onClick = playback::togglePlayPause,
                 size = 44.dp,
                 iconSize = 24.dp,
@@ -116,7 +116,7 @@ fun MiniPlayer(playback: PlaybackConnection, onOpen: () -> Unit, modifier: Modif
         Box(
             Modifier
                 .align(Alignment.BottomStart)
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = AntresolSpacing.m)
                 .fillMaxWidth()
                 .height(2.dp)
                 .drawBehind {

@@ -17,7 +17,14 @@ if [[ "${1:-}" != "--copy-only" ]]; then
 fi
 
 copy() { # <module> <gallery dir> <pairs "gallery-name:test-shot" ...>
-  local module=$1 dir=$2; shift 2
+  local module=$1 dir=$2 pair missing=0; shift 2
+  # The gallery is replaced only when every shot is there.
+  for pair in "$@"; do
+    if [[ ! -f "$module/build/screenshots/${pair#*:}.png" ]]; then
+      echo "missing: $module/build/screenshots/${pair#*:}.png" >&2; missing=1
+    fi
+  done
+  if [[ $missing == 1 ]]; then echo "docs/screenshots/$dir is left as it was" >&2; exit 1; fi
   rm -rf "docs/screenshots/$dir"; mkdir -p "docs/screenshots/$dir"
   for pair in "$@"; do
     cp "$module/build/screenshots/${pair#*:}.png" "docs/screenshots/$dir/${pair%%:*}.png"
@@ -28,8 +35,7 @@ copy tv tv \
   01-server:00-server 02-profiles:01-profiles 03-password:01b-password 04-home:02-home \
   05-home-shelves:03-home-shelf 06-movies:05-movies 07-movie-detail:11-movie-detail \
   08-series-detail:13-series-detail 09-player:12-player 10-episode-player:14-episode-player \
-  11-music:20-music 12-album:21-album 13-now-playing:22-now-playing 14-books:24-books \
-  15-audiobook:25-audiobook 16-audiobook-playing:26-audiobook-playing 17-search:10-search \
+  11-music:20-music 12-album:21-album 13-now-playing:22-now-playing 17-search:10-search \
   18-settings:29-settings 19-settings-quality:30-settings-quality 20-add-to-playlist:40-add-to-playlist
 
 copy mobile mobile/phone \

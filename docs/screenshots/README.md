@@ -18,8 +18,7 @@ Notes:
 | <img src="tv/04-home.png" width="300"><br>Home | <img src="tv/05-home-shelves.png" width="300"><br>Home shelves | <img src="tv/06-movies.png" width="300"><br>Movies |
 | <img src="tv/07-movie-detail.png" width="300"><br>Movie detail | <img src="tv/08-series-detail.png" width="300"><br>Series detail | <img src="tv/09-player.png" width="300"><br>Player |
 | <img src="tv/10-episode-player.png" width="300"><br>Episode player | <img src="tv/11-music.png" width="300"><br>Music | <img src="tv/12-album.png" width="300"><br>Album |
-| <img src="tv/13-now-playing.png" width="300"><br>Now playing | <img src="tv/14-books.png" width="300"><br>Books | <img src="tv/15-audiobook.png" width="300"><br>Audiobook |
-| <img src="tv/16-audiobook-playing.png" width="300"><br>Audiobook playing | <img src="tv/17-search.png" width="300"><br>Search | <img src="tv/18-settings.png" width="300"><br>Settings |
+| <img src="tv/13-now-playing.png" width="300"><br>Now playing | <img src="tv/17-search.png" width="300"><br>Search | <img src="tv/18-settings.png" width="300"><br>Settings |
 | <img src="tv/19-settings-quality.png" width="300"><br>Settings quality | <img src="tv/20-add-to-playlist.png" width="300"><br>Add to playlist |   |
 
 ## Phone (1080×2400; the player is landscape, 2400×1080)

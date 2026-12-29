@@ -136,6 +136,40 @@ class WaysCatalogTest {
     }
 
     @Test
+    fun anAddonThatDidNotAnswerARefreshIsAskedAgainNextTime() = runTest {
+        val addons = addonsAnswer
+        val info = infoAnswer
+        addonsAnswer = { MockResponse().setBody("[]") }
+        val catalog = WaysCatalog { client }
+        val told = mutableListOf<AddonWays>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { catalog.changes.collect(told::add) }
+        assertTrue(catalog.get().isEmpty)
+        addonsAnswer = addons
+        infoAnswer = { MockResponse().setResponseCode(503) }
+        catalog.refresh()
+        infoAnswer = info
+        assertEquals(listOf("alpha/w"), catalog.get().ways.map { it.key })
+        assertEquals("the pages open below hear of it", listOf("alpha/w"), told.single().ways.map { it.key })
+        val asked = server.requestCount
+        catalog.get()
+        assertEquals("a complete answer is kept", asked, server.requestCount)
+    }
+
+    @Test
+    fun aRefreshTellsThePageWhoseFirstAnswerWasNotComplete() = runTest {
+        val info = infoAnswer
+        infoAnswer = { MockResponse().setResponseCode(503) }
+        val catalog = WaysCatalog { client }
+        val told = mutableListOf<AddonWays>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { catalog.changes.collect(told::add) }
+        assertTrue(catalog.get().isEmpty)
+        infoAnswer = info
+        catalog.refresh()
+        assertEquals(listOf("alpha/w"), told.single().ways.map { it.key })
+        assertEquals(listOf("alpha/w"), catalog.get().ways.map { it.key })
+    }
+
+    @Test
     fun withoutAClientThereAreNoWays() = runTest {
         assertTrue(WaysCatalog { null }.get().isEmpty)
     }

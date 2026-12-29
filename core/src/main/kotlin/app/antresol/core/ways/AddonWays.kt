@@ -182,21 +182,31 @@ interface WaysSource {
  */
 class WaysCatalog(private val client: () -> AntresolClient?) : WaysSource {
     private val mutex = Mutex()
+
+    /** Whose ways were asked for last. */
     @Volatile private var key: String? = null
+
+    /** The last complete answer for [key]. */
     @Volatile private var cached: AddonWays? = null
+
+    /** The last answer was not complete: the next [get] asks again, and [cached] stands until a complete one. */
+    @Volatile private var stale = false
 
     /** The ways of the current session; [AddonWays.NONE] when nobody is signed in. */
     override suspend fun get(): AddonWays {
         val current = client() ?: return AddonWays.NONE
         val owner = keyOf(current)
         return mutex.withLock {
-            if (key == owner) cached?.let { return@withLock it }
+            if (key == owner && !stale) cached?.let { return@withLock it }
             val found = AddonWays.discover(current.waysApi())
-            if (found.complete) {
+            if (key != owner) {
                 key = owner
-                cached = found.ways
+                cached = found.ways.takeIf { found.complete }
+                stale = !found.complete
+            } else {
+                keep(found)
             }
-            found.ways
+            cached ?: found.ways
         }
     }
 
@@ -210,21 +220,25 @@ class WaysCatalog(private val client: () -> AntresolClient?) : WaysSource {
     override val changes: Flow<AddonWays> = changed
 
     /**
-     * Asks the server again and tells [changes] when the answer is another one. What is known stays until then, also when
-     * the server does not answer; with nothing known yet the next [get] asks anyway.
+     * Asks the server again and tells [changes] when the answer is another one. What is known stays until then; when the
+     * server or an addon does not answer, the next [get] asks once more. Nothing asked for yet: the first [get] asks anyway.
      */
     suspend fun refresh() {
         val current = client() ?: return
         val owner = keyOf(current)
-        if (key != owner || cached == null) return
+        if (key != owner) return
         val found = AddonWays.discover(current.waysApi())
+        mutex.withLock { if (key == owner) keep(found) }
+    }
+
+    /** Takes a later answer for the same [key]; the open pages hear of a complete one that is not what they have. */
+    private fun keep(found: AddonWays.Discovery) {
+        stale = !found.complete
         if (!found.complete) return
-        mutex.withLock {
-            val known = cached
-            if (key != owner || known == null || known.sameAs(found.ways)) return
-            cached = found.ways
-        }
-        changed.emit(found.ways)
+        val known = cached
+        if (known != null && known.sameAs(found.ways)) return
+        cached = found.ways
+        changed.tryEmit(found.ways)
     }
 
     private fun keyOf(client: AntresolClient) = "${client.baseUrl}\u0000${client.token}"

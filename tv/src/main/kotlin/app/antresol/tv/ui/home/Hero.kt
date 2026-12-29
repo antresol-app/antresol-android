@@ -57,6 +57,12 @@ import app.antresol.ui.theme.AntresolMotion
 import coil.compose.AsyncImage
 import kotlin.math.abs
 
+/** All the background is drawn from: a card with a new progress alone does not fade the same picture into itself. */
+private data class HeroPicture(val title: String, val backdrop: String, val poster: String)
+
+/** All the words over the hero are made of, for the same reason. */
+private data class HeroWords(val kind: String, val title: String, val logo: String, val year: Int?, val subtitle: String, val badges: List<String>)
+
 /**
  * The full-bleed hero background: backdrop artwork (if any) fading to black, washed with a glow
  * in the artwork's own colour, like the web app's tinted hero. Without artwork the glow alone
@@ -66,7 +72,7 @@ import kotlin.math.abs
 fun HeroBackground(card: Card?, modifier: Modifier = Modifier) {
     val urls = LocalMediaUrls.current
     Crossfade(
-        targetState = card,
+        targetState = card?.let { HeroPicture(it.title, it.backdrop, it.poster) },
         animationSpec = tween(AntresolMotion.SLOW_MS, easing = AntresolMotion.easeOut),
         label = "hero-background",
         modifier = modifier.fillMaxSize(),
@@ -135,7 +141,11 @@ fun HeroInfo(
     var playFocused by remember { mutableStateOf(false) }
     var detailsFocused by remember { mutableStateOf(false) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Crossfade(targetState = card, animationSpec = tween(AntresolMotion.MEDIUM_MS), label = "hero-text") { current ->
+        Crossfade(
+            targetState = HeroWords(card.kind, card.title, card.logo, card.year, card.subtitle, card.badges),
+            animationSpec = tween(AntresolMotion.MEDIUM_MS),
+            label = "hero-text",
+        ) { current ->
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val source = heroSource ?: stringResource(R.string.hero_new_in_library)
                 val eyebrow = listOfNotNull(source, kindLabel(current.kind)).joinToString(" · ").uppercase()
@@ -170,7 +180,8 @@ fun HeroInfo(
                         event.key == Key.DirectionRight && detailsFocused -> 1
                         else -> return@onPreviewKeyEvent false
                     }
-                    if (event.type == KeyEventType.KeyDown) onStep(step)
+                    // One step for a press: held, the key would fade through the items faster than they can be read.
+                    if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onStep(step)
                     true
                 }
                 .trapHorizontalFocus()

@@ -16,10 +16,12 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.model.Profile
+import app.antresol.core.model.Track
 import app.antresol.core.session.AuthState
 import app.antresol.fixtures.FakeServer
 import app.antresol.fixtures.UiDriver
 import app.antresol.fixtures.runOnMainLooper
+import app.antresol.tv.playback.AudioEngine
 import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.root.AntresolTvRoot
 import app.antresol.tv.ui.shell.TAB_RESET_MS
@@ -721,6 +723,20 @@ class TvShellUiTest {
             assertTrue("card $card, its caption ends at $bottom of $height", bottom <= height * 513.5f / 540f)
         }
         assertTrue("no caption was measured", measured > 2)
+    }
+
+    /** The bar fades out over a scrolled page but stays for the remote; its bars rest then, else they ask for every frame. */
+    @Test
+    fun theNowPlayingBarsRestWhileTheNavigationIsFadedOut() {
+        val app = ApplicationProvider.getApplicationContext<AntresolTvApp>()
+        app.audio.playTracks(listOf(Track(id = 901, title = "Morning Light", artist = "Northern Static", durationMs = 60_000)))
+        AudioEngine::class.java.getDeclaredMethod("setPlaying", Boolean::class.java).apply { isAccessible = true }.invoke(app.audio, true)
+        waitFor(hasTestTag("equalizer-moving"))
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        waitFor(hasTestTag("equalizer-still"))
+        repeat(8) { if (compose.onAllNodes(hasTestTag("equalizer-moving"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_UP) }
+        waitFor(hasTestTag("equalizer-moving"))
+        app.audio.stop()
     }
 
     /**

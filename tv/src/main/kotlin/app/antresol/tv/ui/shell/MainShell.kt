@@ -44,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -297,7 +298,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     // The offer's banner («Продолжить на TV») has the focus: the page does not take it back meanwhile.
     var offerFocused by remember { mutableStateOf(false) }
     val showNav = navVisible && (navFocused || contentAtTop)
-    val navAlpha by animateFloatAsState(if (showNav) 1f else 0f, tween(AntresolMotion.MEDIUM_MS), label = "nav-alpha")
+    val navAlphaState = animateFloatAsState(if (showNav) 1f else 0f, tween(AntresolMotion.MEDIUM_MS), label = "nav-alpha")
+    val navAlpha by navAlphaState
+    // Changes with the end of the fade, not with every frame of it.
+    val navSeen by remember(navAlphaState) { derivedStateOf { navAlphaState.value > 0f } }
 
     // A title off the library (an addon's search result) opens the page made from its TMDB id; anything else its card.
     val open: (Card) -> Unit = { card ->
@@ -911,7 +915,8 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     avatar = state.session.avatar,
                     photoUrl = client.urls.image(state.session.photo),
                     nowPlaying = audio.currentTrack?.title ?: (audio.content as? AudioContent.Audiobook)?.book?.card?.title,
-                    nowPlayingActive = audio.isPlaying,
+                    // Faded out, the bar stays (Up goes to it) but its bars rest: moving, they would ask for frames all the time.
+                    nowPlayingActive = audio.isPlaying && navSeen,
                     onSelect = selectTab,
                     onNowPlaying = nowPlaying,
                     onSwitchProfile = { scope.launch { session.switchProfile() } },

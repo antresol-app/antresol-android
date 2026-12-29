@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.tv.AntresolTvTheme
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.ui.theme.AntresolColors
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -70,11 +71,15 @@ abstract class TvTopNavLayoutBase {
         shot("topnav-${string(UiR.string.nav_music)}")
 
         val lastTab = compose.onNode(hasClickAction() and hasText(string(UiR.string.nav_music))).canvas()
-        val chip = compose.onNode(hasClickAction() and hasContentDescription(string(TvR.string.now_playing))).canvas()
+        val chip = compose.onNode(hasClickAction() and hasContentDescription(string(TvR.string.now_playing), substring = true)).canvas()
         val gear = compose.onNode(hasClickAction() and hasContentDescription(string(UiR.string.nav_settings))).canvas()
         val avatar = compose.onNode(hasClickAction() and hasContentDescription(string(UiR.string.nav_switch_profile))).canvas()
 
+        // A screen reader says what plays, which the chip may cut.
+        compose.onNode(hasClickAction() and hasContentDescription(LONG_TITLE, substring = true)).assertExists()
+
         val report = "last tab $lastTab, chip $chip, gear $gear, avatar $avatar"
+        assertEquals("the chip is as tall as the gear: $report", gear.height, chip.height, 0.6f)
         assertTrue("the chip runs into the tabs: $report", chip.left >= lastTab.right + MIN_GAP)
         assertTrue("the chip and the gear touch: $report", gear.left >= chip.right + MIN_GAP)
         assertTrue("the gear and the avatar touch: $report", avatar.left >= gear.right + MIN_GAP)

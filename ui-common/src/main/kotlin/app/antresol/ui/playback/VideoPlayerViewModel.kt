@@ -979,7 +979,7 @@ open class VideoPlayerViewModel(
      */
     private fun switchWay(next: WayPlayback) {
         if (closed || released) return
-        val at = currentFileMs()
+        val at = reportedPositionMs()
         currentWay = next
         pictureShown = false
         playingNow?.keep(next.call)
@@ -1141,6 +1141,7 @@ open class VideoPlayerViewModel(
 
     /** Stops the reporter and HLS session of a previous attempt (retry after a failed start). */
     private fun releaseStream() {
+        if (source != null) lastFileMs = reportedPositionMs()
         val oldReporter = reporter
         val oldSession = session
         reporter = null
@@ -1148,6 +1149,7 @@ open class VideoPlayerViewModel(
         source = null
         // A track still on its way belongs to the stream being replaced.
         subtitleJob?.cancel()
+        forgetSeek()
         resetSkip(null)
         val orphan = oldSession?.detachSession()?.takeIf { it != oldReporter?.hlsSession }
         if (oldReporter == null && orphan == null) return
@@ -1280,6 +1282,14 @@ open class VideoPlayerViewModel(
             pendingSeekMs = null
             player.seekTo(current.timeline.playerMs(target))
         }
+    }
+
+    /** Drops a seek that has not run yet: it belongs to the stream being left, never to the one that comes. */
+    private fun forgetSeek() {
+        seekJob?.cancel()
+        seekJob = null
+        pendingSeekMs = null
+        previewMs = null
     }
 
     /** Shows [fileMs] (clamped) as the position without seeking; [seekTo] commits it. Returns the shown target. */
@@ -1574,11 +1584,13 @@ open class VideoPlayerViewModel(
 
     /** Final progress write and session stop for the item that is ending (the next `/api/play` waits for it). */
     private fun finishCurrent() {
-        lastFileMs = currentFileMs()
+        // A seek made just before counts as done: the final write says where the viewer went.
+        lastFileMs = reportedPositionMs()
         val ending = reporter
         reporter = null
         session = null
         source = null
+        forgetSeek()
         resetSkip(null)
         pendingReopen = null
         player.stop()
@@ -1751,13 +1763,14 @@ open class VideoPlayerViewModel(
     fun close() {
         if (closed || released) return
         closed = true
-        lastFileMs = currentFileMs()
+        lastFileMs = reportedPositionMs()
         silently { player.pause() }
         startJob?.cancel()
         reopenJob?.cancel()
         switchJob?.cancel()
         upNextJob?.cancel()
         healthyJob?.cancel()
+        forgetSeek()
         pendingReopen = null
         val ending = reporter
         reporter = null

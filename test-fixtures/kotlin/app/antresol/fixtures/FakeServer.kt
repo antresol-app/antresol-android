@@ -290,7 +290,16 @@ class FakeServer {
      * Its playlist gets no answer (the player goes on loading) until the session is stopped, and is not found after that.
      */
     @Volatile var hls = false
+
+    /** Where the stream of a playable file starts («startSec» of the play answer): an HLS session has nothing before it. */
+    @Volatile var startSec = 0
+
+    /** The bodies of `PUT /api/progress/{id}`, as `id body`, in order. */
+    val progressSaves = CopyOnWriteArrayList<String>()
     private val hlsStopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** What each connection to `GET /api/events` is sent before it ends (server-sent events); null: a server without the stream (404). */
+    @Volatile var events: String? = null
 
     /** Items `GET /api/items/{id}` fails for (500). */
     val failingItems: MutableSet<Long> = ConcurrentHashMap.newKeySet()
@@ -374,6 +383,10 @@ class FakeServer {
                 if (path.startsWith("/api/requests")) return requests(request.method.orEmpty(), path, request.body.readUtf8())
                 if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/adopt"))) return adopt(path, request.body.readUtf8())
                 if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/own"))) return restoreOwn(path.split('/')[3].toLong())
+                if (request.method == "PUT" && path.matches(Regex("/api/progress/\\d+"))) {
+                    progressSaves += "${path.substringAfterLast('/')} ${request.body.readUtf8()}"
+                    return MockResponse().setResponseCode(204)
+                }
                 if (request.method == "POST" && path.matches(Regex("/api/play/\\d+"))) {
                     val fileId = path.substringAfterLast('/')
                     plays += "$fileId ${request.body.readUtf8()}"
@@ -382,7 +395,7 @@ class FakeServer {
                         """{"index":0,"lang":"en","label":"English","codec":"webvtt","external":true,"url":"/api/subtitles/$fileId.vtt"}"""
                     val stream = if (hls) """"mode":"remux","url":"/api/hls/h${plays.size}/index.m3u8"""" else """"mode":"direct","url":"/api/stream/$fileId""""
                     return json(
-                        """{$stream,"startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
+                        """{$stream,"startSec":$startSec,"durationMs":30000,"audio":[],"audioIndex":-1,
                             "subtitles":[$subtitles],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
                 }
@@ -439,6 +452,7 @@ class FakeServer {
             path.startsWith("/api/subtitles/") -> MockResponse().setHeader("Content-Type", "text/vtt")
                 .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:29.000\nA line\n")
                 .setHeadersDelay(subtitleDelayMs ?: 0, TimeUnit.MILLISECONDS)
+            path == "/api/events" && events != null -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody(events!!)
             path == "/api/health" -> json("""{"ok":true,"serverId":"$SERVER_ID","version":"1.5.0"}""")
             path == "/api/about" -> json(
                 """{"version":"1.5.0","commit":"x","license":"AGPL-3.0-or-later","minClientProto":{"android":1,"androidtv":1}""" +

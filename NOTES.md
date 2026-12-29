@@ -885,8 +885,8 @@ Every gallery shot was compared with the web/iOS reference shots and DESIGN.md; 
   status bar, fixed with a short status-bar gradient in `MainShell` (not on readers/player). Back handling is all
   `BackHandler` (predictive back works); the player's `sensorLandscape` is ignored on large screens from API 36,
   which is fine (the tablet is landscape anyway, and the player handles any orientation).
-- **Version**: local builds take `versionCode` from `antresolVersionCode` (2) in `gradle.properties`; CI still uses
-  the run number. `changelogs/2.txt` (copy of 1.txt) in all four locale folders.
+- **Version**: local builds take `versionCode` from `antresolVersionCode` in `gradle.properties`, CI from the
+  run number (what Play accepts: `docs/RELEASE.md`). `changelogs/2.txt` (copy of 1.txt) in all four locale folders.
 - **Store screenshots**: emulator captures (API 36 Google APIs / Android TV images, Pixel 8, Pixel Tablet, TV 1080p)
   of the debug builds signed in to a demo server with open-licensed content, demo-mode status bar; 8 per form factor
   in `docs/store-screenshots/`. `scripts/render-store-graphics.js` turns them into posters with CSS device frames
@@ -1185,9 +1185,9 @@ implement the same wire format.
 - `SetupNonces`: 128-bit base64url (22 chars), 10 min, one at a time; a POST claims it, a failed POST
   gives it back (the person can fix the address on the same page), a successful one consumes it.
 - `TvSetupListener`: hand-written HTTP/1.1 on a `ServerSocket` (one request per connection, Connection:
-  close, a request must arrive whole within 10 s, ≤ 4 concurrent). Clients not on private/link-local/loopback get the
-  socket closed without an answer. Requests to `/setup` per minute: ≤ 10 with the current nonce, without it ≤ 10 from one
-  address and ≤ 40 in all (429 `rate_limited`), so a device without the QR cannot keep the phone out. Body
+  close, a request must arrive whole within 10 s, ≤ 8 concurrent, ≤ 3 from one address).
+  Clients not on private/link-local/loopback get the socket closed without an answer. Requests to `/setup` per minute: ≤ 10 with the current nonce, without it ≤ 10 from one
+  address and ≤ 40 in all (429 `rate_limited`), so one device without the QR cannot keep the phone out. Body
   ≤ 4 KB, no chunked bodies. `GET /setup?n=` → HTML form (ru/en by `Accept-Language`, inline CSS, no
   scripts, CSP, `Referrer-Policy: no-referrer`), wrong nonce → 404 «Код устарел…». `POST /setup`: JSON
   (`n, server, serverId?`) → `200 {code, sid, server, device}` or `{"error": "<code>"}` with the spec's
@@ -1328,7 +1328,8 @@ while busy, `502` with a translated message when the fetch failed, `404` for an 
 
 - core: `Trailer.play` / `playsInApp`, `TrailerPlay`, `AntresolClient.trailerPlay(play)` (90 s read
   timeout: the first fetch can take a minute), `playback/TrailerPlayback.open`: 503 asked again
-  after Retry-After (default 2 s, 0.5–10 s) up to 30 s of waiting, then `TrailerBusyException`;
+  after Retry-After (default 2 s, 0.5–10 s) until 90 s have passed on the clock,
+  the requests included, then `TrailerBusyException`;
   404 → `TrailerUnavailableException`; 502 thrown as is (the server's message is shown).
 - ui-common `trailers/`: `Trailers.howToPlay` → `Player` (has `play`), `Embed` (no `play`: public
   servers, trailers off), `External` (no WebView on the device: the old YouTube app / browser
@@ -1652,7 +1653,8 @@ The apps show what the server's addons offer, by the protocol in docs/API.md sec
 
 - `:core`: models (`model/Ways.kt`), the calls on `AntresolClient`, `ways/AddonWays` (discovery: `GET /api/addons/web`,
   then `x/app` of each, sorted by id; `WaysCatalog` keeps it per (server, token) and `invalidate()` resets it, as Home's
-  pull to refresh does), `ways/WaysController` (the offer for one title, the state poll every 5 s while a keep way is
+  pull to refresh does; `refresh()` asks again and tells the open pages; an answer with an addon that is not up is asked
+  again by the next `get()`), `ways/WaysController` (the offer for one title, the state poll every 5 s while a keep way is
   active, a quick run, the choice as a `WayPicker` of steps with back, the outcome `Play`/`Done`/`Failed`),
   `ways/WayPlayback` (the input player's `VideoApi`/`PlaybackApi`, the 202 wait, the addon's own progress API, and
   `WayTicket`, a short token that hands a playback to the player screen; `WayCallText`, a run as text for its saved state).

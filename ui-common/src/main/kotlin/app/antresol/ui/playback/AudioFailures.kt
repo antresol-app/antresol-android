@@ -10,6 +10,7 @@ import androidx.media3.common.Timeline
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /** What the Now Playing screens say of the audio that did not play, beside the player's own error. */
@@ -50,7 +51,9 @@ class AudioFailures(
     }
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-        if (timeline.isEmpty) played()
+        if (!timeline.isEmpty) return
+        played()
+        noticeJob?.cancel()
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -74,11 +77,15 @@ class AudioFailures(
         failedTracks++
         val next = player.nextMediaItemIndex
         if (failedTracks >= MAX_FAILED_TRACKS || next == C.INDEX_UNSET || next == player.currentMediaItemIndex) return
-        notices.skipped = true
         noticeJob?.cancel()
+        notices.skipped = true
         noticeJob = scope.launch {
-            delay(SKIPPED_NOTICE_MS)
-            notices.skipped = false
+            try {
+                delay(SKIPPED_NOTICE_MS)
+            } finally {
+                // Also when the player closes ([scope] ends, the notices stay), but not when a later notice took over.
+                if (noticeJob === coroutineContext.job) notices.skipped = false
+            }
         }
         player.seekToNextMediaItem()
         player.prepare()

@@ -86,6 +86,22 @@ class PlaybackConnectionTest {
         assertNull(playback.error)
     }
 
+    /** The notice of a passed over track lives in the app, the player that clears it does not. */
+    @Test
+    fun theNoticeOfAPassedOverTrackEndsWithThePlayer() {
+        fake.refusedTracks[1] = missing
+        playback.playTracks(tracks(2))
+        waitUntil("the notice") { playback.notices.skipped }
+        playback.stop()
+        idle(500)
+        assertFalse("the queue is gone", playback.notices.skipped)
+        playback.playTracks(tracks(2))
+        waitUntil("the notice again") { playback.notices.skipped }
+        service.destroy()
+        idle(500)
+        assertFalse("the service is gone", playback.notices.skipped)
+    }
+
     @Test
     fun threeMissingTracksInARowStopTheQueue() {
         (1L..3L).forEach { fake.refusedTracks[it] = missing }

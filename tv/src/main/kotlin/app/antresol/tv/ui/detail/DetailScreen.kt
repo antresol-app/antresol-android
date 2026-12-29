@@ -1,8 +1,6 @@
 package app.antresol.tv.ui.detail
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,12 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -102,20 +96,19 @@ import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.ScreenPaddingH
+import app.antresol.tv.ui.components.TextFieldPanel
 import app.antresol.tv.ui.components.TopNavHeight
 import app.antresol.tv.ui.components.canvasHeight
 import app.antresol.tv.ui.components.ShelfRow
 import app.antresol.tv.ui.components.TitleLogoSizes
 import app.antresol.tv.ui.components.TrackRow
 import app.antresol.tv.ui.components.TvIcons
-import app.antresol.tv.ui.components.TvTextField
 import app.antresol.tv.ui.components.VerticalShelfScrolling
 import app.antresol.tv.ui.components.cardFocusKey
 import app.antresol.ui.components.kindLabel
 import app.antresol.tv.ui.components.rememberFocusMemory
 import app.antresol.tv.ui.components.remembersFocus
 import app.antresol.tv.ui.components.trapHorizontalFocus
-import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.tv.ui.home.HeroBackground
 import app.antresol.ui.userMessage
 import app.antresol.ui.R
@@ -710,11 +703,15 @@ private fun PlaylistPanels(
                 focusIndex = 0,
             )
         }
-        PlaylistPanel.Name -> PlaylistNamePanel(
-            onCreate = { name ->
+        PlaylistPanel.Name -> TextFieldPanel(
+            title = stringResource(R.string.playlist_new),
+            placeholder = stringResource(R.string.playlist_name),
+            submitLabel = stringResource(R.string.playlist_create),
+            onSubmit = { name ->
                 viewModel.createPlaylist(name)
                 onPanel(null)
             },
+            onDismiss = { onPanel(null) },
         )
         PlaylistPanel.ConfirmDelete -> OptionsPanel(
             title = stringResource(R.string.playlist_delete_title, model.card.title),
@@ -729,46 +726,6 @@ private fun PlaylistPanels(
         // Drawn by the page itself (it needs the family and where continuing leads).
         PlaylistPanel.Family -> Unit
         null -> Unit
-    }
-}
-
-/** The name of a new playlist: a text field (OK opens the keyboard) and Create. */
-@Composable
-private fun PlaylistNamePanel(onCreate: (String) -> Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    val field = remember { FocusRequester() }
-    LaunchedEffect(Unit) { field.tryRequestFocus() }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(AntresolColors.Scrim.copy(alpha = 0.5f)),
-        contentAlignment = Alignment.CenterEnd,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(380.dp)
-                .background(AntresolColors.BackgroundElevated)
-                .padding(horizontal = 32.dp, vertical = 36.dp)
-                .focusGroup(),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text(stringResource(R.string.playlist_new), style = Antresol.typography.sectionTitle)
-            TvTextField(
-                value = name,
-                onValueChange = { name = it },
-                placeholder = stringResource(R.string.playlist_name),
-                onSubmit = { if (name.isNotBlank()) onCreate(name) },
-                modifier = Modifier.focusRequester(field).testTag("playlist-name"),
-            )
-            PillButton(
-                text = stringResource(R.string.playlist_create),
-                onClick = { if (name.isNotBlank()) onCreate(name) },
-                icon = AntresolIcons.Plus,
-                style = PillStyle.Primary,
-                modifier = Modifier.testTag("playlist-name-confirm"),
-            )
-        }
     }
 }
 
@@ -862,7 +819,6 @@ private fun VideoFacts(video: VideoInfo) {
  */
 internal fun primaryPlayMode(kind: String): ResumeMode = if (kind == Kind.EPISODE) ResumeMode.Picked else ResumeMode.Resume
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VideoActions(
     video: VideoInfo,
@@ -891,15 +847,7 @@ private fun VideoActions(
     val primaryWay = ways?.defaultWay.takeIf { target == null }
     // The menu of the ways (a chevron beside Play) when the addons offer any way to watch.
     val hasMenu = ways != null && ways.watch.isNotEmpty()
-    // Every label stays whole: the buttons go on one line while they fit, and the one that does not (the longer
-    // Russian labels) goes below instead of running off the screen.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier
-            .padding(top = 8.dp)
-            .trapHorizontalFocus(),
-    ) {
+    ActionRow {
         if (target != null) {
             val resuming = target.resumeMs > 0
             val label = when {
@@ -1078,6 +1026,22 @@ private fun SectionTitle(text: String) {
 /** Space above each section (songs, chapters, seasons, shelves) under the header. */
 private val SectionGap = 30.dp
 
+/**
+ * The buttons under a page's header. Every label stays whole: they go on one line while they fit, and the one that does not
+ * (the longer Russian labels) goes below instead of running off the screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionRow(content: @Composable () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .padding(top = 8.dp)
+            .trapHorizontalFocus(),
+    ) { content() }
+}
+
 /** Play, Shuffle and Favorite of an album, playlist or artist; Add to Playlist (albums) or Delete (playlists). */
 @Composable
 private fun MusicActions(
@@ -1089,15 +1053,10 @@ private fun MusicActions(
     onAddToPlaylist: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .padding(top = 8.dp)
-            .trapHorizontalFocus(),
-    ) {
+    ActionRow {
         if (music.tracks.isNotEmpty()) {
             PillButton(
-                text = stringResource(R.string.action_play),
+                text = stringResource(R.string.music_play),
                 onClick = { viewModel.playTracks(0, onStarted = onNowPlaying) },
                 icon = AntresolIcons.Play,
                 style = PillStyle.Primary,
@@ -1157,12 +1116,7 @@ private fun BookActions(book: BookInfo, focus: FocusMemory, viewModel: DetailVie
             modifier = Modifier.widthIn(max = 560.dp),
         )
     }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .padding(top = 8.dp)
-            .trapHorizontalFocus(),
-    ) {
+    ActionRow {
         if (book.isAudiobook) {
             PillButton(
                 text = stringResource(if (book.resumeMs > 0) R.string.action_resume else R.string.action_listen),

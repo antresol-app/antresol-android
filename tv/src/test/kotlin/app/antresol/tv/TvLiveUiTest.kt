@@ -336,7 +336,7 @@ class TvLiveUiTest {
         key(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Track Number 1"))
         key(KeyEvent.KEYCODE_BACK)
-        waitFor(hasContentDescription("Now Playing"))
+        waitFor(hasContentDescription("Now Playing", substring = true))
         shot("23-music-now-playing-chip")
 
         // Settings from the gear, past the tabs and the now-playing chip: profile and playback.
@@ -391,9 +391,9 @@ class TvLiveUiTest {
             // Robolectric does not move focus into side panels (the Settings panels behave the same),
             // so the panel rows are pressed through their click action (tv Surfaces take no touch input).
             compose.onNode(hasText("New Playlist") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-            waitFor(hasTestTag("playlist-name"))
+            waitFor(hasTestTag("panel-field"))
             compose.onNode(hasSetTextAction()).performTextReplacement(name)
-            compose.onNode(hasTestTag("playlist-name-confirm")).performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNode(hasTestTag("panel-submit")).performSemanticsAction(SemanticsActions.OnClick)
             compose.waitUntil(10_000) { created().isNotEmpty() }
             val playlist = created().single()
             check(runBlocking { client.playlist(playlist.id).tracks.map { it.id } } == album.tracks.map { it.id }) { "Album not added" }

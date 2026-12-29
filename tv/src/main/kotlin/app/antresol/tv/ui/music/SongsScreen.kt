@@ -32,6 +32,7 @@ import app.antresol.core.model.ShuffleSource
 import app.antresol.core.model.Track
 import app.antresol.tv.R as TvR
 import app.antresol.tv.playback.AudioEngine
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.LoadingView
@@ -137,7 +138,14 @@ class SongsViewModel(
 
 /** The Songs page: header with Play / Shuffle, then one focusable row per song. */
 @Composable
-fun SongsScreen(viewModel: SongsViewModel, audio: AudioEngine, onNowPlaying: () -> Unit, onScrolledToTop: (Boolean) -> Unit) {
+fun SongsScreen(
+    viewModel: SongsViewModel,
+    audio: AudioEngine,
+    onNowPlaying: () -> Unit,
+    onScrolledToTop: (Boolean) -> Unit,
+    /** Whether the page may take focus when its songs arrive: not while the viewer is in the navigation. */
+    canTakeFocus: () -> Boolean,
+) {
     val focus = rememberFocusMemory()
     val listState = rememberLazyListState()
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40 } }
@@ -145,13 +153,15 @@ fun SongsScreen(viewModel: SongsViewModel, audio: AudioEngine, onNowPlaying: () 
     val state = viewModel.state
     val songs = (state as? LoadState.Ready)?.value
     LaunchedEffect(songs != null) {
-        if (songs != null && songs.tracks.isNotEmpty()) focus.restore("song/${songs.tracks.first().id}/0")
+        val firstKey = songs?.tracks?.firstOrNull()?.let { "song/${it.id}/0" } ?: return@LaunchedEffect
+        focus.prefer(firstKey)
+        focus.restore(firstKey, canTakeFocus)
     }
-    VerticalShelfScrolling(leadingFraction = 0.25f, trailingFraction = 0.2f) {
+    VerticalShelfScrolling(leadingFraction = 0.25f, trailing = 108.dp) {
         LazyColumn(
             state = listState,
             // Room for the top navigation above the title.
-            contentPadding = PaddingValues(start = ScreenPaddingH, end = ScreenPaddingH, top = 84.dp, bottom = 48.dp),
+            contentPadding = PaddingValues(start = ScreenPaddingH, end = ScreenPaddingH, top = PageTop, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -167,7 +177,7 @@ fun SongsScreen(viewModel: SongsViewModel, audio: AudioEngine, onNowPlaying: () 
                         Spacer(Modifier.weight(1f))
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.trapHorizontalFocus()) {
                             PillButton(
-                                text = stringResource(R.string.action_play),
+                                text = stringResource(R.string.music_play),
                                 onClick = {
                                     viewModel.play(0)
                                     onNowPlaying()
@@ -191,7 +201,7 @@ fun SongsScreen(viewModel: SongsViewModel, audio: AudioEngine, onNowPlaying: () 
             }
             when (state) {
                 LoadState.Loading -> item(key = "loading") { LoadingView(Modifier.padding(top = 120.dp)) }
-                is LoadState.Failed -> item(key = "error") { ErrorView(state.error, onRetry = viewModel::reload, modifier = Modifier.padding(top = 60.dp)) }
+                is LoadState.Failed -> item(key = "error") { ErrorView(state.error, onRetry = viewModel::reload, modifier = Modifier.padding(top = 60.dp), takeFocus = canTakeFocus()) }
                 is LoadState.Ready -> {
                     val tracks = state.value.tracks
                     if (tracks.isEmpty()) item(key = "empty") { MessageView(stringResource(TvR.string.music_no_songs), Modifier.padding(top = 120.dp)) }

@@ -776,6 +776,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         audio = audio,
                         onNowPlaying = nowPlaying,
                         onScrolledToTop = onScrolledToTop,
+                        canTakeFocus = LocalPageCanTakeFocus.current,
                     )
                 }
                 page<NowPlayingRoute>(contentFocus) {

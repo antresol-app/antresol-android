@@ -164,8 +164,11 @@ class TvNowPlayingUiTest {
         shot("now-playing-music")
         val bar = tagged("now-playing-seek")
         val axis = center(bar)
-        // The bar spans the column: it is as wide as the screen leaves it (48 dp padding, a 320 dp panel, 36 dp gap, 40 dp padding).
-        assertNear("seek bar width", (960 - 48 - 40 - 320 - 36).dp, bar.w)
+        // The bar spans the column: it is as wide as the screen leaves it (a 312 dp panel, a 36 dp gap, 48 dp margins).
+        assertNear("seek bar width", (960 - 48 - 48 - 312 - 36).dp, bar.w)
+        // The page is as far from the right edge as from the left one.
+        assertNear("left margin", 48.dp, bar.left)
+        assertNear("right margin", (960 - 48).dp, tagged("lyrics").right)
 
         // The transport: Play/Pause on the axis, the others symmetrically around it, inside the bar.
         val play = bounds(playButton())
@@ -298,6 +301,40 @@ class TvNowPlayingUiTest {
         assertTrue("no note: $lines", "♪" !in lines)
         // Plain lyrics have no current line: they start under the heading.
         assertTrue("starts under the heading", bounds(hasText("Slow tide, slow tide")).top - bounds(hasText("Lyrics")).bottom < 40.dp)
+    }
+
+    @Test
+    fun longPlainLyricsAreReadToTheEndWithTheRemote() {
+        val words = (1..60).joinToString("\\n") { "Line number $it" }
+        start(lyricsJson = """{"lyrics":"$words","synced":false,"source":"lrc","lines":[]}""")
+        waitFor(hasText("Line number 1"))
+        waitFor(focusedOn(playButton()))
+        // Right past the last button: the words.
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)
+        waitFor(isFocused() and hasTestTag("lyrics"))
+        shot("now-playing-lyrics-focus")
+        key(KeyEvent.KEYCODE_DPAD_DOWN, times = 14)
+        waitFor(isFocused() and hasTestTag("lyrics"))
+        settle()
+        val last = bounds(hasText("Line number 60"))
+        assertTrue("the last line is at $last", last.bottom <= tagged("lyrics").bottom)
+        shot("now-playing-lyrics-end")
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        settle()
+        assertTrue("Up scrolls back", "Line number 60" !in rowTexts("lyrics"))
+        // Left: back to the controls.
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue("Left goes to the controls", bounds(isFocused()).right < tagged("lyrics").left)
+    }
+
+    /** Nothing to scroll: the remote does not stop on the words. */
+    @Test
+    fun shortPlainLyricsTakeNoFocus() {
+        start(lyricsJson = PLAIN)
+        waitFor(hasText("Slow tide, slow tide"))
+        waitFor(focusedOn(playButton()))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 5)
+        assertTrue(compose.onAllNodes(isFocused() and hasTestTag("lyrics")).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

@@ -2,6 +2,8 @@ package app.antresol.tv.ui.nowplaying
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,20 +28,32 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +72,8 @@ import app.antresol.tv.R as TvR
 import app.antresol.tv.playback.AudioContent
 import app.antresol.tv.playback.AudioEngine
 import app.antresol.tv.playback.SleepTimer
+import app.antresol.tv.ui.components.FocusLook
+import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.LocalMediaUrls
 import app.antresol.ui.playback.MenuOption
@@ -70,6 +86,7 @@ import app.antresol.tv.ui.components.TvIcons
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.tv.ui.home.HeroBackground
 import app.antresol.tv.ui.player.SeekBar
+import app.antresol.ui.theme.AntresolShapes
 import app.antresol.ui.userMessage
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
@@ -77,6 +94,7 @@ import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.format.Durations
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import kotlinx.coroutines.launch
 
 /** The side panel of the music screen. */
 private enum class MusicPanel { Lyrics, UpNext }
@@ -126,7 +144,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 48.dp, end = 40.dp, top = 48.dp, bottom = 36.dp),
+                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 48.dp, bottom = 36.dp),
             horizontalArrangement = Arrangement.spacedBy(36.dp),
         ) {
             Column(
@@ -168,7 +186,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
             }
             Column(
                 Modifier
-                    .width(320.dp)
+                    .width(312.dp)
                     .fillMaxHeight(),
             ) {
                 when (content) {
@@ -311,7 +329,7 @@ private fun SecondaryRow(content: @Composable RowScope.() -> Unit) {
 private fun PlayPauseButton(audio: AudioEngine, modifier: Modifier = Modifier) {
     RoundIconButton(
         icon = if (audio.playWhenReady) AntresolIcons.Pause else AntresolIcons.Play,
-        contentDescription = stringResource(if (audio.playWhenReady) R.string.player_pause else R.string.action_play),
+        contentDescription = stringResource(if (audio.playWhenReady) R.string.player_pause else R.string.player_play),
         onClick = { if (audio.error != null) audio.retry() else audio.togglePlayPause() },
         modifier = modifier,
         size = 68.dp,
@@ -360,6 +378,7 @@ private fun LyricsPanel(viewModel: NowPlayingViewModel) {
  * The lines of [lyrics]: no empty one is drawn, an instrumental stretch is one «♪». Synced lyrics follow the song as
  * in Apple Music: the current line is bold and rests a third of the way down the panel (the lines already sung
  * above it, fading out at the top edge, the lines to come below), also before the first line, so it does not jump.
+ * Lyrics without times do not follow: longer than the panel, they take focus, and Up and Down scroll them.
  * [positionMs] is read where the current line is worked out, so the list does not recompose with every tick.
  */
 @Composable
@@ -375,17 +394,38 @@ internal fun LyricsList(lyrics: Lyrics, positionMs: () -> Long, modifier: Modifi
         // The first time (the panel opened in the middle of the song) the list jumps there, then it follows smoothly.
         var placed by remember { mutableStateOf(false) }
         // Before the first line (the song restarted, or a seek back to its start) the list goes back to the top.
-        LaunchedEffect(active) {
+        LaunchedEffect(lyrics, active) {
             val target = active.coerceAtLeast(0)
             if (placed) listState.animateScrollToItem(target) else listState.scrollToItem(target)
             placed = true
         }
+        val scrolls by remember(follows) { derivedStateOf { !follows && (listState.canScrollForward || listState.canScrollBackward) } }
+        val scrolledDown by remember { derivedStateOf { listState.canScrollBackward } }
+        var focused by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        val step = with(LocalDensity.current) { (maxHeight * LYRICS_STEP).toPx() }
         LazyColumn(
             state = listState,
             userScrollEnabled = false,
             contentPadding = if (follows) PaddingValues(top = maxHeight / 3, bottom = maxHeight * 2 / 3) else PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize().fadeEdges(top = if (follows) 36.dp else 0.dp, bottom = 36.dp).testTag("lyrics"),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (focused) Modifier.focusRing() else Modifier)
+                .onFocusChanged { focused = it.isFocused }
+                .onPreviewKeyEvent { event ->
+                    val by = when (event.key) {
+                        Key.DirectionDown -> step
+                        Key.DirectionUp -> -step
+                        // Left goes back to the controls.
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.type == KeyEventType.KeyDown) scope.launch { listState.animateScrollBy(by) }
+                    true
+                }
+                .focusable(enabled = scrolls)
+                .fadeEdges(top = if (follows || scrolledDown) 36.dp else 0.dp, bottom = 36.dp)
+                .testTag("lyrics"),
         ) {
             itemsIndexed(rows) { index, row ->
                 val current = index == active
@@ -402,6 +442,17 @@ internal fun LyricsList(lyrics: Lyrics, positionMs: () -> Long, modifier: Modifi
             }
         }
     }
+}
+
+/** How much of the panel one press scrolls. */
+private const val LYRICS_STEP = 0.4f
+
+/** The white ring of a focused card, around text: outside its bounds, so the lines do not move. */
+private fun Modifier.focusRing(): Modifier = drawBehind {
+    val beside = 14.dp.toPx()
+    val above = 6.dp.toPx()
+    val outline = AntresolShapes.card.createOutline(Size(size.width + 2 * beside, size.height + 2 * above), layoutDirection, this)
+    translate(-beside, -above) { drawOutline(outline, AntresolColors.Label, style = Stroke(FocusLook.CardRing.toPx())) }
 }
 
 /** Fades the content out over [top] and [bottom] of its height at the edges, so a line leaving is not cut by a hard edge. */

@@ -26,7 +26,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -83,7 +82,7 @@ fun PillButton(
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
         border = pillBorder(Border.None),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
+            focusedGlow = FocusLook.PillGlow,
         ),
     ) {
         if (progress != null) {
@@ -116,10 +115,10 @@ fun PillButton(
             }
             if (!iconOnly) {
                 if (detail == null) {
-                    Text(text, style = Antresol.typography.button, color = LocalContentColor.current, maxLines = 1)
+                    Text(text, style = Antresol.typography.button, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     Column {
-                        Text(text, style = Antresol.typography.button.copy(lineHeight = AntresolTextSizes.tvPillLine), color = LocalContentColor.current, maxLines = 1)
+                        Text(text, style = Antresol.typography.button.copy(lineHeight = AntresolTextSizes.tvPillLine), color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             detail,
                             style = Antresol.typography.caption.copy(
@@ -216,7 +215,7 @@ fun ChoiceRow(
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.SMALL_FOCUS_SCALE),
         border = pillBorder(Border(BorderStroke(1.dp, AntresolColors.GlassBorder), shape = AntresolShapes.pill)),
         glow = ClickableSurfaceDefaults.glow(
-            focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.35f), elevation = 12.dp),
+            focusedGlow = FocusLook.PillGlow,
         ),
     ) {
         Row(

@@ -281,6 +281,9 @@
     <string name="settings_cache_clear_body">Your sign-in and settings stay.</string>
     <string name="settings_quality_data_saver">%1$s · Data Saver</string>
     <string name="settings_language">Language</string>
+    <!-- Each language is named in itself, so it can be found whatever the current one is. -->
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_russian" translatable="false">Русский</string>
     <string name="search_browse">Browse</string>
     <!-- «Отдельная история на этом устройстве»: the web's wording (comp.devices.*, comp.managed.*) -->
     <string name="history_separate">Separate History on This Device</string>

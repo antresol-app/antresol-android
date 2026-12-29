@@ -343,8 +343,8 @@ fun SettingsScreen(
 @Composable
 private fun languageLabel(language: String): String = when (language) {
     // Each language is named in itself so it can be found whatever the current one is.
-    UiLanguages.ENGLISH -> stringResource(R.string.language_english)
-    UiLanguages.RUSSIAN -> stringResource(R.string.language_russian)
+    UiLanguages.ENGLISH -> stringResource(UiR.string.language_english)
+    UiLanguages.RUSSIAN -> stringResource(UiR.string.language_russian)
     else -> stringResource(UiR.string.ui_language_profile)
 }
 

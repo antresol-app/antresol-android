@@ -130,7 +130,6 @@
     <string name="pair_setup_text">Телевизор подключится к этому серверу и войдёт в выбранный профиль.</string>
     <string name="pair_setup_server">Сервер</string>
     <string name="pair_setup_button">Настроить</string>
-    <string name="pair_setup_retry">Повторить</string>
     <string name="pair_setup_cancel">Отмена</string>
     <string name="pair_setup_sending">Настраиваем телевизор…</string>
     <string name="pair_setup_done">Телевизор подключается.</string>

@@ -12,12 +12,10 @@
     <!-- Now playing -->
     <string name="now_playing">Сейчас играет</string>
     <string name="now_playing_lyrics">Текст</string>
-    <string name="now_playing_up_next">Далее</string>
     <string name="now_playing_no_lyrics">Для этой песни нет текста.</string>
     <string name="now_playing_queue_end">Больше в очереди ничего нет.</string>
     <string name="now_playing_nothing">Сейчас ничего не играет. Выберите альбом, плейлист или аудиокнигу.</string>
     <string name="now_playing_error">Сейчас это не удаётся воспроизвести.</string>
-    <string name="now_playing_shuffle">Перемешать</string>
     <string name="now_playing_repeat_one">Повтор песни</string>
     <string name="now_playing_back_15">Назад на 15 секунд</string>
     <string name="now_playing_forward_30">Вперёд на 30 секунд</string>

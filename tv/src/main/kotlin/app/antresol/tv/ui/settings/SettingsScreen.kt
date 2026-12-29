@@ -643,8 +643,8 @@ private fun autostartTargetLabel(target: AutostartTarget): String = stringResour
 
 @Composable
 private fun languageLabel(language: String): String = when (language) {
-    UiLanguages.ENGLISH -> stringResource(TvR.string.language_english)
-    UiLanguages.RUSSIAN -> stringResource(TvR.string.language_russian)
+    UiLanguages.ENGLISH -> stringResource(R.string.language_english)
+    UiLanguages.RUSSIAN -> stringResource(R.string.language_russian)
     else -> stringResource(R.string.ui_language_profile)
 }
 

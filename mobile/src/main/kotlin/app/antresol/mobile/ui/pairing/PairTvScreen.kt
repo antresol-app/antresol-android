@@ -62,6 +62,7 @@ import app.antresol.core.tvsetup.TvSetupOtherServerException
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 import app.antresol.mobile.R
+import app.antresol.ui.R as UiR
 import app.antresol.mobile.ui.LocalBottomBarPadding
 import app.antresol.mobile.ui.components.BackBar
 import app.antresol.mobile.ui.components.GlassPillButton
@@ -432,7 +433,7 @@ private fun SetupConfirmStep(step: PairStep.SetupConfirm, viewModel: PairTvViewM
             modifier = Modifier.weight(1f).testTag("pair-setup-cancel"),
         )
         PrimaryPillButton(
-            text = stringResource(if (step.error != null) R.string.pair_setup_retry else R.string.pair_setup_button),
+            text = stringResource(if (step.error != null) UiR.string.action_retry else R.string.pair_setup_button),
             onClick = viewModel::setUp,
             enabled = !step.sending,
             modifier = Modifier.weight(1f).testTag("pair-setup"),

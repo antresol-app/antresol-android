@@ -235,7 +235,7 @@ private fun MusicControls(
     val play = remember { FocusRequester() }
     LaunchedEffect(Unit) { play.tryRequestFocus() }
     TransportRow {
-        RoundIconButton(TvIcons.Shuffle, stringResource(TvR.string.now_playing_shuffle), audio::toggleShuffle, active = audio.shuffle)
+        RoundIconButton(TvIcons.Shuffle, stringResource(R.string.action_shuffle), audio::toggleShuffle, active = audio.shuffle)
         RoundIconButton(TvIcons.Previous, stringResource(R.string.now_playing_previous), audio::previous)
         PlayPauseButton(audio, Modifier.focusRequester(play))
         RoundIconButton(TvIcons.Next, stringResource(R.string.now_playing_next), audio::next)
@@ -248,7 +248,7 @@ private fun MusicControls(
     }
     SecondaryRow {
         PillButton(
-            text = stringResource(if (panel == MusicPanel.Lyrics) TvR.string.now_playing_up_next else TvR.string.now_playing_lyrics),
+            text = stringResource(if (panel == MusicPanel.Lyrics) R.string.player_up_next else TvR.string.now_playing_lyrics),
             onClick = { onPanel(if (panel == MusicPanel.Lyrics) MusicPanel.UpNext else MusicPanel.Lyrics) },
             icon = if (panel == MusicPanel.Lyrics) TvIcons.Queue else TvIcons.Lyrics,
         )
@@ -425,7 +425,7 @@ private fun Modifier.fadeEdges(top: Dp, bottom: Dp): Modifier = this
 /** The next songs in play order; OK jumps to one. */
 @Composable
 private fun UpNextPanel(audio: AudioEngine) {
-    PanelTitle(stringResource(TvR.string.now_playing_up_next))
+    PanelTitle(stringResource(R.string.player_up_next))
     // Re-read when the current song or the shuffle order changes.
     val upNext = remember(audio.index, audio.shuffle, audio.content) { audio.upNext() }
     if (upNext.isEmpty()) {

@@ -66,9 +66,8 @@ class PaletteTest {
             // The web page a phone opens from the TV's setup code: plain CSS, served by :core, which has no Compose.
             Allowed("core/tvsetup/TvSetupPage.kt", Regex("#[0-9a-fA-F]{3,8}|rgba"), "CSS of the setup page"),
             Allowed("components/AntresolIcons.kt", Regex("""SolidColor\(Color\.Black\)"""), "icon outline, tinted where drawn"),
-            Allowed("components/WayIcons.kt", Regex("""SolidColor\(Color\.Black\)"""), "icon outline, tinted where drawn"),
+            Allowed("components/LineIcon.kt", Regex("""SolidColor\(Color\.Black\)"""), "icon outline, tinted where drawn"),
             Allowed("tv/ui/components/TvIcons.kt", Regex("""SolidColor\(Color\.Black\)"""), "icon outline, tinted where drawn"),
-            Allowed("mobile/ui/components/MobileIcons.kt", Regex("""SolidColor\(Color\.Black\)"""), "icon outline, tinted where drawn"),
             Allowed("components/QrCodeImage.kt", Regex("""Color\.(White|Black)"""), "a camera needs black on white"),
             Allowed("tv/ui/nowplaying/NowPlayingScreen.kt", Regex("""(topFraction|bottomFraction|top > 0\.dp).*Color\.Black"""), "alpha mask, not a colour"),
             Allowed("mobile/ui/home/Hero.kt", Regex("""BlendMode\.DstIn"""), "alpha mask, not a colour"),

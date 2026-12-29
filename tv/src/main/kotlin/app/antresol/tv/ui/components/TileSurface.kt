@@ -199,10 +199,9 @@ private class TileScaleNode(private var focus: TileFocus, private var focusedSca
         }
         if (nowFocused == focused && nowPressed == pressed) return
         val ms = when {
-            nowPressed && !pressed -> 120
-            nowFocused == focused -> 300
-            nowFocused -> 300
-            else -> 500
+            nowPressed && !pressed -> PRESS_MS
+            nowFocused || !focused -> FOCUS_MS
+            else -> LEAVE_MS
         }
         focused = nowFocused
         pressed = nowPressed
@@ -219,7 +218,7 @@ private class TileScaleNode(private var focus: TileFocus, private var focusedSca
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val placeable = measurable.measure(constraints)
         return layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(0, 0, zIndex = if (focused) 0.5f else 0f) {
+            placeable.placeWithLayer(0, 0, zIndex = if (focused) FOCUSED_Z else 0f) {
                 scaleX = scale
                 scaleY = scale
             }
@@ -227,6 +226,11 @@ private class TileScaleNode(private var focus: TileFocus, private var focusedSca
     }
 }
 
+// The motion of tv-material's `Surface`: a tile moves as the buttons beside it.
+private const val PRESS_MS = 120
+private const val FOCUS_MS = 300
+private const val LEAVE_MS = 500
+private const val FOCUSED_Z = 0.5f
 private val Ease = CubicBezierEasing(0f, 0f, 0.2f, 1f)
 
 private data class TileDrawElement(val focus: TileFocus, val look: TileLook) : ModifierNodeElement<TileDrawNode>() {

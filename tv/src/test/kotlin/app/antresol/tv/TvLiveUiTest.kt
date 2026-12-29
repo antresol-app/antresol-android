@@ -215,7 +215,7 @@ class TvLiveUiTest {
         key(KeyEvent.KEYCODE_DPAD_UP)
         key(KeyEvent.KEYCODE_DPAD_LEFT)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        waitFor(hasText("Find movies, shows, music and books in your library."))
+        waitFor(hasText("Find movies, shows and music in your library."))
         compose.onNode(hasSetTextAction()).performTextReplacement("Big Buck")
         waitFor(hasText("Movies & Shows"))
         shot("10-search")

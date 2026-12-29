@@ -61,13 +61,13 @@ fun BadgeStrip(badges: List<String>, modifier: Modifier = Modifier, max: Int = 3
                 chips.forEachIndexed { i, chip ->
                     if (x > 0 && x + chip.width > constraints.maxWidth) {
                         x = 0
-                        y += line + 4.dp.roundToPx()
+                        y += line + BadgeSizes.LineGap.roundToPx()
                         line = 0
                     }
                     places[i * 2] = x
                     places[i * 2 + 1] = y
                     width = maxOf(width, x + chip.width)
-                    x += chip.width + 6.dp.roundToPx()
+                    x += chip.width + BadgeSizes.Gap.roundToPx()
                     line = maxOf(line, chip.height)
                 }
                 val w = constraints.constrainWidth(width)
@@ -94,9 +94,9 @@ private fun chip(text: String, style: TextStyle, density: Density, fonts: FontFa
         val iconSize = if (icon == null) 0 else (style.fontSize.toDp() * 1.1f).roundToPx()
         val words = label.shown.takeIf { it.isNotEmpty() }
             ?.let { TextMeasurer(fonts, density, LayoutDirection.Ltr, 0).measure(it, style.copy(color = AntresolColors.LabelSecondary), maxLines = 1) }
-        val side = 6.dp.roundToPx()
-        val wordsAt = side + iconSize + if (icon != null && words != null) 4.dp.roundToPx() else 0
-        val padding = 2.dp.roundToPx() * 2
+        val side = BadgeSizes.Side.roundToPx()
+        val wordsAt = side + iconSize + if (icon != null && words != null) BadgeSizes.IconGap.roundToPx() else 0
+        val padding = BadgeSizes.Padding.roundToPx() * 2
         Chip(
             text = text,
             icon = icon?.let(::iconPaths),
@@ -122,7 +122,7 @@ private fun DrawScope.drawChip(chip: Chip, x: Float, y: Float) {
         style = Stroke(line),
     )
     chip.icon?.let { paths ->
-        val side = 6.dp.roundToPx()
+        val side = BadgeSizes.Side.roundToPx()
         val by = chip.iconSize / ICON_VIEWPORT
         withTransform({
             translate(x + side, y + ((chip.height - chip.iconSize) / 2f).roundToInt())

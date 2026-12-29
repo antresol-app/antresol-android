@@ -23,6 +23,7 @@ import app.antresol.ui.format.Badges
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /**
  * A small dark outlined chip with grey text, such as "1080p" or "Audio EN RU" (server-provided card
@@ -40,15 +41,15 @@ fun Badge(text: String, modifier: Modifier = Modifier, accent: Boolean = false) 
     // the icon at the text's cap height: the font size in dp, a little smaller
     val iconSize = with(LocalDensity.current) { (style.fontSize.toDp() * 1.1f) }
     // One line of the badge's text plus the padding: an icon-only content is not shorter than a text one.
-    val height = with(LocalDensity.current) { style.lineHeight.toDp() } + BADGE_PADDING * 2
+    val height = with(LocalDensity.current) { style.lineHeight.toDp() } + BadgeSizes.Padding * 2
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(BadgeSizes.IconGap),
         modifier = modifier
             .background(if (accent) AntresolColors.Accent.copy(alpha = 0.16f) else AntresolColors.FillTertiary, AntresolShapes.badge)
             .border(1.dp, if (accent) AntresolColors.Accent.copy(alpha = 0.4f) else AntresolColors.Hairline, AntresolShapes.badge)
             .heightIn(min = height)
-            .padding(horizontal = 6.dp, vertical = BADGE_PADDING)
+            .padding(horizontal = BadgeSizes.Side, vertical = BadgeSizes.Padding)
             .clearAndSetSemantics { contentDescription = text },
     ) {
         label.icon?.let { Icon(it, contentDescription = null, tint = ink, modifier = Modifier.size(iconSize)) }
@@ -57,7 +58,14 @@ fun Badge(text: String, modifier: Modifier = Modifier, accent: Boolean = false) 
     }
 }
 
-private val BADGE_PADDING = 2.dp
+/** The room inside a badge and between badges, for [Badge] and for [BadgeStrip], which draws the same ones. */
+internal object BadgeSizes {
+    val Side = 6.dp
+    val Padding = 2.dp
+    val IconGap = AntresolSpacing.xs
+    val Gap = 6.dp
+    val LineGap = AntresolSpacing.xs
+}
 
 /**
  * A badge's text split into an icon for the audio or subtitles word (the server's, in either language) and the rest.
@@ -99,7 +107,7 @@ data class BadgeLabel(val kind: Kind?, val rest: String, val word: String = "") 
 @Composable
 fun BadgeRow(badges: List<String>, modifier: Modifier = Modifier, max: Int = 3) {
     if (badges.isEmpty()) return
-    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(BadgeSizes.Gap), verticalArrangement = Arrangement.spacedBy(BadgeSizes.LineGap)) {
         Badges.ordered(badges).take(max).forEach { Badge(it) }
     }
 }

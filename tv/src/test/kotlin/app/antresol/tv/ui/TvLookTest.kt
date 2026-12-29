@@ -1,6 +1,7 @@
 package app.antresol.tv.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -33,6 +34,17 @@ class TvLookTest {
         assertEquals("entries of the allow list that match nothing", "", stale.joinToString("\n"))
     }
 
+    @Test
+    fun theLookOfATileMayNotBeTyped() {
+        fun caught(line: String) = RULES.any { it.containsMatchIn(line) }
+        for (line in listOf("focusedEdgeWidth = 2.5.dp,", "glowRadius = 16.dp,", "glow = AntresolColors.FocusGlow.copy(alpha = 0.25f),", "focusedScale = 1.04f,", "Glow(AntresolColors.Label, 12.dp)")) {
+            assertTrue(line, caught(line))
+        }
+        for (line in listOf("focusedEdgeWidth = FocusLook.CardRing,", "glowRadius = FocusLook.CardGlow.elevation,", "val glowRadius: Dp = 0.dp,", "drawGlow(outline)")) {
+            assertFalse(line, caught(line))
+        }
+    }
+
     /** [text] with its comments blanked, line numbers kept. */
     private fun withoutComments(text: String): String =
         Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL).replace(text) { "\n".repeat(it.value.count { c -> c == '\n' }) }.replace(Regex("(?<![:\"])//.*"), "")
@@ -43,6 +55,8 @@ class TvLookTest {
             Regex("""\bFocusGlow\b"""),
             Regex("""focusedBorder = .*BorderStroke\(\s*\d"""),
             Regex("""focusedScale = (?!1f)\d"""),
+            Regex("""\b(focusedEdgeWidth|glowRadius) = \d"""),
+            Regex("""\bGlow\("""),
             // The page's margins.
             Regex("""\b(horizontal|start|end) = 48\.dp"""),
             Regex("""\btop = (76|84)\.dp"""),

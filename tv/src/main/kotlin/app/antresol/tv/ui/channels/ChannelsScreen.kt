@@ -739,12 +739,15 @@ private fun ProgrammeCard(channel: Channel, nowMs: Long, modifier: Modifier = Mo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // A long name ends in «…»: the mark of the broadcast beside it is always whole.
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChannelLogo(urls?.image(channel.logoUrl), height = 22.dp, altUrl = urls?.image(channel.logoAlt), name = channel.name)
                 Text(
                     stringResource(R.string.tv_channel_number, channel.number, channel.name),
                     style = Antresol.typography.caption.copy(fontFeatureSettings = "tnum", color = AntresolColors.Label),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (channel.favorite) FavoriteMark()
             }

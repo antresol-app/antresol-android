@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -89,8 +90,8 @@ abstract class ChannelsLayoutBase(private val density: String) {
     }
 
     /** The page for [count] channels, focus starting on the channel with [lastIndex]; [withNav] adds the top navigation (for screenshots). */
-    private fun show(count: Int, lastIndex: Int = if (count > 3) 2 else 0, withNav: Boolean = false): ChannelsViewModel {
-        val channels = fakeChannels(count, nowMs)
+    private fun show(count: Int, lastIndex: Int = if (count > 3) 2 else 0, withNav: Boolean = false, name: String? = null): ChannelsViewModel {
+        val channels = fakeChannels(count, nowMs).let { all -> if (name == null) all else all.map { it.copy(name = name) } }
         val api = object : ChannelsApi {
             override suspend fun channels() = ChannelList(channels, lastChannel = channels[lastIndex].id)
             override suspend fun setFavorite(channelId: Long, favorite: Boolean) = Unit
@@ -192,6 +193,17 @@ abstract class ChannelsLayoutBase(private val density: String) {
 
     private fun focusedRow(): String? = compose.onAllNodes(isFocused() and rowMatcher).fetchSemanticsNodes().firstOrNull()
         ?.config?.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()
+
+    /** A long channel name gives way: «LIVE» beside it on the card is whole. */
+    @Test
+    fun aLongChannelNameLeavesTheLiveMarkWhole() {
+        show(3, name = "Documentaries about the oceans, the mountains and the deserts of the whole wide world, all day long")
+        val card = compose.onNodeWithTag("tv/channel-card").canvas()
+        val live = compose.onNode(hasText("LIVE") and hasAnyAncestor(hasTestTag("tv/channel-card")), useUnmergedTree = true).canvas()
+        shot("long-name")
+        assertTrue("«LIVE» is squeezed: $live", live.width >= 24f)
+        assertTrue("«LIVE» is past the card: $live of $card", live.right <= card.right - 16f)
+    }
 
     @Test
     fun theListPanelAndTheCardSplitTheWidthAndFillTheHeight() {

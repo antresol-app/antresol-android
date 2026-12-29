@@ -97,9 +97,9 @@ private fun PdfPages(book: PdfBook, viewModel: PdfReaderViewModel, onBack: () ->
     val controls = stringResource(R.string.reader_controls)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = with(LocalDensity.current) { maxWidth.coerceAtMost(900.dp).roundToPx() }
-        // The pages in sight of a zoomed screen and the width they are drawn at, once the fingers rest.
+        // The pages in sight of a zoomed screen and the width they are drawn at, once it rests (the slider moves the list too).
         val detailed by produceState(PdfZoom(), list, zoom, widthPx) {
-            snapshotFlow { zoom.scale to zoom.offset }.collectLatest {
+            snapshotFlow { listOf(zoom.scale, zoom.offset, list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset) }.collectLatest {
                 delay(ZOOM_SETTLE_MS)
                 value = if (zoom.isZoomed) PdfZoom(pagesInSight(list.layoutInfo, zoom), pdfZoomWidth(widthPx, zoom.scale)) else PdfZoom()
             }
@@ -161,7 +161,7 @@ private fun PdfPages(book: PdfBook, viewModel: PdfReaderViewModel, onBack: () ->
 /** The [pages] shown larger than the screen's width, drawn [widthPx] wide. */
 private data class PdfZoom(val pages: Set<Int> = emptySet(), val widthPx: Int = 0)
 
-/** How long a zoom rests before its pages are drawn again. */
+/** How long a zoomed screen rests before its pages are drawn again. */
 private const val ZOOM_SETTLE_MS = 150L
 
 /** The pages of the list that a zoomed screen shows a part of: the others need no larger picture. */

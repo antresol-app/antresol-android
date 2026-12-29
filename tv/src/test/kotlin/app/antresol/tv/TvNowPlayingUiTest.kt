@@ -58,6 +58,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -115,10 +116,10 @@ class TvNowPlayingUiTest {
     }
 
     /** Plays a song and opens the screen the way the system's now-playing card does: inside the real shell. */
-    private fun startInShell() {
-        signIn(SYNCED)
+    private fun startInShell(tracks: List<Track> = listOf(track()), lyricsJson: String = SYNCED) {
+        signIn(lyricsJson)
         val session = app.session
-        app.audio.playTracks(listOf(track()))
+        app.audio.playTracks(tracks)
         compose.setContent {
             val state by session.state.collectAsState()
             (state as? AuthState.SignedIn)?.let { AntresolTvTheme { MainShell(session, it) } }
@@ -303,18 +304,23 @@ class TvNowPlayingUiTest {
         assertTrue("starts under the heading", bounds(hasText("Slow tide, slow tide")).top - bounds(hasText("Lyrics")).bottom < 40.dp)
     }
 
+    /** Sixty lines without times, each starting with [word]. */
+    private fun longLyrics(word: String = "Line"): String {
+        val words = (1..60).joinToString("\\n") { "$word number $it" }
+        return """{"lyrics":"$words","synced":false,"source":"lrc","lines":[]}"""
+    }
+
     @Test
     fun longPlainLyricsAreReadToTheEndWithTheRemote() {
-        val words = (1..60).joinToString("\\n") { "Line number $it" }
-        start(lyricsJson = """{"lyrics":"$words","synced":false,"source":"lrc","lines":[]}""")
+        start(lyricsJson = longLyrics())
         waitFor(hasText("Line number 1"))
         waitFor(focusedOn(playButton()))
         // Right past the last button: the words.
         key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)
-        waitFor(isFocused() and hasTestTag("lyrics"))
+        waitFor(focusedOn(hasTestTag("lyrics")))
         shot("now-playing-lyrics-focus")
         key(KeyEvent.KEYCODE_DPAD_DOWN, times = 14)
-        waitFor(isFocused() and hasTestTag("lyrics"))
+        waitFor(focusedOn(hasTestTag("lyrics")))
         settle()
         val last = bounds(hasText("Line number 60"))
         assertTrue("the last line is at $last", last.bottom <= tagged("lyrics").bottom)
@@ -327,6 +333,80 @@ class TvNowPlayingUiTest {
         assertTrue("Left goes to the controls", bounds(isFocused()).right < tagged("lyrics").left)
     }
 
+    /** Two songs with long lyrics in the real shell, the first one's under the remote and scrolled. */
+    private fun readTheFirstOfTwoSongs() {
+        startInShell(listOf(track(), track("Evening Tide").copy(id = 902)), longLyrics())
+        waitFor(hasText("Line number 1"))
+        waitFor(focusedOn(playButton()))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        settle()
+        assertTrue("Line number 1" !in rowTexts("lyrics"))
+        waitFor(focusedOn(hasTestTag("lyrics")))
+    }
+
+    /** The next song begins; its lyrics stay on the way until [whileLoading] is done, then come as [lyricsJson]. */
+    private fun nextSong(lyricsJson: String?, whileLoading: () -> Unit = {}) {
+        val hold = CountDownLatch(1)
+        fake.lyricsHold = hold
+        fake.lyricsJson = lyricsJson
+        compose.runOnUiThread { app.audio.next() }
+        waitFor(hasText("Loading lyrics…"))
+        settle()
+        whileLoading()
+        hold.countDown()
+    }
+
+    @Test
+    fun theNextSongsLyricsKeepTheRemote() {
+        readTheFirstOfTwoSongs()
+        nextSong(longLyrics("Verse")) {
+            waitFor(focusedOn(hasText("Loading lyrics…")))
+            shot("now-playing-lyrics-next-loading")
+            // Nothing to scroll yet: the press is not kept for later and does not leave the panel.
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            waitFor(focusedOn(hasText("Loading lyrics…")))
+        }
+        waitFor(hasText("Verse number 1"))
+        settle()
+        shot("now-playing-lyrics-next")
+        waitFor(focusedOn(hasTestTag("lyrics")))
+        assertEquals("the new song starts at its first line", "Verse number 1", rowTexts("lyrics").first())
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        settle()
+        assertTrue("Down scrolls the new song", "Verse number 1" !in rowTexts("lyrics"))
+        waitFor(focusedOn(hasTestTag("lyrics")))
+    }
+
+    private fun nextSongGivesTheRemoteToPlay(lyricsJson: String?) {
+        readTheFirstOfTwoSongs()
+        nextSong(lyricsJson)
+        waitFor(focusedOn(playButton()))
+        settle()
+        waitFor(focusedOn(playButton()))
+    }
+
+    @Test
+    fun shortLyricsOfTheNextSongGiveTheRemoteToPlay() = nextSongGivesTheRemoteToPlay(PLAIN)
+
+    @Test
+    fun lyricsOfTheNextSongThatFollowItGiveTheRemoteToPlay() = nextSongGivesTheRemoteToPlay(SYNCED)
+
+    @Test
+    fun aNextSongWithoutLyricsGivesTheRemoteToPlay() = nextSongGivesTheRemoteToPlay(null)
+
+    @Test
+    fun lateLyricsDoNotTakeTheRemoteBack() {
+        readTheFirstOfTwoSongs()
+        nextSong(longLyrics("Verse")) {
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertTrue("Left goes to the controls", bounds(isFocused()).right < bounds(hasText("Loading lyrics…")).left)
+        }
+        waitFor(hasText("Verse number 1"))
+        settle()
+        assertTrue("the focus stays there", bounds(isFocused()).right < tagged("lyrics").left)
+    }
+
     /** Nothing to scroll: the remote does not stop on the words. */
     @Test
     fun shortPlainLyricsTakeNoFocus() {
@@ -334,7 +414,7 @@ class TvNowPlayingUiTest {
         waitFor(hasText("Slow tide, slow tide"))
         waitFor(focusedOn(playButton()))
         key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 5)
-        assertTrue(compose.onAllNodes(isFocused() and hasTestTag("lyrics")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(focusedOn(hasTestTag("lyrics"))).fetchSemanticsNodes().isEmpty())
     }
 
     @Test

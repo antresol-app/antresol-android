@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -53,7 +54,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -118,6 +118,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
     var menu by remember { mutableStateOf<NowPlayingMenu?>(null) }
     var panel by rememberSaveable { mutableStateOf(MusicPanel.Lyrics) }
     BackHandler(enabled = menu != null) { menu = null }
+    val play = remember { FocusRequester() }
     // The pill that opened a menu gets focus back when it closes.
     val openers = remember { NowPlayingMenu.entries.associateWith { FocusRequester() } }
     var lastMenu by remember { mutableStateOf<NowPlayingMenu?>(null) }
@@ -180,8 +181,8 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                 }
                 PositionSeekBar(audio, isBook = book != null)
                 when (content) {
-                    is AudioContent.Music -> MusicControls(viewModel, panel, openers, onPanel = { panel = it }, onMenu = { menu = it })
-                    is AudioContent.Audiobook -> AudiobookControls(audio, openers, onMenu = { menu = it })
+                    is AudioContent.Music -> MusicControls(viewModel, panel, play, openers, onPanel = { panel = it }, onMenu = { menu = it })
+                    is AudioContent.Audiobook -> AudiobookControls(audio, play, openers, onMenu = { menu = it })
                 }
             }
             Column(
@@ -190,7 +191,7 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     .fillMaxHeight(),
             ) {
                 when (content) {
-                    is AudioContent.Music -> if (panel == MusicPanel.Lyrics) LyricsPanel(viewModel) else UpNextPanel(audio)
+                    is AudioContent.Music -> if (panel == MusicPanel.Lyrics) LyricsPanel(viewModel, play) else UpNextPanel(audio)
                     is AudioContent.Audiobook -> ChaptersPanel(audio, content)
                 }
             }
@@ -245,12 +246,12 @@ private fun ChapterLine(content: AudioContent.Audiobook, audio: AudioEngine) {
 private fun MusicControls(
     viewModel: NowPlayingViewModel,
     panel: MusicPanel,
+    play: FocusRequester,
     openers: Map<NowPlayingMenu, FocusRequester>,
     onPanel: (MusicPanel) -> Unit,
     onMenu: (NowPlayingMenu) -> Unit,
 ) {
     val audio = viewModel.audio
-    val play = remember { FocusRequester() }
     LaunchedEffect(Unit) { play.tryRequestFocus() }
     TransportRow {
         RoundIconButton(TvIcons.Shuffle, stringResource(R.string.action_shuffle), audio::toggleShuffle, active = audio.shuffle)
@@ -283,8 +284,7 @@ private fun MusicControls(
 }
 
 @Composable
-private fun AudiobookControls(audio: AudioEngine, openers: Map<NowPlayingMenu, FocusRequester>, onMenu: (NowPlayingMenu) -> Unit) {
-    val play = remember { FocusRequester() }
+private fun AudiobookControls(audio: AudioEngine, play: FocusRequester, openers: Map<NowPlayingMenu, FocusRequester>, onMenu: (NowPlayingMenu) -> Unit) {
     LaunchedEffect(Unit) { play.tryRequestFocus() }
     TransportRow {
         RoundIconButton(TvIcons.Previous, stringResource(R.string.now_playing_previous), audio::previous)
@@ -356,54 +356,82 @@ private fun SleepButton(audio: AudioEngine, isBook: Boolean, onMenu: (NowPlaying
     )
 }
 
-/** Lyrics of the current song; synced lines light up and scroll with the music. */
+/**
+ * Lyrics of the current song; synced lines light up and scroll with the music. Lyrics without times do not follow: longer
+ * than the panel, they take focus, and Up and Down scroll them. The panel itself has the focus, not the list, so it stays
+ * with a viewer who reads along while the next song's lyrics load; when there is nothing to scroll in them, it goes to [play].
+ */
 @Composable
-private fun LyricsPanel(viewModel: NowPlayingViewModel) {
+private fun LyricsPanel(viewModel: NowPlayingViewModel, play: FocusRequester) {
     PanelTitle(stringResource(TvR.string.now_playing_lyrics))
-    when (val state = viewModel.lyrics) {
-        LoadState.Loading -> PanelMessage(stringResource(TvR.string.lyrics_loading))
-        is LoadState.Failed -> PanelMessage(state.error.userMessage(LocalContext.current.resources))
-        is LoadState.Ready -> {
-            val lyrics = state.value
-            if (lyrics == null || lyrics.rows().isEmpty()) {
-                PanelMessage(stringResource(TvR.string.now_playing_no_lyrics))
-                return
+    val state = viewModel.lyrics
+    val lyrics = remember(state) { (state as? LoadState.Ready)?.value?.takeIf { it.rows().isNotEmpty() } }
+    // Each song starts at its first line.
+    val listState = remember(state) { LazyListState() }
+    val scrolls by remember(state) {
+        derivedStateOf { lyrics != null && !lyrics.follows && (listState.canScrollForward || listState.canScrollBackward) }
+    }
+    // Whether the lyrics scroll is known once they are here and laid out.
+    val known by remember(state) { derivedStateOf { state != LoadState.Loading && (lyrics == null || listState.layoutInfo.totalItemsCount > 0) } }
+    var focused by remember { mutableStateOf(false) }
+    val nothingToScroll = focused && known && !scrolls
+    LaunchedEffect(nothingToScroll) { if (nothingToScroll) play.tryRequestFocus() }
+    val scope = rememberCoroutineScope()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (focused) Modifier.focusRing() else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                val by = when (event.key) {
+                    Key.DirectionDown -> LYRICS_STEP
+                    Key.DirectionUp -> -LYRICS_STEP
+                    // Left goes back to the controls.
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown && scrolls) {
+                    scope.launch { listState.animateScrollBy(by * listState.layoutInfo.viewportSize.height) }
+                }
+                true
             }
-            LyricsList(lyrics, positionMs = { viewModel.audio.positionMs })
+            .focusable(enabled = scrolls || focused),
+    ) {
+        when {
+            state == LoadState.Loading -> PanelMessage(stringResource(TvR.string.lyrics_loading))
+            state is LoadState.Failed -> PanelMessage(state.error.userMessage(LocalContext.current.resources))
+            lyrics == null -> PanelMessage(stringResource(TvR.string.now_playing_no_lyrics))
+            else -> LyricsList(lyrics, positionMs = { viewModel.audio.positionMs }, listState = listState)
         }
     }
 }
+
+/** Synced lyrics follow the song. */
+private val Lyrics.follows: Boolean get() = synced && lines.isNotEmpty()
 
 /**
  * The lines of [lyrics]: no empty one is drawn, an instrumental stretch is one «♪». Synced lyrics follow the song as
  * in Apple Music: the current line is bold and rests a third of the way down the panel (the lines already sung
  * above it, fading out at the top edge, the lines to come below), also before the first line, so it does not jump.
- * Lyrics without times do not follow: longer than the panel, they take focus, and Up and Down scroll them.
  * [positionMs] is read where the current line is worked out, so the list does not recompose with every tick.
  */
 @Composable
-internal fun LyricsList(lyrics: Lyrics, positionMs: () -> Long, modifier: Modifier = Modifier) {
+internal fun LyricsList(lyrics: Lyrics, positionMs: () -> Long, modifier: Modifier = Modifier, listState: LazyListState = rememberLazyListState()) {
     val rows = remember(lyrics) { lyrics.rows() }
-    val follows = lyrics.synced && lyrics.lines.isNotEmpty()
+    val follows = lyrics.follows
     // Changes with the line, not with every tick of the position.
     val active by remember(lyrics, rows) { derivedStateOf { lyrics.rowIndexAt(rows, positionMs()) } }
-    val listState = rememberLazyListState()
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The room above the first line and below the last one lets any line reach the third: a row scrolled to the
         // start of the content sits at the end of the top padding.
         // The first time (the panel opened in the middle of the song) the list jumps there, then it follows smoothly.
-        var placed by remember { mutableStateOf(false) }
+        var placed by remember(listState) { mutableStateOf(false) }
         // Before the first line (the song restarted, or a seek back to its start) the list goes back to the top.
         LaunchedEffect(lyrics, active) {
             val target = active.coerceAtLeast(0)
             if (placed) listState.animateScrollToItem(target) else listState.scrollToItem(target)
             placed = true
         }
-        val scrolls by remember(follows) { derivedStateOf { !follows && (listState.canScrollForward || listState.canScrollBackward) } }
-        val scrolledDown by remember { derivedStateOf { listState.canScrollBackward } }
-        var focused by remember { mutableStateOf(false) }
-        val scope = rememberCoroutineScope()
-        val step = with(LocalDensity.current) { (maxHeight * LYRICS_STEP).toPx() }
+        val scrolledDown by remember(listState) { derivedStateOf { listState.canScrollBackward } }
         LazyColumn(
             state = listState,
             userScrollEnabled = false,
@@ -411,19 +439,6 @@ internal fun LyricsList(lyrics: Lyrics, positionMs: () -> Long, modifier: Modifi
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (focused) Modifier.focusRing() else Modifier)
-                .onFocusChanged { focused = it.isFocused }
-                .onPreviewKeyEvent { event ->
-                    val by = when (event.key) {
-                        Key.DirectionDown -> step
-                        Key.DirectionUp -> -step
-                        // Left goes back to the controls.
-                        else -> return@onPreviewKeyEvent false
-                    }
-                    if (event.type == KeyEventType.KeyDown) scope.launch { listState.animateScrollBy(by) }
-                    true
-                }
-                .focusable(enabled = scrolls)
                 .fadeEdges(top = if (follows || scrolledDown) 36.dp else 0.dp, bottom = 36.dp)
                 .testTag("lyrics"),
         ) {

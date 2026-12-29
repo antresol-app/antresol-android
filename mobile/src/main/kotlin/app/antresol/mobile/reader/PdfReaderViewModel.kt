@@ -22,18 +22,17 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 /** An open PDF: page sizes in points and on-demand rendering (PdfRenderer allows one page at a time). */
-class PdfDocument(file: File) : Closeable {
-    private val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-    private val renderer = PdfRenderer(descriptor)
+class PdfDocument internal constructor(
+    private val descriptor: ParcelFileDescriptor,
+    private val renderer: PdfRenderer,
+    /** `width / height` of every page. */
+    val aspectRatios: List<Float>,
+) : Closeable {
     private val lock = Mutex()
     private var closed = false
-
-    /** `width / height` of every page. */
-    val aspectRatios: List<Float> = List(renderer.pageCount) { index ->
-        renderer.openPage(index).use { page -> page.width.toFloat() / page.height.coerceAtLeast(1) }
-    }
 
     val pageCount: Int get() = aspectRatios.size
 
@@ -85,7 +84,7 @@ class PdfDocument(file: File) : Closeable {
         }
     }
 
-    /** Closes at once; only for a document nobody else has seen yet (it failed to open). */
+    /** Closes at once; only for a document nobody else has seen yet (the reader closed while it was opened). */
     override fun close() {
         if (closed) return
         closed = true
@@ -93,6 +92,24 @@ class PdfDocument(file: File) : Closeable {
         runCatching { descriptor.close() }
     }
 
+    companion object {
+        /** Opens [file] and reads the size of every page; closes everything again when it cannot (a damaged file). */
+        internal fun open(file: File, rendererOf: (ParcelFileDescriptor) -> PdfRenderer = ::PdfRenderer): PdfDocument {
+            val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            var renderer: PdfRenderer? = null
+            try {
+                val opened = rendererOf(descriptor).also { renderer = it }
+                val ratios = List(opened.pageCount) { index ->
+                    opened.openPage(index).use { page -> page.width.toFloat() / page.height.coerceAtLeast(1) }
+                }
+                return PdfDocument(descriptor, opened, ratios)
+            } catch (e: Throwable) {
+                runCatching { renderer?.close() }
+                runCatching { descriptor.close() }
+                throw e
+            }
+        }
+    }
 }
 
 /** The widest a PDF page is rendered. */
@@ -166,7 +183,8 @@ class PdfReaderViewModel(
     cacheDir: File,
     private val bookId: Long,
     fromStart: Boolean,
-) : LoadViewModel<PdfBook>(fetch = { open(client, File(cacheDir, "books"), bookId, fromStart) }) {
+    openPdf: (File) -> PdfDocument = { PdfDocument.open(it) },
+) : LoadViewModel<PdfBook>(fetch = { open(client, File(cacheDir, "books"), bookId, fromStart, openPdf) }) {
     private val saver = PageProgressSaver(viewModelScope, appScope, pendingWrites, SAVE_DELAY_MS) { client.saveProgress(bookId, it) }
 
     fun onPage(index: Int, total: Int) = saver.onPage(index, total)
@@ -179,11 +197,22 @@ class PdfReaderViewModel(
     companion object {
         private const val SAVE_DELAY_MS = 1_500L
 
-        private suspend fun open(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean): PdfBook {
+        private suspend fun open(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, openPdf: (File) -> PdfDocument): PdfBook {
+            // Kept here from the moment it is open: a reader closed meanwhile never gets it, so it is closed here.
+            val opened = AtomicReference<PdfDocument?>()
+            try {
+                return read(client, dir, bookId, fromStart) { file -> openPdf(file).also(opened::set) }
+            } catch (e: Throwable) {
+                opened.get()?.close()
+                throw e
+            }
+        }
+
+        private suspend fun read(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, openPdf: (File) -> PdfDocument): PdfBook {
             val book = client.book(bookId)
             val pdf = book.files.firstOrNull { it.format.equals("PDF", ignoreCase = true) } ?: throw NothingToReadException()
             val serverDir = File(dir, serverFolder(client.baseUrl))
-            val document = openCached(client, serverDir, pdf.id, pdf.size)
+            val document = openCached(client, serverDir, pdf.id, pdf.size, openPdf)
             withContext(Dispatchers.IO) { prunePdfCache(dir, keep = File(serverDir, "${pdf.id}.pdf")) }
             val progress = book.progress
             return PdfBook(
@@ -202,11 +231,11 @@ class PdfReaderViewModel(
          * Opens the cached copy of [fileId], downloading it when missing, of another size than the
          * server reports (the file was replaced), or unreadable (a corrupt copy is fetched again once).
          */
-        private suspend fun openCached(client: AntresolClient, dir: File, fileId: Long, size: Long): PdfDocument {
+        private suspend fun openCached(client: AntresolClient, dir: File, fileId: Long, size: Long, openPdf: (File) -> PdfDocument): PdfDocument {
             val target = File(dir, "$fileId.pdf")
             val cached = withContext(Dispatchers.IO) {
                 target.takeIf { it.length() > 0 && (size <= 0 || it.length() == size) }?.let { file ->
-                    runCatching { PdfDocument(file) }.getOrElse {
+                    runCatching { openPdf(file) }.getOrElse {
                         file.delete()
                         null
                     }?.also { file.setLastModified(System.currentTimeMillis()) } // opened now: the last to be pruned
@@ -214,14 +243,14 @@ class PdfReaderViewModel(
             }
             if (cached != null) return cached
             download(client, fileId, dir, target)
-            return withContext(Dispatchers.IO) { PdfDocument(target) }
+            return withContext(Dispatchers.IO) { openPdf(target) }
         }
 
         /** Downloads into a temporary file of its own, then moves it into place; a partial download never replaces a good copy. */
         private suspend fun download(client: AntresolClient, fileId: Long, dir: File, target: File) {
             val partial = withContext(Dispatchers.IO) {
                 dir.mkdirs()
-                File.createTempFile("$fileId-", ".part", dir)
+                File.createTempFile("pdf-$fileId-", ".part", dir) // a prefix under three letters is refused
             }
             try {
                 client.download(fileId, partial)

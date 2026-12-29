@@ -21,6 +21,9 @@ class ApiException(
     companion object {
         /** The `code` of a 403 for a profile without a password used from outside the home network. */
         const val REMOTE_PASSWORDLESS = "remote-passwordless"
+
+        /** The `code` of a 403 for a kid profile whose time is over («Экранное время»); the message says so to the child. */
+        const val SCREEN_TIME = "screen_time"
     }
 }
 

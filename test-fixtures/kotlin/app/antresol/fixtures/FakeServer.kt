@@ -298,6 +298,15 @@ class FakeServer {
     val progressSaves = CopyOnWriteArrayList<String>()
     private val hlsStopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** How long the sound of a track is (`GET /api/tracks/{id}/stream`, silence). */
+    @Volatile var trackSec = 30
+
+    /** Tracks whose stream is refused, with the status and the body it is refused with. */
+    val refusedTracks: MutableMap<Long, Pair<Int, String>> = ConcurrentHashMap()
+
+    /** The body of `GET /api/me/screen-time`; null: a server without it (404). */
+    @Volatile var screenTimeJson: String? = null
+
     /** What each connection to `GET /api/events` is sent before it ends (server-sent events); null: a server without the stream (404). */
     @Volatile var events: String? = null
 
@@ -453,6 +462,15 @@ class FakeServer {
                 .setBody("WEBVTT\n\n00:00:01.000 --> 00:00:29.000\nA line\n")
                 .setHeadersDelay(subtitleDelayMs ?: 0, TimeUnit.MILLISECONDS)
             path == "/api/events" && events != null -> MockResponse().setHeader("Content-Type", "text/event-stream").setBody(events!!)
+            path == "/api/me/screen-time" && screenTimeJson != null -> json(screenTimeJson!!)
+            path.matches(Regex("/api/tracks/\\d+/stream")) -> {
+                val refused = refusedTracks[path.split('/')[3].toLong()]
+                if (refused != null) {
+                    MockResponse().setResponseCode(refused.first).setHeader("Content-Type", "application/json").setBody(refused.second)
+                } else {
+                    MockResponse().setHeader("Content-Type", "audio/wav").setBody(silence(trackSec))
+                }
+            }
             path == "/api/health" -> json("""{"ok":true,"serverId":"$SERVER_ID","version":"1.5.0"}""")
             path == "/api/about" -> json(
                 """{"version":"1.5.0","commit":"x","license":"AGPL-3.0-or-later","minClientProto":{"android":1,"androidtv":1}""" +
@@ -902,6 +920,17 @@ class FakeServer {
         return """{"play":{"mode":"stream","kind":"mp4","url":"/api/addons/alpha/x/media/$session/video.mp4","startSec":0,"durationMs":30000,"audio":[],"audioIndex":-1,
             "subtitles":[{"index":0,"lang":"en","label":"English","codec":"webvtt","external":true,"url":"/api/addons/alpha/x/media/$session/subs/0.vtt"}],
             "quality":{"options":$options,"current":"${quality ?: "1080p"}"},"session":"$session","progress":{"path":"x/app/progress","every":3}$ref}}"""
+    }
+
+    /**
+     * A WAV file of [seconds] of silence (8 kHz, one channel, A-law). A-law because Robolectric has no decoder for it: the
+     * player then keeps time by the clock, while a sound it can "play" is over as fast as it is read.
+     */
+    private fun silence(seconds: Int): Buffer {
+        val size = seconds * 8_000
+        return Buffer().writeUtf8("RIFF").writeIntLe(36 + size).writeUtf8("WAVEfmt ").writeIntLe(16).writeShortLe(6).writeShortLe(1)
+            .writeIntLe(8_000).writeIntLe(8_000).writeShortLe(1).writeShortLe(8).writeUtf8("data").writeIntLe(size)
+            .write(ByteArray(size) { 0xD5.toByte() })
     }
 
     /** `POST /api/trailers/{key}/play` and the MP4 it points at (a 30 s 160x90 clip, `mk` required). */

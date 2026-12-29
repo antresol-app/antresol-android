@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -21,9 +20,10 @@ import app.antresol.core.playback.playbackApi
 import app.antresol.mobile.AntresolMobileApp
 import app.antresol.mobile.MainActivity
 import app.antresol.mobile.settings.AppSettings
+import app.antresol.ui.playback.AudioFailures
 import app.antresol.ui.playback.TranscodeSeekingPlayer
 import app.antresol.ui.playback.buildAudioPlayer
-import app.antresol.ui.playback.isUnauthorized
+import app.antresol.ui.playback.isMeantToPlay
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -89,11 +89,6 @@ class PlaybackService : MediaSessionService() {
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
             if (timeline.isEmpty) onCurrentItem(null, repeated = false)
         }
-
-        // Seen here, not in the app's MediaController: the HTTP status does not cross the session.
-        override fun onPlayerError(error: PlaybackException) {
-            if (error.isUnauthorized) scope.launch { attempt { app.session.client?.me() } }
-        }
     }
 
     override fun onCreate() {
@@ -101,6 +96,16 @@ class PlaybackService : MediaSessionService() {
         exo = buildAudioPlayer(this, SEEK_BACK_MS, SEEK_FORWARD_MS) { app.session.client?.httpClient }
         player = TranscodeSeekingPlayer(exo, ::knownDurationMs, ::startingAt)
         player.addListener(listener)
+        // Here, not in the app's MediaController: the HTTP answer does not cross the session.
+        player.addListener(
+            AudioFailures(
+                player = player,
+                scope = scope,
+                notices = app.playback.notices,
+                isMusic = { MediaRef.parse(player.currentMediaItem?.mediaId) is MediaRef.Track },
+                onUnauthorized = { scope.launch { attempt { app.session.client?.me() } } },
+            ),
+        )
         val openApp = PendingIntent.getActivity(
             this,
             0,
@@ -136,8 +141,8 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Swiping the app away keeps playing music; a paused or empty player ends the service.
-        if (!player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+        // Swiping the app away keeps playing music; a paused, finished, failed or empty player ends the service.
+        if (!player.isMeantToPlay || player.mediaItemCount == 0) stopSelf()
     }
 
     override fun onDestroy() {

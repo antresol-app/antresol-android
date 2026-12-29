@@ -26,6 +26,8 @@ import app.antresol.core.playback.AudiobookTimeline
 import app.antresol.core.playback.Chapters
 import app.antresol.core.playback.PartPosition
 import app.antresol.mobile.settings.AppSettings
+import app.antresol.ui.playback.AudioNotices
+import app.antresol.ui.playback.isMeantToPlay
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -93,15 +95,18 @@ class PlaybackConnection(
     /** Changes with every new queue ([playTracks], [playAudiobook], [stop]); see [appendTracks]. */
     private var queueGeneration = 0
 
-    /** Counts entry changes, including a repeated track (the "end of track" sleep timer). */
-    private var transitions = 0
+    /** Counts the entries played to their end, a repeated track too (the "end of track" sleep timer). */
+    private var finishedItems = 0
+
+    /** The entry or chapter the "end of track" sleep timer waits out; null: the one playing now (it was just moved to). */
+    private var sleepFrom: Any? = null
 
     var current: NowPlaying? by mutableStateOf(null)
         private set
     var isPlaying: Boolean by mutableStateOf(false)
         private set
 
-    /** Playing or about to (buffering); drives the play/pause icon. */
+    /** Playing or about to (buffering), so not after the queue's end or an error; drives the play/pause icon. */
     var playWhenReady: Boolean by mutableStateOf(false)
         private set
     var isBuffering: Boolean by mutableStateOf(false)
@@ -132,6 +137,9 @@ class PlaybackConnection(
     /** The last playback error, cleared when playback recovers. */
     var error: PlaybackException? by mutableStateOf(null)
         private set
+
+    /** What [PlaybackService] says of it: the server's own refusal, a track passed over. */
+    val notices = AudioNotices()
 
     /** Set when the media notification asked to show Now Playing; the shell consumes it. */
     var nowPlayingRequested: Boolean by mutableStateOf(false)
@@ -183,6 +191,7 @@ class PlaybackConnection(
         val items = tracks.map { QueueItems.track(it, urls) }
         val start = if (shuffled) Random.nextInt(items.size) else startIndex.coerceIn(0, items.lastIndex)
         book = null
+        endItemTimer()
         val generation = ++queueGeneration
         withController { c ->
             c.shuffleModeEnabled = shuffled
@@ -214,6 +223,7 @@ class PlaybackConnection(
         // Unknown part lengths: whole-book positions cannot be located, start at the beginning.
         val position = if (timeline.isComplete) timeline.locate(fromBookMs) else PartPosition(0, 0)
         this.book = book
+        endItemTimer()
         queueGeneration++
         withController { c ->
             c.shuffleModeEnabled = false
@@ -236,8 +246,18 @@ class PlaybackConnection(
     }
 
     fun togglePlayPause() = withController { c ->
-        if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition(0)
-        if (c.playWhenReady) c.pause() else c.play()
+        when (c.playbackState) {
+            // The player still "plays" after its end and after an error: it is started, not paused.
+            Player.STATE_ENDED -> {
+                c.seekTo(0, 0)
+                c.play()
+            }
+            Player.STATE_IDLE -> {
+                c.prepare()
+                c.play()
+            }
+            else -> if (c.playWhenReady) c.pause() else c.play()
+        }
     }
 
     /** Pauses if connected (a video is about to start). */
@@ -329,14 +349,28 @@ class PlaybackConnection(
         sleepJob = scope.launch {
             when (timer) {
                 is SleepTimer.At -> delay(timer.endsAtMs - System.currentTimeMillis())
-                SleepTimer.EndOfItem -> {
-                    val start = itemKey()
-                    while (isActive && itemKey() == start && current != null) delay(SLEEP_POLL_MS)
-                }
+                SleepTimer.EndOfItem -> awaitEndOfItem()
             }
-            controller?.pause()
+            // The queue that ended has stopped by itself.
+            if (controller?.playbackState != Player.STATE_ENDED) controller?.pause()
             sleepTimer = null
         }
+    }
+
+    /** Returns when the track or chapter has played to its end; one moved to by hand is waited out instead. */
+    private suspend fun awaitEndOfItem() {
+        sleepFrom = itemKey()
+        while (current != null && controller?.playbackState != Player.STATE_ENDED) {
+            val key = itemKey()
+            if (sleepFrom == null) sleepFrom = key
+            if (key != sleepFrom) return
+            delay(SLEEP_POLL_MS)
+        }
+    }
+
+    /** Another queue starts: the end that was waited for does not come. */
+    private fun endItemTimer() {
+        if (sleepTimer == SleepTimer.EndOfItem) cancelSleepTimer()
     }
 
     fun cancelSleepTimer() {
@@ -444,7 +478,7 @@ class PlaybackConnection(
 
     /**
      * The current chapter (read from the controller, so it works with no screen polling), or the
-     * entry, counting repeats of the same track.
+     * count of finished entries, which a repeat of the same track raises too.
      */
     private fun itemKey(): Any? {
         val c = controller ?: return null
@@ -453,7 +487,7 @@ class PlaybackConnection(
         if (playing?.isAudiobook == true && chapters.isNotEmpty()) {
             return "chapter-" + Chapters.indexAt(chapters, playing.partStartMs + c.currentPosition.coerceAtLeast(0))
         }
-        return "item-$transitions"
+        return "item-$finishedItems"
     }
 
     private fun withController(block: (MediaController) -> Unit) {
@@ -473,8 +507,12 @@ class PlaybackConnection(
             override fun onEvents(player: Player, events: Player.Events) =
                 sync(queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED))
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                transitions++
+            // Not onMediaItemTransition: a controller hears nothing there when one track repeats.
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                when (reason) {
+                    Player.DISCONTINUITY_REASON_AUTO_TRANSITION -> finishedItems++
+                    Player.DISCONTINUITY_REASON_SEEK -> sleepFrom = null
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -507,12 +545,12 @@ class PlaybackConnection(
     private fun sync(queueChanged: Boolean = true) {
         val c = controller ?: return
         isPlaying = c.isPlaying
-        playWhenReady = c.playWhenReady
+        playWhenReady = c.isMeantToPlay
         isBuffering = c.playbackState == Player.STATE_BUFFERING
         shuffle = c.shuffleModeEnabled
         repeatMode = c.repeatMode
         speed = c.playbackParameters.speed
-        if (c.playbackState == Player.STATE_READY) error = null
+        if (c.playbackState != Player.STATE_IDLE) error = null
         if (queueChanged || queue.size != c.mediaItemCount) queue = List(c.mediaItemCount) { c.getMediaItemAt(it) }
         currentIndex = c.currentMediaItemIndex
         val item = c.currentMediaItem

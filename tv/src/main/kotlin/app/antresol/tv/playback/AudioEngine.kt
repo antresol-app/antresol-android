@@ -29,9 +29,11 @@ import app.antresol.core.playback.PlaybackReporter
 import app.antresol.core.playback.PlaybackTiming
 import app.antresol.core.playback.ScrobbleTracker
 import app.antresol.core.playback.playbackApi
+import app.antresol.ui.playback.AudioFailures
+import app.antresol.ui.playback.AudioNotices
 import app.antresol.ui.playback.TranscodeSeekingPlayer
 import app.antresol.ui.playback.buildAudioPlayer
-import app.antresol.ui.playback.isUnauthorized
+import app.antresol.ui.playback.isMeantToPlay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -77,6 +79,15 @@ class AudioEngine(
         val exo = buildAudioPlayer(context, BACK_STEP_MS, FORWARD_STEP_MS) { clientProvider()?.httpClient }
         val seeking = TranscodeSeekingPlayer(exo, { knownDurations[it.mediaId] }, ::startingAt)
         exo.addListener(listener)
+        exo.addListener(
+            AudioFailures(
+                player = seeking,
+                scope = scope,
+                notices = notices,
+                isMusic = { content is AudioContent.Music },
+                onUnauthorized = { scope.launch { attempt { clientProvider()?.me() } } },
+            ),
+        )
         exo to seeking
     }
     private val exo: ExoPlayer get() = created.value.first
@@ -98,7 +109,7 @@ class AudioEngine(
     var isPlaying: Boolean by mutableStateOf(false)
         private set
 
-    /** Playing or about to (buffering); false while paused. Drives the Play/Pause button. */
+    /** Playing or about to (buffering); false while paused, after the queue's end and after an error. Drives the Play/Pause button. */
     var playWhenReady: Boolean by mutableStateOf(false)
         private set
 
@@ -133,6 +144,9 @@ class AudioEngine(
     var error: PlaybackException? by mutableStateOf(null)
         private set
 
+    /** What is said of audio that did not play beside [error]: the server's own refusal, a track passed over. */
+    val notices = AudioNotices()
+
     val currentTrack: Track? get() = (content as? AudioContent.Music)?.tracks?.getOrNull(index)
 
     private var reporter: BookReporter? = null
@@ -151,7 +165,7 @@ class AudioEngine(
         }
 
         override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) {
-            playWhenReady = ready
+            playWhenReady = exo.isMeantToPlay
             if (!ready) scope.launch { reporter?.reporter?.flush() }
             if (!ready && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) clearSleepTimer()
             updatePosition()
@@ -165,7 +179,8 @@ class AudioEngine(
 
         override fun onPlaybackStateChanged(state: Int) {
             isBuffering = state == Player.STATE_BUFFERING
-            if (state == Player.STATE_READY) error = null
+            playWhenReady = exo.isMeantToPlay
+            if (state == Player.STATE_BUFFERING || state == Player.STATE_READY) error = null
             if (state == Player.STATE_ENDED) scope.launch { reporter?.reporter?.flush() }
             updatePosition()
             updateTicker()
@@ -189,7 +204,6 @@ class AudioEngine(
 
         override fun onPlayerError(e: PlaybackException) {
             error = e
-            if (e.isUnauthorized) scope.launch { attempt { clientProvider()?.me() } }
         }
     }
 
@@ -318,7 +332,12 @@ class AudioEngine(
             exo.play()
             return
         }
-        if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
+        // After an error the player still "plays": it is loaded again and started, not paused.
+        if (exo.playbackState == Player.STATE_IDLE) {
+            exo.prepare()
+            exo.play()
+            return
+        }
         exo.playWhenReady = !exo.playWhenReady
     }
 
@@ -533,9 +552,7 @@ class AudioEngine(
      * counts down; a paused or finished queue does not wake the main thread twice a second.
      */
     private fun updateTicker() {
-        val state = exo.playbackState
-        val playing = exo.playWhenReady && state != Player.STATE_IDLE && state != Player.STATE_ENDED
-        if (content != null && (playing || sleepEndsAt != null)) {
+        if (content != null && (exo.isMeantToPlay || sleepEndsAt != null)) {
             startTicker()
         } else {
             ticker?.cancel()

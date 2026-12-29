@@ -150,9 +150,13 @@ fun NowPlayingScreen(viewModel: NowPlayingViewModel) {
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                audio.error?.let {
-                    Text(stringResource(TvR.string.now_playing_error), style = Antresol.typography.caption, color = AntresolColors.Red)
+                val problem = when {
+                    audio.notices.refusal != null -> audio.notices.refusal
+                    audio.error != null -> stringResource(TvR.string.now_playing_error)
+                    audio.notices.skipped -> stringResource(R.string.now_playing_skipped)
+                    else -> null
                 }
+                problem?.let { Text(it, style = Antresol.typography.caption, color = AntresolColors.Red) }
                 viewModel.actionError?.let { error ->
                     Text(error.userMessage(LocalContext.current.resources), style = Antresol.typography.caption, color = AntresolColors.Red)
                 }

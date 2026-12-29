@@ -107,6 +107,7 @@ class TranscodeSeekingPlayer(
             restoreOriginal()
             exo.seekTo(mediaItemIndex, positionMs)
             pending = if (positionMs > 0) mediaItemIndex to positionMs else null
+            loadAfterError()
             return
         }
         val target = positionMs.coerceAtLeast(0)
@@ -119,6 +120,11 @@ class TranscodeSeekingPlayer(
             else -> reload(mediaItemIndex, target)
         }
     }
+
+    /** Music streams are not live: the default position is the start. The end of the queue and the system's Play ask for it. */
+    override fun seekToDefaultPosition() = seekTo(0)
+
+    override fun seekToDefaultPosition(mediaItemIndex: Int) = seekTo(mediaItemIndex, 0)
 
     override fun seekBack() = seekTo((currentPosition - exo.seekBackIncrement).coerceAtLeast(0))
 
@@ -135,16 +141,24 @@ class TranscodeSeekingPlayer(
     override fun seekToPreviousMediaItem() {
         restoreOriginal()
         exo.seekToPreviousMediaItem()
+        loadAfterError()
     }
 
     override fun seekToNextMediaItem() {
         restoreOriginal()
         exo.seekToNextMediaItem()
+        loadAfterError()
     }
 
     override fun seekToNext() {
         restoreOriginal()
         exo.seekToNext()
+        loadAfterError()
+    }
+
+    /** An item that failed stops the player; the one moved to is loaded. */
+    private fun loadAfterError() {
+        if (exo.playerError != null) exo.prepare()
     }
 
     private fun streamIsKnown(): Boolean {

@@ -219,9 +219,13 @@ private fun ColumnScope.Details(
     } else {
         TimeSlider(playback.positionMs, playback.durationMs, onSeek = playback::seekTo)
     }
-    playback.error?.let {
-        Text(stringResource(R.string.now_playing_error), style = Antresol.typography.caption.copy(color = AntresolColors.Red))
+    val problem = when {
+        playback.notices.refusal != null -> playback.notices.refusal
+        playback.error != null -> stringResource(R.string.now_playing_error)
+        playback.notices.skipped -> stringResource(UiR.string.now_playing_skipped)
+        else -> null
     }
+    problem?.let { Text(it, style = Antresol.typography.caption.copy(color = AntresolColors.Red)) }
     Spacer(Modifier.height(8.dp))
     Transport(playback, playing)
     Spacer(Modifier.height(16.dp))

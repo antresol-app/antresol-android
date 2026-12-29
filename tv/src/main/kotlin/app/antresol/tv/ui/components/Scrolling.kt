@@ -5,7 +5,9 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,17 +42,26 @@ private class ZoneBringIntoViewSpec(
  */
 val CaptionRoom = 67.dp + OverscanV
 
-/** Vertical lists of shelves: the focused card keeps [leadingFraction] of the height above it and [trailing] below it. */
+/** Under a focused button, which has no caption. */
+private val ButtonRoom = 38.dp + OverscanV
+
+/**
+ * Vertical lists of shelves: the focused card keeps [leadingFraction] of the height above it and [trailing] below it. While
+ * [onButtons] is true the focus is on buttons, which need less room below. It is read when the list scrolls, not composed.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VerticalShelfScrolling(
     leadingFraction: Float = 0.16f,
     trailing: Dp = CaptionRoom,
+    onButtons: () -> Boolean = { false },
     content: @Composable () -> Unit,
 ) {
     val trailingPx = with(LocalDensity.current) { trailing.toPx() }
-    val spec = remember(leadingFraction, trailingPx) {
-        ZoneBringIntoViewSpec({ it * leadingFraction }, { trailingPx })
+    val buttonPx = with(LocalDensity.current) { ButtonRoom.toPx() }
+    val buttons by rememberUpdatedState(onButtons)
+    val spec = remember(leadingFraction, trailingPx, buttonPx) {
+        ZoneBringIntoViewSpec({ it * leadingFraction }, { if (buttons()) buttonPx else trailingPx })
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }

@@ -420,6 +420,7 @@ class TvShellUiTest {
         waitFor(hasTestTag("action-trailer"))
         settleImages()
         shot("shell-movie-detail")
+        assertNavShown()
         val onTrailer = isFocused() and (hasText("Trailer") or hasAnyDescendant(hasText("Trailer")))
         repeat(5) { if (compose.onAllNodes(onTrailer).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         waitFor(onTrailer)
@@ -810,6 +811,7 @@ class TvShellUiTest {
         assertFocusedText("Play")
         settleImages()
         shot("shell-episode-page")
+        assertNavShown()
         repeat(3) { if (compose.onAllNodes(isFocused() and hasTestTag("action-series"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         waitFor(isFocused() and hasTestTag("action-series"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -976,6 +978,21 @@ class TvShellUiTest {
     }
 
     private fun shot(name: String) = ui.shot(name)
+
+    /** The navigation is drawn, not faded out: the avatar's letter is white, and nothing behind it is. */
+    private fun assertNavShown() {
+        val view = compose.activity.window.decorView
+        val drawn = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { view.draw(android.graphics.Canvas(drawn)) }
+        val avatar = compose.onNode(hasContentDescription("Alex", substring = true), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val white = (avatar.left.toInt() until avatar.right.toInt()).any { x ->
+            (avatar.top.toInt() until avatar.bottom.toInt()).any { y ->
+                val colour = drawn.getPixel(x, y)
+                minOf(android.graphics.Color.red(colour), android.graphics.Color.green(colour), android.graphics.Color.blue(colour)) > 230
+            }
+        }
+        assertTrue("the navigation is hidden", white)
+    }
 
     // endregion
 }

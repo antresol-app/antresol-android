@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -336,6 +337,7 @@ private fun DetailContent(
     val playingBook = (audio.content as? AudioContent.Audiobook)?.takeIf { it.book.card.id == model.book?.detail?.card?.id }
     val currentChapter by remember(playingBook) { derivedStateOf { playingBook?.let { Chapters.indexAt(it.chapters, audio.positionMs) } } }
     val listState = rememberLazyListState()
+    var headerFocused by remember { mutableStateOf(false) }
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 80 } }
     LaunchedEffect(atTop) { onScrolledToTop(atTop) }
     val video = model.video
@@ -417,7 +419,8 @@ private fun DetailContent(
     }
     Box(Modifier.fillMaxSize().then(noteKeys)) {
         HeroBackground(model.card)
-        VerticalShelfScrolling {
+        // The buttons have no caption: with a card's room under them the page would open scrolled, and the nav hidden.
+        VerticalShelfScrolling(onButtons = { headerFocused }) {
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(bottom = 56.dp),
@@ -428,6 +431,7 @@ private fun DetailContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { headerFocused = it.hasFocus }
                             .heightIn(min = headerHeight)
                             // A long header (logo, overview, two lines of buttons) starts under the nav, not behind it.
                             .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = TopNavHeight, bottom = 32.dp),

@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import app.antresol.mobile.R
 import app.antresol.ui.theme.AntresolSpacing
 
-/** Whether the window is a phone on its side: too low for a page's usual header and hero. */
+/** Whether the window is too low for the usual hero: a phone on its side, or half of an upright one's screen. */
 val isShortScreen: Boolean
     @Composable get() = LocalConfiguration.current.screenHeightDp < 480
 

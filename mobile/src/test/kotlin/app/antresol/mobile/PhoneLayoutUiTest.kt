@@ -201,6 +201,23 @@ class PhoneLayoutUiTest {
         shell.box(hasTestTag("tv-filters"))
     }
 
+    /** Half of an upright phone's screen is low, but too narrow for the title, the switch and the filters side by side. */
+    @Test
+    @Config(qualifiers = "ru-w360dp-h380dp-port-xhdpi")
+    fun theChannelFiltersKeepTheirRowInASplitScreen() {
+        fun assertOwnRow(view: String) {
+            val filters = shell.box(hasTestTag("tv-filters"))
+            assertTrue("$view: the filters are at $filters", filters.top >= shell.box(hasTestTag("tv-view")).bottom && filters.width > windowWidth * 2 / 3)
+        }
+        open(1.3f)
+        shell.click(hasTestTag("tab-Tv"))
+        assertOwnRow("channels")
+        compose.onAllNodes(hasAnyAncestor(hasTestTag("tv-view")) and hasClickAction(), useUnmergedTree = true)
+            .onLast().performSemanticsAction(SemanticsActions.OnClick)
+        shell.settle()
+        assertOwnRow("guide")
+    }
+
     @Test
     @Config(qualifiers = "en-w1024dp-h768dp-land-xhdpi")
     fun onATabletThingsKeepTheirLinesAndTheirSizes() {

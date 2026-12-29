@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -91,8 +92,7 @@ fun ChannelsScreen(
         bottom = bottom.calculateBottomPadding() + AntresolSpacing.l,
     )
 
-    // A phone on its side: one row for all of it, or the guide would be left with one row of channels.
-    val lowHeader = isShortScreen && onBack == null
+    val lowHeader = fitsLowHeader && onBack == null
     val headerItems = if (lowHeader) 1 else HEADER_ITEMS
     val header: LazyListScope.() -> Unit = {
         if (lowHeader) {
@@ -156,6 +156,13 @@ private fun TitleRow(viewModel: ChannelsViewModel) {
     }
 }
 
+/**
+ * Whether the header is one row: on a phone on its side, where three would leave the guide one row of channels. A window
+ * as low but narrow (a split screen) has no room for the filters beside the title and the switch.
+ */
+private val fitsLowHeader: Boolean
+    @Composable get() = isShortScreen && LocalConfiguration.current.screenWidthDp >= 560
+
 /** The header of a low window: the title, the view switch, the filters and the avatar in one row. */
 @Composable
 private fun LowHeader(viewModel: ChannelsViewModel) {
@@ -211,7 +218,7 @@ private fun GuidePage(viewModel: ChannelsViewModel, nowMs: Long, padding: Paddin
     val rows = viewModel.guideRows
     val guideError = viewModel.guideError
     Column(Modifier.fillMaxSize().background(AntresolColors.Background)) {
-        if (isShortScreen) {
+        if (fitsLowHeader) {
             LowHeader(viewModel)
         } else {
             PageTop(null)

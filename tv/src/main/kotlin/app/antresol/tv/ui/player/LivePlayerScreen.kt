@@ -124,9 +124,6 @@ private enum class Banner { Hidden, Zap, Actions }
 /** What is open over the picture besides the banner. */
 private enum class Panel { None, Channels, Categories, Audio, Subtitles, Quality }
 
-/** A button of the banner. */
-private enum class LiveAction { PlayPause, GoLive, Favorite, Previous, Audio, Subtitles, Quality, Channels }
-
 /**
  * A channel live, full screen (Android TV Live Channels / TiviMate). Up/Down (and Channel+/−, Page
  * Up/Down) switch to the next/previous channel of the list the player was opened from, by number,
@@ -161,7 +158,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
     val failed = stream is LiveStream.Failed
     var banner by remember { mutableStateOf(Banner.Zap) }
     var panel by remember { mutableStateOf(Panel.None) }
-    var actionIndex by remember { mutableIntStateOf(0) }
+    var chosenAction by remember { mutableStateOf(LiveAction.PlayPause) }
     var panelIndex by remember { mutableIntStateOf(0) }
     var interactions by remember { mutableIntStateOf(0) }
     // The last key was a repeat: the category column jumps to the selection instead of animating after it.
@@ -284,12 +281,12 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
             LiveAction.PlayPause -> togglePause()
             LiveAction.GoLive -> {
                 goLive()
-                actionIndex = 0
+                chosenAction = LiveAction.PlayPause
             }
             LiveAction.Favorite -> viewModel.toggleFavorite()
             LiveAction.Previous -> if (viewModel.tunePrevious()) {
                 banner = Banner.Zap
-                actionIndex = 0
+                chosenAction = LiveAction.PlayPause
             }
             LiveAction.Audio -> openPanel(Panel.Audio)
             LiveAction.Subtitles -> openPanel(Panel.Subtitles)
@@ -357,7 +354,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
                     longOk = true
                     if (panel == Panel.None && !failed && banner != Banner.Actions) {
                         banner = Banner.Actions
-                        actionIndex = 0
+                        chosenAction = LiveAction.PlayPause
                     }
                 }
                 return@handler true
@@ -441,26 +438,26 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
             Key.DirectionUp -> if (down) zap(1)
             Key.DirectionDown -> if (down) zap(-1)
             Key.DirectionLeft -> if (down) {
-                if (banner == Banner.Actions) actionIndex = (actionIndex - 1).coerceAtLeast(0) else openPanel(Panel.Channels)
+                if (banner == Banner.Actions) chosenAction = actions.stepFrom(chosenAction, -1) else openPanel(Panel.Channels)
             }
             // Right (or Menu) brings up the banner's buttons; Right moves through them.
             Key.DirectionRight -> if (down) {
                 if (banner == Banner.Actions) {
-                    actionIndex = (actionIndex + 1).coerceAtMost(actions.size - 1)
+                    chosenAction = actions.stepFrom(chosenAction, 1)
                 } else {
                     banner = Banner.Actions
-                    actionIndex = 0
+                    chosenAction = LiveAction.PlayPause
                 }
             }
             Key.Menu -> if (down) {
                 banner = Banner.Actions
-                actionIndex = 0
+                chosenAction = LiveAction.PlayPause
             }
             // OK, as in TiviMate: the channel list; with the buttons up, the selected button; on a paused
             // channel it plays again (the centre button is what OK presses then).
             in CenterKeys -> if (up) {
                 when {
-                    banner == Banner.Actions -> actions.getOrNull(actionIndex)?.let(::runAction)
+                    banner == Banner.Actions -> runAction(actions[actions.placeOf(chosenAction)])
                     viewModel.paused -> togglePause()
                     else -> openPanel(Panel.Channels)
                 }
@@ -506,7 +503,7 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
             exit = slideOutVertically(tween(AntresolMotion.MEDIUM_MS)) { it / 4 } + fadeOut(tween(AntresolMotion.MEDIUM_MS)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            ChannelBanner(viewModel, actions = if (banner == Banner.Actions && panel == Panel.None) actions else emptyList(), selected = actionIndex)
+            ChannelBanner(viewModel, actions = if (banner == Banner.Actions && panel == Panel.None) actions else emptyList(), selected = actions.placeOf(chosenAction))
         }
         AnimatedVisibility(
             visible = panel == Panel.Categories,
@@ -588,10 +585,9 @@ fun LivePlayerScreen(viewModel: LivePlayerViewModel, onGuide: () -> Unit = {}) {
                 title = quality.title,
                 actions = quality.options.map { option -> PanelAction(option.label, AntresolIcons.Check.takeIf { option.selected }) },
                 selected = panelIndex,
-            ) {
                 // «Экономия трафика» on: why 480p is the one row
-                quality.note?.let { Text(it, style = Antresol.typography.caption, color = AntresolColors.LabelSecondary) }
-            }
+                content = quality.note?.let { note -> { Text(note, style = Antresol.typography.caption, color = AntresolColors.LabelSecondary) } },
+            )
         }
     }
 }

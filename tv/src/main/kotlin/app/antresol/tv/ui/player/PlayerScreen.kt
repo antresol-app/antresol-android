@@ -4,6 +4,7 @@ import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -69,6 +70,7 @@ import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.ChoiceRow
 import app.antresol.tv.ui.components.GlassNotice
 import app.antresol.tv.ui.components.InsteadButton
+import app.antresol.tv.ui.components.OverscanV
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
 import app.antresol.tv.ui.components.ScreenPaddingH
@@ -85,6 +87,7 @@ import app.antresol.ui.playback.PlayerMenu
 import app.antresol.ui.playback.PlayerPhase
 import app.antresol.ui.playback.VideoPlayerViewModel
 import app.antresol.ui.playback.rememberKeepScreenOn
+import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.ways.pickerState
 import app.antresol.tv.ui.detail.WayStepPanel
 import app.antresol.ui.theme.Antresol
@@ -542,7 +545,7 @@ internal fun PlayingOverlayContent(
             .focusable(),
     ) {
         if (busy) Spinner()
-        AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = controlsVisible, enter = fadeIn(tween(AntresolMotion.MEDIUM_MS)), exit = fadeOut(tween(AntresolMotion.MEDIUM_MS)), modifier = Modifier.fillMaxSize()) {
             TransportControls(
                 transport = transport,
                 actions = actions,
@@ -561,7 +564,7 @@ internal fun PlayingOverlayContent(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     // Above the seek bar and the control row while they show.
-                    .padding(end = ScreenPaddingH, bottom = if (controlsVisible) 172.dp else 56.dp)
+                    .padding(end = ScreenPaddingH, bottom = if (controlsVisible) 185.dp else 56.dp)
                     .onFocusChanged { state ->
                         if (state.hasFocus) skipFocused = true else if (currentSkipShownKey != null) skipFocused = false
                     },
@@ -645,6 +648,19 @@ private fun handleHiddenKey(event: KeyEvent, viewModel: PlayerViewModel, show: (
     return true
 }
 
+/** The position ticks twice a second and is read here, so the buttons beside the bar are not recomposed with it. */
+@Composable
+private fun TransportSeekBar(transport: TransportState, actions: TransportActions, modifier: Modifier) {
+    SeekBar(
+        positionMs = transport.positionMs(),
+        bufferedMs = transport.bufferedMs(),
+        durationMs = transport.durationMs,
+        onSeek = actions.onSeek,
+        onToggle = actions.onToggle,
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun TransportControls(
     transport: TransportState,
@@ -672,15 +688,12 @@ private fun TransportControls(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to AntresolColors.Scrim.copy(alpha = 0.65f), 1f to AntresolColors.Scrim.copy(alpha = 0.92f)))
-                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 96.dp, bottom = 14.dp),
+                .padding(start = ScreenPaddingH, end = ScreenPaddingH, top = 83.dp, bottom = OverscanV),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SeekBar(
-                positionMs = transport.positionMs(),
-                bufferedMs = transport.bufferedMs(),
-                durationMs = transport.durationMs,
-                onSeek = actions.onSeek,
-                onToggle = actions.onToggle,
+            TransportSeekBar(
+                transport = transport,
+                actions = actions,
                 modifier = Modifier
                     .focusRequester(seekFocus)
                     // Down lands on the first button (Play), not on whichever is nearest the middle.

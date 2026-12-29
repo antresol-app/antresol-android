@@ -5,18 +5,24 @@ import android.graphics.Canvas
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.tv.AntresolTvTheme
 import app.antresol.ui.playback.MenuOption
@@ -45,6 +51,7 @@ class PlayerControlsFocusTest {
     private val shots = File("build/screenshots").apply { mkdirs() }
     private var quality by mutableIntStateOf(0)
     private var playing by mutableStateOf(true)
+    private var position by mutableLongStateOf(754_000)
     private var exits = 0
 
     private fun show() {
@@ -54,7 +61,7 @@ class PlayerControlsFocusTest {
                 BackHandler { exits++ }
                 PlayingOverlayContent(
                     transport = TransportState(
-                        positionMs = { 754_000 }, bufferedMs = { 900_000 }, durationMs = 5_400_000, playing = playing,
+                        positionMs = { position }, bufferedMs = { 900_000 }, durationMs = 5_400_000, playing = playing,
                         audioChoice = true, subtitleChoice = true, nextEpisode = false,
                     ),
                     // Paused-looking for the clock: the controls must not fade during the test.
@@ -148,6 +155,38 @@ class PlayerControlsFocusTest {
         assertEquals(0, exits)
         key(KeyEvent.KEYCODE_BACK)
         assertEquals(1, exits)
+    }
+
+    /** The position ticks twice a second: only the seek bar reads it, the buttons beside it stay as they are. */
+    @OptIn(InternalComposeTracingApi::class)
+    @Test
+    fun aTickOfThePositionLeavesTheButtonsAlone() {
+        show()
+        val composed = mutableListOf<String>()
+        var tracing = true
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = tracing
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                composed += info
+            }
+            override fun traceEventEnd() = Unit
+        })
+        try {
+            compose.runOnUiThread { position += 500 }
+            compose.waitForIdle()
+        } finally {
+            tracing = false
+        }
+        assertTrue("the seek bar moves: $composed", composed.any { ".SeekBar " in it })
+        assertTrue("the controls are composed again: $composed", composed.none { "TransportControls " in it || "PlayerIconButton " in it })
+    }
+
+    @Test
+    fun theCaptionOfAButtonStaysInsideTheOverscanMargin() {
+        show()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        val caption = compose.onNodeWithText("Pause").getBoundsInRoot()
+        assertTrue("the caption is at $caption", caption.bottom <= 513.5.dp)
     }
 
     private fun hasContentDescriptionOrText(value: String) =

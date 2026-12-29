@@ -35,11 +35,12 @@ class TvSetupAccepted(val answer: TvSetupAnswer, val commit: suspend () -> Unit 
  * The TV's tiny HTTP listener of «TV setup by phone»: `GET /setup?n=` → the HTML form,
  * `POST /setup` (form or JSON) → [TvSetupHandler]. Only clients on private, link-local (or
  * loopback) addresses get an answer; bodies up to 4 KB; one nonce at a time, single use, 10 minutes.
- * A request must arrive whole within [requestTimeoutMs].
+ * A request must arrive whole within [requestTimeoutMs]; of the [MAX_CONNECTIONS] served at once, one
+ * address can have [MAX_CONNECTIONS_PER_ADDRESS], further ones are closed at once.
  *
  * Requests to `/setup` a minute: at most [maxRequestsPerMinute] with the current nonce (the TV is
  * not made to ask address after address), as many without it from one address and
- * [OTHERS_FACTOR] times as many in all. So nobody without the nonce can keep the phone out.
+ * [OTHERS_FACTOR] times as many in all. So one device without the nonce cannot keep the phone out.
  *
  * [start] binds a random free port on the given LAN address and returns the QR link; [renew]
  * issues a new nonce on the same port; [stop] closes the port (requests already being answered
@@ -57,6 +58,9 @@ class TvSetupListener(
     /** Requests of the last minute: with the current nonce, and the others with the address they came from. */
     private val known = ArrayDeque<Long>()
     private val others = ArrayDeque<Pair<Long, InetAddress>>()
+
+    /** The connections open now, by the address they came from. */
+    private val open = HashMap<InetAddress, Int>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(MAX_CONNECTIONS))
 
     /** Closes the requests that take too long; not on [scope], whose threads wait in their reads. */
@@ -125,8 +129,31 @@ class TvSetupListener(
                 runCatching { client.close() }
                 continue
             }
-            scope.launch { client.use { serve(it) } }
+            if (!admit(remote)) {
+                runCatching { client.close() }
+                continue
+            }
+            scope.launch {
+                try {
+                    client.use { serve(it) }
+                } catch (_: IOException) {
+                    // The client went away before its answer.
+                } finally {
+                    release(remote)
+                }
+            }
         }
+    }
+
+    private fun admit(from: InetAddress): Boolean = synchronized(open) {
+        val count = open[from] ?: 0
+        if (count < MAX_CONNECTIONS_PER_ADDRESS) open[from] = count + 1
+        count < MAX_CONNECTIONS_PER_ADDRESS
+    }
+
+    private fun release(from: InetAddress) = synchronized(open) {
+        val left = open.getValue(from) - 1
+        if (left == 0) open.remove(from) else open[from] = left
     }
 
     private suspend fun serve(client: Socket) {
@@ -349,7 +376,10 @@ class TvSetupListener(
     // endregion
 
     private companion object {
-        const val MAX_CONNECTIONS = 4
+        const val MAX_CONNECTIONS = 8
+
+        /** A browser opens a spare connection beside the one it uses, and starts the next while the last is closing. */
+        const val MAX_CONNECTIONS_PER_ADDRESS = 3
         const val OTHERS_FACTOR = 4
         const val MAX_HEAD_BYTES = 8192
     }

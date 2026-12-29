@@ -332,9 +332,13 @@ class TvSetupTest {
         assertEquals(200, get(link.toString()).first)
     }
 
-    /** What a client on [from] (any 127.x.x.x is this machine) gets for `GET /setup` with [nonce]; null: the socket was closed. */
+    /** A connection from [from]: any 127.x.x.x is this machine. */
+    private fun connect(link: TvSetupLink, from: String) =
+        Socket(InetAddress.getByName(link.host), link.port, InetAddress.getByName(from), 0)
+
+    /** What a client on [from] gets for `GET /setup` with [nonce]; null: the socket was closed. */
     private fun statusFor(link: TvSetupLink, from: String, nonce: String): Int? =
-        Socket(InetAddress.getByName(link.host), link.port, InetAddress.getByName(from), 0).use { socket ->
+        connect(link, from).use { socket ->
             socket.soTimeout = 5_000
             socket.getOutputStream().write("GET /setup?n=$nonce&v=1 HTTP/1.1\r\nHost: tv\r\n\r\n".toByteArray())
             socket.getInputStream().bufferedReader().readLine()?.split(' ')?.get(1)?.toInt()
@@ -361,7 +365,7 @@ class TvSetupTest {
     fun aRequestSentByteByByteDoesNotHoldTheListener() {
         val listener = TvSetupListener(okHandler(), requestTimeoutMs = 400).also(listeners::add)
         val link = listener.start(InetAddress.getLoopbackAddress())
-        val slow = List(4) { Socket(link.host, link.port) }
+        val slow = List(8) { connect(link, "127.0.0.${2 + it / 3}") }
         try {
             val head = "GET /setup?n=${"B".repeat(200)}".iterator()
             var answered = false
@@ -375,6 +379,45 @@ class TvSetupTest {
             assertTrue("the phone waited for the slow requests", answered)
         } finally {
             slow.forEach { runCatching { it.close() } }
+        }
+    }
+
+    @Test
+    fun silentConnectionsOfOneDeviceDoNotHoldTheListener() {
+        val listener = TvSetupListener(okHandler(), requestTimeoutMs = 4_000).also(listeners::add)
+        val link = listener.start(InetAddress.getLoopbackAddress())
+        val silent = List(20) { connect(link, "127.0.0.2") }
+        try {
+            val started = System.nanoTime()
+            assertEquals(200, statusFor(link, "127.0.0.1", link.nonce))
+            val waitedMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue("the phone waited $waitedMs ms", waitedMs < 2_000)
+        } finally {
+            silent.forEach { runCatching { it.close() } }
+        }
+        // Their places are free again once they are gone.
+        waitUntil { runCatching { statusFor(link, "127.0.0.2", link.nonce) }.getOrNull() == 200 }
+    }
+
+    /** On Android an exception nobody catches ends the app. */
+    @Test
+    fun aClientThatIsGoneBeforeItsAnswerDoesNoHarm() {
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+        try {
+            val (_, link) = listen(handler = okHandler())
+            repeat(50) {
+                Socket(link.host, link.port).use { socket ->
+                    socket.setSoLinger(true, 0) // close() resets the connection
+                    socket.getOutputStream().write("BAD\r\n\r\n".toByteArray())
+                }
+            }
+            waitUntil { runCatching { get(link.toString()).first }.getOrNull() == 200 }
+            Thread.sleep(200)
+            assertEquals(emptyList<Throwable>(), uncaught)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
         }
     }
 

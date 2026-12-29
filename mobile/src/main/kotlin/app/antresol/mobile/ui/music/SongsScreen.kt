@@ -1,13 +1,12 @@
 package app.antresol.mobile.ui.music
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +28,7 @@ import app.antresol.core.api.AntresolClient
 import app.antresol.core.model.Page
 import app.antresol.core.model.Track
 import app.antresol.mobile.playback.PlaybackConnection
+import app.antresol.mobile.ui.components.ActionFlow
 import app.antresol.ui.LoadState
 import app.antresol.mobile.ui.LocalBottomBarPadding
 import app.antresol.mobile.ui.PagedViewModel
@@ -48,6 +48,7 @@ import app.antresol.mobile.ui.playlists.PlaylistPickerHost
 import app.antresol.ui.R as UiR
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolSpacing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -112,7 +113,7 @@ private fun SongsList(viewModel: SongsViewModel, title: String, playback: Playba
     LazyColumn(
         state = list,
         modifier = Modifier.fillMaxSize().background(AntresolColors.Background).testTag("songs"),
-        contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 16.dp),
+        contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + AntresolSpacing.l),
     ) {
         item("top") { BackBar(onBack) }
         item("title") { PageTitle(title) }
@@ -125,7 +126,12 @@ private fun SongsList(viewModel: SongsViewModel, title: String, playback: Playba
                     item("empty") { EmptyView(stringResource(UiR.string.state_empty)) }
                 } else {
                     item("actions") {
-                        PlayShuffleRow(onPlay = { viewModel.play(playback) }, onShuffle = { viewModel.play(playback, shuffled = true) })
+                        PlayShuffleRow(
+                            onPlay = { viewModel.play(playback) },
+                            onShuffle = { viewModel.play(playback, shuffled = true) },
+                            // Under the title, which starts at the left.
+                            alignment = Alignment.CenterStart,
+                        )
                     }
                     itemsIndexed(tracks, key = { index, track -> "$index-${track.id}" }) { index, track ->
                         TrackRow(
@@ -147,6 +153,9 @@ private fun SongsList(viewModel: SongsViewModel, title: String, playback: Playba
     }
 }
 
+/** The widest Play and Shuffle get together: past that (a tablet) they stand in the middle or at the left. */
+private val PlayShuffleMaxWidth = 400.dp
+
 /** The white Play pill and the glass Shuffle pill, side by side; without [onPlay] only Shuffle. */
 @Composable
 fun PlayShuffleRow(
@@ -154,27 +163,26 @@ fun PlayShuffleRow(
     onShuffle: () -> Unit,
     modifier: Modifier = Modifier,
     shuffleEnabled: Boolean = true,
+    alignment: Alignment = Alignment.Center,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onPlay != null) {
-            PrimaryPillButton(
-                text = stringResource(UiR.string.action_play),
-                icon = AntresolIcons.Play,
-                onClick = onPlay,
-                modifier = Modifier.weight(1f).testTag("play-all"),
+    Box(modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = AntresolSpacing.m), contentAlignment = alignment) {
+        ActionFlow(Modifier.widthIn(max = PlayShuffleMaxWidth).fillMaxWidth(), even = true) {
+            if (onPlay != null) {
+                PrimaryPillButton(
+                    text = stringResource(UiR.string.music_play),
+                    icon = AntresolIcons.Play,
+                    onClick = onPlay,
+                    modifier = Modifier.grow().testTag("play-all"),
+                )
+            }
+            GlassPillButton(
+                text = stringResource(UiR.string.action_shuffle),
+                icon = MobileIcons.Shuffle,
+                onClick = onShuffle,
+                enabled = shuffleEnabled,
+                modifier = Modifier.grow().testTag("shuffle-all"),
             )
         }
-        GlassPillButton(
-            text = stringResource(UiR.string.action_shuffle),
-            icon = MobileIcons.Shuffle,
-            onClick = onShuffle,
-            enabled = shuffleEnabled,
-            modifier = Modifier.weight(1f).testTag("shuffle-all"),
-        )
     }
 }
 
@@ -186,6 +194,6 @@ fun ShuffleAllButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled
         icon = MobileIcons.Shuffle,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.padding(horizontal = PageGutter, vertical = 8.dp).testTag("music-shuffle-all"),
+        modifier = modifier.padding(horizontal = PageGutter, vertical = AntresolSpacing.s).testTag("music-shuffle-all"),
     )
 }

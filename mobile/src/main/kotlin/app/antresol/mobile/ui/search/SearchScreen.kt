@@ -5,10 +5,14 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
@@ -46,13 +50,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.antresol.core.model.AddonCard
@@ -105,6 +113,7 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.userMessage
 
 /** The search field takes a pasted address as it is: nothing capitalises or corrects it. */
@@ -162,7 +171,7 @@ fun SearchScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .background(AntresolColors.Background),
-            contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 16.dp),
+            contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + AntresolSpacing.l),
         ) {
             item("top") { TabHeader() }
             item("title") { PageTitle(stringResource(UiR.string.nav_search)) }
@@ -178,7 +187,7 @@ fun SearchScreen(
                     keyboardOptions = SearchKeyboard,
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     modifier = Modifier
-                        .padding(horizontal = PageGutter, vertical = 8.dp)
+                        .padding(horizontal = PageGutter, vertical = AntresolSpacing.s)
                         .focusRequester(fieldFocus)
                         .testTag("search-field"),
                 )
@@ -189,7 +198,7 @@ fun SearchScreen(
                     selected = viewModel.filter,
                     label = { stringResource(it.label) },
                     onSelect = viewModel::selectFilter,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = AntresolSpacing.s),
                 )
             }
             when (val results = viewModel.results) {
@@ -304,7 +313,7 @@ private fun LazyListScope.addonCards(
 ) {
     if (section.actions.isEmpty()) return
     val headed = section.cards.isEmpty()
-    if (headed) item("${section.id}-heading") { SectionTitle(section.label.orEmpty(), Modifier.padding(top = 20.dp)) }
+    if (headed) item("${section.id}-heading") { SectionTitle(section.label.orEmpty(), Modifier.padding(top = AntresolSpacing.xl)) }
     // Keyed by place: a card's ref may be too long for a key the list saves.
     itemsIndexed(section.actions, key = { index, _ -> "${section.id}-card-$index" }) { index, found ->
         val look = cardLook(found.card, states.value[found.key])
@@ -315,7 +324,7 @@ private fun LazyListScope.addonCards(
             onAction = { onAction(found) },
             onCancel = { onCancel(found) },
             onOpen = { if (look is CardLook.Open) onOpen(Card(id = look.itemId, kind = look.kind, title = found.card.title)) },
-            modifier = Modifier.padding(top = if (headed && index == 0) 4.dp else 12.dp),
+            modifier = Modifier.padding(top = if (headed && index == 0) AntresolSpacing.xs else AntresolSpacing.m),
         )
     }
 }
@@ -341,10 +350,10 @@ private fun AskSheet(candidate: KidCandidate, request: TitleRequest?, onDismiss:
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
-        shape = AntresolShapes.sheet,
+        shape = AntresolShapes.bottomSheet,
     ) {
         Column(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 20.dp).padding(bottom = 20.dp).testTag("ask-sheet"),
+            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = AntresolSpacing.xl).padding(bottom = AntresolSpacing.xl).testTag("ask-sheet"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(candidate.title, style = Antresol.typography.sectionTitle)
@@ -392,7 +401,7 @@ private fun SearchSection.titleRes(): Int = when (id) {
 @Composable
 private fun SongResults(songs: List<Track>, onPlay: (index: Int) -> Unit, onOpen: (Card) -> Unit) {
     val urls = LocalMediaUrls.current
-    Column(Modifier.padding(top = 20.dp)) {
+    Column(Modifier.padding(top = AntresolSpacing.xl)) {
         SectionTitle(stringResource(UiR.string.search_section_songs))
         songs.forEachIndexed { index, song ->
             Row(
@@ -406,7 +415,7 @@ private fun SongResults(songs: List<Track>, onPlay: (index: Int) -> Unit, onOpen
                     .testTag("search-song-${song.id}")
                     .padding(horizontal = PageGutter, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m),
             ) {
                 ArtworkImage(url = urls?.image(song.cover), title = "", shape = AntresolShapes.badge, modifier = Modifier.size(48.dp))
                 Column(Modifier.weight(1f)) {
@@ -445,43 +454,57 @@ private fun BrowseTiles(onTab: (NavTab) -> Unit, onGrid: OpenGrid) {
         BrowseTile(R.string.books_comics, MobileIcons.Book, "grad-7") { onGrid(GridSource.Books(Kind.COMIC), comics) },
     )
     val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
-    Column(Modifier.padding(top = 12.dp)) {
+    Column(Modifier.padding(top = AntresolSpacing.m)) {
         SectionTitle(stringResource(UiR.string.search_browse))
-        Column(
-            modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            tiles.chunked(columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { tile -> BrowseTileView(tile, Modifier.weight(1f)) }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        BoxWithConstraints(Modifier.padding(horizontal = PageGutter, vertical = AntresolSpacing.xs)) {
+            val labels = tiles.map { stringResource(it.label) }
+            val style = wholeWords(labels, Antresol.typography.sectionTitle, (maxWidth - AntresolSpacing.m * (columns - 1)) / columns - AntresolSpacing.l * 2)
+            Column(verticalArrangement = Arrangement.spacedBy(AntresolSpacing.m)) {
+                tiles.chunked(columns).forEach { row ->
+                    // The tiles of a row are as high as the one with the longest label.
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m)) {
+                        row.forEach { tile -> BrowseTileView(tile, style, Modifier.weight(1f).fillMaxHeight()) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
         Text(
             stringResource(UiR.string.search_prompt),
             style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary),
-            modifier = Modifier.padding(horizontal = PageGutter, vertical = 24.dp),
+            modifier = Modifier.padding(horizontal = PageGutter, vertical = AntresolSpacing.xxl),
         )
     }
 }
 
+/** [style], smaller where a word of [labels] is wider than [width] in it (a large font): a word is never broken in two. */
 @Composable
-private fun BrowseTileView(tile: BrowseTile, modifier: Modifier) {
-    Box(
+private fun wholeWords(labels: List<String>, style: TextStyle, width: Dp): TextStyle {
+    val measurer = rememberTextMeasurer()
+    val room = with(LocalDensity.current) { width.toPx() }
+    return remember(labels, style, room) {
+        val words = labels.flatMap { it.split(' ') }
+        // Step by step: a large font does not grow evenly, so half the size is not half the width.
+        generateSequence(1f) { it - 0.05f }
+            .takeWhile { it >= 0.5f }
+            .map { style.copy(fontSize = style.fontSize * it, lineHeight = style.lineHeight * it) }
+            .firstOrNull { smaller -> words.all { measurer.measure(it, smaller, maxLines = 1, softWrap = false).size.width <= room } }
+            ?: style
+    }
+}
+
+@Composable
+private fun BrowseTileView(tile: BrowseTile, style: TextStyle, modifier: Modifier) {
+    Column(
         modifier = modifier
-            .height(112.dp)
+            .heightIn(min = 112.dp)
             .clip(AntresolShapes.card)
             .background(AntresolGradients.avatar(tile.gradient))
             .focusClickable(AntresolShapes.card, onClick = tile.onClick)
-            .padding(16.dp),
+            .padding(AntresolSpacing.l),
+        verticalArrangement = Arrangement.spacedBy(AntresolSpacing.s, Alignment.Bottom),
     ) {
-        Text(
-            stringResource(tile.label),
-            style = Antresol.typography.sectionTitle,
-            maxLines = 2,
-            modifier = Modifier.align(Alignment.CenterStart),
-        )
-        Icon(tile.icon, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.align(Alignment.BottomStart).size(20.dp))
+        Text(stringResource(tile.label), style = style, maxLines = 2)
+        Icon(tile.icon, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(20.dp).testTag("browse-icon"))
     }
 }

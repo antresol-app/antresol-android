@@ -32,13 +32,15 @@ private object ActionFlowScopeImpl : ActionFlowScope {
  * label is never cut, wrapped or hyphenated to make room), and a child that does not fit moves to the
  * next line. On each line the children marked [ActionFlowScope.grow] share what is left, so a lone
  * pill fills the width and two pills split it. With [firstAlone] the first child (the main button) takes
- * a line of its own whenever the whole row does not fit on one, and the rest follow below it.
+ * a line of its own whenever the whole row does not fit on one, and the rest follow below it. With [even] the
+ * children of a line that all grow are one width, as long as each of them fits in it.
  */
 @Composable
 fun ActionFlow(
     modifier: Modifier = Modifier,
     spacing: Dp = 12.dp,
     firstAlone: Boolean = false,
+    even: Boolean = false,
     content: @Composable ActionFlowScope.() -> Unit,
 ) {
     Layout(content = { ActionFlowScopeImpl.content() }, modifier = modifier) { measurables, constraints ->
@@ -70,8 +72,12 @@ fun ActionFlow(
             val growers = line.count { grows[it] }
             var rest = free
             var seen = 0
+            val share = (maxWidth - gap * (line.size - 1)) / line.size
+            val alike = even && growers == line.size && line.all { natural[it] <= share }
             line.map { index ->
-                val extra = if (grows[index] && growers > 0) {
+                val extra = if (alike) {
+                    share - natural[index]
+                } else if (grows[index] && growers > 0) {
                     seen++
                     if (seen == growers) rest else (free / growers).also { rest -= it }
                 } else {

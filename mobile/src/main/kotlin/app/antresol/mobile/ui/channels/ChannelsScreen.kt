@@ -2,14 +2,18 @@ package app.antresol.mobile.ui.channels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -27,9 +31,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.antresol.core.channels.ChannelFilter
+import app.antresol.mobile.ui.components.HeaderAvatar
+import app.antresol.mobile.ui.components.PageGutter
+import app.antresol.mobile.ui.components.isShortScreen
 import app.antresol.ui.channels.channelFilterTitle
 import app.antresol.core.model.Channel
 import app.antresol.mobile.ui.LocalBottomBarPadding
@@ -45,6 +53,7 @@ import app.antresol.ui.channels.ChannelsViewModel
 import app.antresol.ui.channels.rememberNowMs
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolSpacing
 
 /** This page's turn at the channel refresh it shares with Home's «On Air Now». */
 private const val TV_PAGE_WATCHER = "tv-page"
@@ -79,13 +88,20 @@ fun ChannelsScreen(
     val padding = PaddingValues(
         start = bottom.calculateStartPadding(direction),
         end = bottom.calculateEndPadding(direction),
-        bottom = bottom.calculateBottomPadding() + 16.dp,
+        bottom = bottom.calculateBottomPadding() + AntresolSpacing.l,
     )
 
+    // A phone on its side: one row for all of it, or the guide would be left with one row of channels.
+    val lowHeader = isShortScreen && onBack == null
+    val headerItems = if (lowHeader) 1 else HEADER_ITEMS
     val header: LazyListScope.() -> Unit = {
-        item("top") { PageTop(onBack) }
-        item("title") { TitleRow(viewModel) }
-        if (loaded != null && loaded.isNotEmpty()) item("filters") { FilterRow(viewModel) }
+        if (lowHeader) {
+            item("top") { LowHeader(viewModel) }
+        } else {
+            item("top") { PageTop(onBack) }
+            item("title") { TitleRow(viewModel) }
+            if (loaded != null && loaded.isNotEmpty()) item("filters") { FilterRow(viewModel) }
+        }
     }
 
     when {
@@ -98,7 +114,7 @@ fun ChannelsScreen(
                 val index = shown.indexOfFirst { it.id == last?.id }
                 if (!scrolledToLast && index >= 0) {
                     scrolledToLast = true
-                    if (index > 2) listState.scrollToItem(HEADER_ITEMS + index - 1)
+                    if (index > 2) listState.scrollToItem(headerItems + index - 1)
                 }
             }
             RefreshBox(viewModel.refreshing, onRefresh = viewModel::pullToRefresh, Modifier.fillMaxSize().background(AntresolColors.Background)) {
@@ -128,7 +144,7 @@ fun ChannelsScreen(
     }
 }
 
-/** Items before the first channel row: the header, the title row, the filters. */
+/** Items before the first channel row: the header, the title row, the filters (one row on a phone on its side). */
 private const val HEADER_ITEMS = 3
 
 /** «ТВ» and the view switch «Каналы | Телегид». */
@@ -136,16 +152,35 @@ private const val HEADER_ITEMS = 3
 private fun TitleRow(viewModel: ChannelsViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         PageTitle(stringResource(R.string.nav_tv), Modifier.weight(1f))
-        if (!viewModel.channels.isNullOrEmpty()) {
-            SegmentedPills(
-                options = ChannelsView.entries,
-                selected = viewModel.view,
-                label = { stringResource(if (it == ChannelsView.Channels) R.string.tv_view_channels else R.string.tv_view_guide) },
-                onSelect = viewModel::showView,
-                modifier = Modifier.testTag("tv-view"),
-            )
-        }
+        ViewSwitch(viewModel)
     }
+}
+
+/** The header of a low window: the title, the view switch, the filters and the avatar in one row. */
+@Composable
+private fun LowHeader(viewModel: ChannelsViewModel) {
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(end = PageGutter).testTag("tv-low-header"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PageTitle(stringResource(R.string.nav_tv))
+        ViewSwitch(viewModel, gutter = AntresolSpacing.s)
+        Box(Modifier.weight(1f)) { if (!viewModel.channels.isNullOrEmpty()) Filters(viewModel, gutter = AntresolSpacing.s) }
+        HeaderAvatar()
+    }
+}
+
+@Composable
+private fun ViewSwitch(viewModel: ChannelsViewModel, gutter: Dp = PageGutter) {
+    if (viewModel.channels.isNullOrEmpty()) return
+    SegmentedPills(
+        options = ChannelsView.entries,
+        selected = viewModel.view,
+        label = { stringResource(if (it == ChannelsView.Channels) R.string.tv_view_channels else R.string.tv_view_guide) },
+        onSelect = viewModel::showView,
+        modifier = Modifier.testTag("tv-view"),
+        gutter = gutter,
+    )
 }
 
 /**
@@ -154,7 +189,10 @@ private fun TitleRow(viewModel: ChannelsViewModel) {
  * (an older server: the channels' own category texts).
  */
 @Composable
-private fun FilterRow(viewModel: ChannelsViewModel) {
+private fun FilterRow(viewModel: ChannelsViewModel) = Filters(viewModel, Modifier.padding(top = AntresolSpacing.xs, bottom = 10.dp))
+
+@Composable
+private fun Filters(viewModel: ChannelsViewModel, modifier: Modifier = Modifier, gutter: Dp = PageGutter) {
     val options = viewModel.filterOptions
     val names = viewModel.serverCategories.orEmpty()
     SegmentedPills(
@@ -162,7 +200,8 @@ private fun FilterRow(viewModel: ChannelsViewModel) {
         selected = viewModel.filter,
         label = { option -> if (option == ChannelFilter.All) stringResource(R.string.tv_all_sections) else channelFilterTitle(option, names) },
         onSelect = viewModel::select,
-        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).testTag("tv-filters"),
+        modifier = modifier.testTag("tv-filters"),
+        gutter = gutter,
     )
 }
 
@@ -172,9 +211,13 @@ private fun GuidePage(viewModel: ChannelsViewModel, nowMs: Long, padding: Paddin
     val rows = viewModel.guideRows
     val guideError = viewModel.guideError
     Column(Modifier.fillMaxSize().background(AntresolColors.Background)) {
-        PageTop(null)
-        TitleRow(viewModel)
-        FilterRow(viewModel)
+        if (isShortScreen) {
+            LowHeader(viewModel)
+        } else {
+            PageTop(null)
+            TitleRow(viewModel)
+            FilterRow(viewModel)
+        }
         val shown = viewModel.shownGuide
         when {
             guideError != null -> ErrorView(guideError, onRetry = viewModel::loadGuide)
@@ -215,7 +258,7 @@ private fun Empty(title: String, hint: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp, vertical = 48.dp),
+            .padding(horizontal = AntresolSpacing.xxxl, vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

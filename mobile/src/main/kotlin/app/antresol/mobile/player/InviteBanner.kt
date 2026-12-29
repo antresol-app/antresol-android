@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,10 +26,12 @@ import app.antresol.mobile.R
 import app.antresol.mobile.ui.LocalMediaUrls
 import app.antresol.mobile.ui.components.AccentPillButton
 import app.antresol.mobile.ui.components.GlassPillButton
+import app.antresol.mobile.ui.shell.FloatingBarMaxWidth
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.together.TogetherInvitation
 
 /**
@@ -46,7 +49,8 @@ internal fun InviteBanner(
     Column(
         modifier = modifier
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = AntresolSpacing.l, vertical = AntresolSpacing.s)
+            .widthIn(max = FloatingBarMaxWidth)
             .fillMaxWidth()
             .background(AntresolColors.Glass, AntresolShapes.card)
             .border(1.dp, AntresolColors.GlassBorder, AntresolShapes.card)

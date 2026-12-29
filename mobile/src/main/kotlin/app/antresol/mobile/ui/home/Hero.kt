@@ -45,10 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import app.antresol.core.model.Card
 import app.antresol.mobile.ui.LocalMediaUrls
+import app.antresol.mobile.ui.components.ActionFlow
 import app.antresol.mobile.ui.components.GlassPillButton
 import app.antresol.mobile.ui.components.PageGutter
 import app.antresol.mobile.ui.components.PrimaryPillButton
 import app.antresol.mobile.ui.components.TitleLogoSizes
+import app.antresol.mobile.ui.components.isShortScreen
 import app.antresol.ui.components.kindLabel
 import app.antresol.mobile.ui.components.PageSideInsets
 import app.antresol.mobile.ui.shell.BottomBarSpace
@@ -61,14 +63,12 @@ import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolGradients
 import app.antresol.ui.theme.AntresolMotion
+import app.antresol.ui.theme.AntresolSpacing
 import coil.compose.AsyncImage
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 private const val ROTATE_EVERY_MS = 8_000L
-
-/** Screens lower than this (a phone on its side) give the hero the whole height. */
-private const val SHORT_SCREEN_DP = 480
 
 /** Room the tab header takes below the status bar: 38 dp avatar + 8 dp above and below. */
 private val HEADER_CLEARANCE = 54.dp
@@ -91,7 +91,7 @@ fun Hero(
     val screenHeight = configuration.screenHeightDp.dp
     val tablet = configuration.screenWidthDp >= 600
     // A phone on its side: the hero fills the screen between the floating header and the tab bar.
-    val short = configuration.screenHeightDp < SHORT_SCREEN_DP
+    val short = isShortScreen
     val height: Dp = when {
         // The bar floats above the system's navigation area: the buttons end clear of it, not at its edge.
         short -> screenHeight - BottomBarSpace - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -120,7 +120,7 @@ fun Hero(
                 modifier = Modifier
                     .align(if (tablet) Alignment.BottomStart else Alignment.BottomCenter)
                     .windowInsetsPadding(PageSideInsets)
-                    .padding(horizontal = if (short) PageGutter else if (tablet) 32.dp else 0.dp, vertical = 8.dp),
+                    .padding(horizontal = if (short || tablet) PageGutter else 0.dp, vertical = AntresolSpacing.s),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 repeat(cards.size) { index ->
@@ -207,22 +207,19 @@ private fun HeroPage(
                 Text(meta, style = Antresol.typography.caption, textAlign = textAlign)
             }
         }
-        val buttons: @Composable (Modifier, Boolean) -> Unit = { rowModifier, stretch ->
-            Row(rowModifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val buttonModifier = if (stretch) Modifier.weight(1f) else Modifier
-                PrimaryPillButton(
-                    text = stringResource(if (card.progress > 0.0) R.string.action_resume else R.string.action_play),
-                    icon = AntresolIcons.Play,
-                    onClick = { onPlay(card) },
-                    modifier = buttonModifier,
-                )
-                GlassPillButton(
-                    text = stringResource(R.string.action_details),
-                    icon = AntresolIcons.Info,
-                    onClick = { onDetails(card) },
-                    modifier = buttonModifier,
-                )
-            }
+        val pills: @Composable (Modifier) -> Unit = { pillModifier ->
+            PrimaryPillButton(
+                text = stringResource(if (card.progress > 0.0) R.string.action_resume else R.string.action_play),
+                icon = AntresolIcons.Play,
+                onClick = { onPlay(card) },
+                modifier = pillModifier.testTag("hero-play"),
+            )
+            GlassPillButton(
+                text = stringResource(R.string.action_details),
+                icon = AntresolIcons.Info,
+                onClick = { onDetails(card) },
+                modifier = pillModifier.testTag("hero-details"),
+            )
         }
         // Never under the tab header that floats over the hero, nor under a cutout at the side (the backdrop is).
         val clearHeader = Modifier
@@ -239,24 +236,29 @@ private fun HeroPage(
                     .padding(start = PageGutter, end = PageGutter, bottom = bottomInset)
                     .fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.xxl),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) { text() }
-                buttons(Modifier, false)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AntresolSpacing.s)) { text() }
+                Row(horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m)) { pills(Modifier) }
             }
         } else {
             Column(
                 modifier = Modifier
                     .align(if (tablet) Alignment.BottomStart else Alignment.BottomCenter)
                     .then(clearHeader)
-                    .padding(start = if (tablet) 32.dp else 16.dp, end = 16.dp, bottom = bottomInset)
+                    .padding(start = PageGutter, end = PageGutter, bottom = bottomInset)
                     .then(if (tablet) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth()),
                 horizontalAlignment = alignment,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(AntresolSpacing.s),
             ) {
                 text()
-                if (tablet) BadgeRow(card.badges)
-                buttons(Modifier.padding(top = 8.dp).then(if (tablet) Modifier else Modifier.fillMaxWidth()), !tablet)
+                if (tablet) {
+                    BadgeRow(card.badges)
+                    Row(Modifier.padding(top = AntresolSpacing.s), horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m)) { pills(Modifier) }
+                } else {
+                    // Two halves of the phone's width; with a label that does not fit in its half, one under the other.
+                    ActionFlow(Modifier.padding(top = AntresolSpacing.s).fillMaxWidth(), even = true) { pills(Modifier.grow()) }
+                }
             }
         }
     }

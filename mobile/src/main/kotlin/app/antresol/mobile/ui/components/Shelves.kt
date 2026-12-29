@@ -22,9 +22,10 @@ import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /** Horizontal margin of page content. */
-val PageGutter = 16.dp
+val PageGutter = AntresolSpacing.l
 
 /** A bold section title with an optional chevron that opens the full list. */
 @Composable

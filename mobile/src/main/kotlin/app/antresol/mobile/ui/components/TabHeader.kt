@@ -25,6 +25,7 @@ import app.antresol.ui.R
 import app.antresol.ui.components.LogoTile
 import app.antresol.ui.components.ProfileAvatar
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.theme.AntresolTextSizes
 
 /** Who is signed in, for the avatar in the tab header, and what tapping it does. */
@@ -35,12 +36,11 @@ val LocalHeaderProfile = staticCompositionLocalOf<HeaderProfile?> { null }
 /** The top of every tab: logo mark + "Antresol" on the left, the profile avatar (opens the account sheet) on the right. */
 @Composable
 fun TabHeader(modifier: Modifier = Modifier) {
-    val profile = LocalHeaderProfile.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = PageGutter, end = PageGutter - 2.dp, top = 8.dp, bottom = 8.dp),
+            .padding(horizontal = PageGutter, vertical = AntresolSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -50,20 +50,25 @@ fun TabHeader(modifier: Modifier = Modifier) {
             style = Antresol.typography.sectionTitle.copy(fontSize = AntresolTextSizes.phoneTabTitle),
         )
         Spacer(Modifier.weight(1f))
-        if (profile != null) {
-            val description = stringResource(MobileR.string.account_open, profile.name)
-            ProfileAvatar(
-                name = profile.name,
-                avatar = profile.avatar,
-                size = 38.dp,
-                photoUrl = profile.photoUrl,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .focusClickable(CircleShape, onClick = profile.onClick)
-                    .semantics { contentDescription = description },
-            )
-        }
+        HeaderAvatar()
     }
+}
+
+/** The signed-in profile's avatar: the way to the account sheet from a tab. */
+@Composable
+fun HeaderAvatar() {
+    val profile = LocalHeaderProfile.current ?: return
+    val description = stringResource(MobileR.string.account_open, profile.name)
+    ProfileAvatar(
+        name = profile.name,
+        avatar = profile.avatar,
+        size = 38.dp,
+        photoUrl = profile.photoUrl,
+        modifier = Modifier
+            .clip(CircleShape)
+            .focusClickable(CircleShape, onClick = profile.onClick)
+            .semantics { contentDescription = description },
+    )
 }
 
 /** The large bold page title under the header ("Movies"). */
@@ -72,6 +77,6 @@ fun PageTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = Antresol.typography.pageTitle,
-        modifier = modifier.padding(horizontal = PageGutter, vertical = 8.dp).semantics { heading() },
+        modifier = modifier.padding(horizontal = PageGutter, vertical = AntresolSpacing.s).semantics { heading() },
     )
 }

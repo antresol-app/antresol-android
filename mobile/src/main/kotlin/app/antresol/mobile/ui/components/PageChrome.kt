@@ -20,11 +20,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.antresol.mobile.R
+import app.antresol.ui.theme.AntresolSpacing
+
+/** Whether the window is a phone on its side: too low for a page's usual header and hero. */
+val isShortScreen: Boolean
+    @Composable get() = LocalConfiguration.current.screenHeightDp < 480
 
 /** The top of a pushed page: a round glass back button under the status bar, with optional [actions] on the right. */
 @Composable
@@ -33,7 +39,7 @@ fun BackBar(onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composa
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = PageGutter - 4.dp, vertical = 8.dp),
+            .padding(horizontal = PageGutter, vertical = AntresolSpacing.s),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

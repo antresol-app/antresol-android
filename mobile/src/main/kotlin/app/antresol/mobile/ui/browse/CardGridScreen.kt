@@ -3,11 +3,11 @@ package app.antresol.mobile.ui.browse
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.antresol.core.model.Card
 import app.antresol.ui.LoadState
@@ -55,6 +54,7 @@ import app.antresol.mobile.ui.detail.NoticeSnackbar
 import app.antresol.mobile.ui.playlists.PlaylistNameSheet
 import app.antresol.ui.R
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolSpacing
 
 /**
  * A titled, adaptive grid of cards with sort pills (Movies, Shows, All Albums, a shelf's "See all").
@@ -113,37 +113,35 @@ fun CardGridScreen(
             contentPadding = PaddingValues(
                 start = PageGutter + bottom.calculateStartPadding(direction),
                 end = PageGutter + bottom.calculateEndPadding(direction),
-                bottom = bottom.calculateBottomPadding() + 16.dp,
+                bottom = bottom.calculateBottomPadding() + AntresolSpacing.l,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AntresolSpacing.xl),
             modifier = Modifier.fillMaxSize(),
         ) {
-            fullWidth("top") { Box(Modifier.fullBleed(PageGutter)) { PageTop(onBack) } }
-            fullWidth("title") { PageTitle(title, Modifier.fullBleed(PageGutter)) }
-            if (playlists) {
-                fullWidth("new-playlist") {
-                    Box(Modifier.fillMaxWidth()) {
+            // One item: the grid's own gap comes after the whole header, as on the pages that are lists.
+            fullWidth("header") {
+                Column(Modifier.fullBleed(PageGutter)) {
+                    PageTop(onBack)
+                    PageTitle(title)
+                    if (playlists) {
                         GlassPillButton(
                             text = stringResource(R.string.playlist_new),
                             icon = MobileIcons.Plus,
                             onClick = { naming = true },
-                            modifier = Modifier.testTag("playlist-create"),
+                            modifier = Modifier.padding(horizontal = PageGutter).padding(top = AntresolSpacing.s).testTag("playlist-create"),
                         )
                     }
-                }
-            }
-            val sorts = source.sorts
-            val sort = viewModel.sort
-            if (sorts.isNotEmpty() && sort != null) {
-                fullWidth("sorts") {
-                    SegmentedPills(
-                        options = sorts,
-                        selected = sort,
-                        label = { stringResource(it.label) },
-                        onSelect = viewModel::select,
-                        modifier = Modifier.fullBleed(PageGutter),
-                    )
+                    val sort = viewModel.sort
+                    if (source.sorts.isNotEmpty() && sort != null) {
+                        SegmentedPills(
+                            options = source.sorts,
+                            selected = sort,
+                            label = { stringResource(it.label) },
+                            onSelect = viewModel::select,
+                            modifier = Modifier.padding(top = AntresolSpacing.s),
+                        )
+                    }
                 }
             }
             when (val state = viewModel.state) {

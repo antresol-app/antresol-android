@@ -1786,8 +1786,9 @@ open class VideoPlayerViewModel(
      */
     fun close() {
         if (closed || released) return
-        closed = true
+        // A seek made just before counts as done, also one whose stream has not opened: the final write says where the viewer went.
         lastFileMs = reportedPositionMs()
+        closed = true
         silently { player.pause() }
         startJob?.cancel()
         reopenJob?.cancel()
@@ -2096,7 +2097,7 @@ open class VideoPlayerViewModel(
     }
 
     private fun currentFileMs(): Long {
-        if (released) return lastFileMs
+        if (released || closed) return lastFileMs
         val timeline = source?.timeline ?: return lastFileMs
         return timeline.fileMs(player.currentPosition)
     }

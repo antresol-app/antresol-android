@@ -43,6 +43,30 @@ class SeekThenNextTest : PlayerModelTest() {
     }
 
     @Test
+    fun thePlayerClosedBeforeTheSeekRunsKeepsTheSeek() {
+        val player = playing()
+        player.seekTo(5_000)
+        assertSavedAtTheSeek(player)
+    }
+
+    @Test
+    fun thePlayerClosedWhileTheSeekOpensItsStreamKeepsTheSeek() {
+        val player = playing()
+        player.seekTo(5_000)
+        waitUntil("the new stream is being opened") { !player.canSeek }
+        assertSavedAtTheSeek(player)
+    }
+
+    /** The screen closes [player] first and lets go of it a moment later. */
+    private fun assertSavedAtTheSeek(player: PlayerViewModel) {
+        player.close()
+        idle(1_000)
+        closeAll()
+        idle(500)
+        assertEquals("the last save", """${episodes[2]} {"positionMs":5000,"durationMs":30000}""", fake.progressSaves.lastOrNull())
+    }
+
+    @Test
     fun aSlowNextEpisodeIsNotHeldAtTheOldSeek() {
         val player = playing()
         val next = player.nextEpisode!!.id

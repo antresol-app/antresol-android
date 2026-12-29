@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
  * of a music/audiobook client: a play record once per track after min(30 s, half) of real
  * listening, and audiobook progress on the whole-book timeline every 10 s and on pause.
  */
-@UnstableApi
+@androidx.annotation.OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private val app get() = application as AntresolMobileApp

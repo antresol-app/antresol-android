@@ -1,5 +1,6 @@
 package app.antresol.tv.homechannels
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -22,6 +23,7 @@ internal fun HomeLink.intent(context: Context, nonce: String): Intent =
     Intent(Intent.ACTION_VIEW, Uri.parse(HomeLinks.uri(this, nonce))).setPackage(context.packageName)
 
 /** [ProgramSpec] → the TV provider's program objects. Kept apart from the store so they can be checked without a provider. */
+@SuppressLint("RestrictedApi") // The library's own base builders carry the restriction; the setters are its documented use.
 object ProgramBuilders {
     /** Between neighbours in Watch Next: the row is ordered by the time of the last engagement, newest first. */
     const val ENGAGEMENT_STEP_MS = 60_000L
@@ -127,6 +129,7 @@ class HomeChannelPrefs(context: Context) {
  * provider's `WRITE_EPG_DATA` permission, which the library declares in its own manifest. A row the user dismissed
  * on the launcher stays in the provider (hidden) and is only ever updated, so it does not come back.
  */
+@SuppressLint("RestrictedApi") // As above: the programs' getters.
 class TvProviderStore(
     private val context: Context,
     private val prefs: HomeChannelPrefs,

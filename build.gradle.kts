@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.ApplicationExtension
+import com.android.build.api.dsl.CommonExtension
 import java.time.Duration
 
 plugins {
@@ -12,21 +13,19 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
 }
 
-/**
- * Release settings shared by the TV and phone apps (see docs/RELEASE.md):
- * - version name from `antresolVersionName` (gradle.properties), version code from `GITHUB_RUN_NUMBER` (CI) or
- *   `antresolVersionCode` (gradle.properties, local builds); the TV app adds [TV_VERSION_CODE_OFFSET], because
- *   both apps share the package `app.antresol.mobile` on Google Play and every bundle needs its own version code;
- * - R8 minification and resource shrinking;
- * - signing from `ANTRESOL_KEYSTORE_FILE` / `_PASSWORD` / `_KEY_ALIAS` / `_KEY_PASSWORD` (environment variables or
- *   Gradle properties). Without a keystore the release outputs are unsigned.
- */
 /** Added to the TV app's version code: TV bundles are 1_000_000 + n, phone bundles n (one Play package). */
 val TV_VERSION_CODE_OFFSET = 1_000_000
 
 fun Project.setting(name: String): String? =
     (providers.environmentVariable(name).orNull ?: providers.gradleProperty(name).orNull)?.takeIf { it.isNotBlank() }
 
+// Release settings shared by the TV and phone apps (see docs/RELEASE.md):
+// - version name from `antresolVersionName` (gradle.properties), version code from `GITHUB_RUN_NUMBER` (CI) or
+//   `antresolVersionCode` (gradle.properties, local builds); the TV app adds TV_VERSION_CODE_OFFSET, because
+//   both apps share the package `app.antresol.mobile` on Google Play and every bundle needs its own version code;
+// - R8 minification and resource shrinking;
+// - signing from `ANTRESOL_KEYSTORE_FILE` / `_PASSWORD` / `_KEY_ALIAS` / `_KEY_PASSWORD` (environment variables or
+//   Gradle properties). Without a keystore the release outputs are unsigned.
 subprojects {
     plugins.withId("com.android.application") {
         extensions.configure<ApplicationExtension> {
@@ -99,6 +98,8 @@ val prepareRobolectricRuntimes by tasks.registering(Sync::class) {
 subprojects {
     for (androidPlugin in listOf("com.android.application", "com.android.library")) {
         plugins.withId(androidPlugin) {
+            // The check misses a `value =` that is there (behind a loop, a call or a try) and fails the build for it.
+            extensions.configure<CommonExtension<*, *, *, *, *, *>>("android") { lint { disable += "ProduceStateDoesNotAssignValue" } }
             tasks.withType<Test>().configureEach {
                 dependsOn(prepareRobolectricRuntimes)
                 systemProperty("robolectric.offline", "true")

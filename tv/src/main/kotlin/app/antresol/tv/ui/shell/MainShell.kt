@@ -1,5 +1,6 @@
 package app.antresol.tv.ui.shell
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -266,6 +267,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     }
     // The nearest tab below the current page in the back stack: the section a detail page belongs to.
     // Settings belongs to the gear in the nav, not to the tab it was opened from.
+    @SuppressLint("RestrictedApi") // Navigation has no public way to read the whole stack; see currentTab() too when it is upgraded.
     val stack by navController.currentBackStack.collectAsStateWithLifecycle()
     val inSettings = backStack?.destination?.let { it.hasRoute(SettingsRoute::class) || it.hasRoute(MyRequestsRoute::class) || it.hasRoute(RequestsRoute::class) } == true
     val contextTab = if (inSettings) {
@@ -1207,6 +1209,7 @@ private fun NavHostController.navigateToTab(tab: NavTab) {
 }
 
 /** The tab whose stack is showing: the nearest tab page below the top of the back stack. */
+@SuppressLint("RestrictedApi") // Navigation has no public way to read the whole stack.
 private fun NavHostController.currentTab(): NavTab? =
     currentBackStack.value.asReversed().firstNotNullOfOrNull { entry ->
         NavTab.entries.firstOrNull { tab -> entry.destination.hasRoute(tab.route::class) }

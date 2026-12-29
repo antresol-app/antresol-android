@@ -100,6 +100,7 @@ class PlaybackService : MediaSessionService() {
 internal fun isPrivilegedController(trusted: Boolean, uid: Int, ownUid: Int): Boolean = trusted || uid == ownUid
 
 /** What any other app's controller may do: the player's commands except queueing items. */
+@androidx.annotation.OptIn(UnstableApi::class)
 internal val GUEST_PLAYER_COMMANDS: Player.Commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
     .removeAll(Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS)
     .build()

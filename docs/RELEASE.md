@@ -89,8 +89,11 @@ To release:
 1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (Play: `docs/PLAY_STORE.md`; GitHub: `changelogs/<tag>.txt`, optional), push to `main`.
 2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds the tag (and tests it, unless the run of `main` for that commit was green), and its `github-release` job creates the
    GitHub Release with the APKs and AABs (unsigned: CI has no signing secrets) and the `versionCode` line of its run.
-3. Sign the release APKs and AABs locally with the upload key, keeping the CI build (same version code), for example
-   `apksigner sign --ks antresol-upload.jks --out antresol-mobile-1.0.0.apk antresol-mobile-1.0.0-unsigned.apk` and
-   `jarsigner -keystore antresol-upload.jks antresol-mobile-1.0.0-unsigned.aab antresol`, then attach them:
-   `gh release upload v1.0.0 antresol-mobile-1.0.0.apk antresol-tv-1.0.0.apk`. Upload the signed AABs to Play.
+3. Sign the release APKs locally with the upload key, keeping the CI build (same version code), for example
+   `apksigner sign --ks antresol-upload.jks --out antresol-mobile-1.0.0.apk antresol-mobile-1.0.0-unsigned.apk`,
+   then attach them: `gh release upload v1.0.0 antresol-mobile-1.0.0.apk antresol-tv-1.0.0.apk`.
 4. Servers offer the update within 6 hours (a server restart reads it at once).
+
+To upload to Play: raise `antresolVersionCode` in `gradle.properties`, build locally with the upload key set (Signing,
+above) `./gradlew :mobile:bundleRelease :tv:bundleRelease`, and upload the two AABs. Do not mix in a CI bundle: its
+version code is the run number, and after a higher one Play refuses every lower local code.

@@ -885,8 +885,9 @@ Every gallery shot was compared with the web/iOS reference shots and DESIGN.md; 
   status bar, fixed with a short status-bar gradient in `MainShell` (not on readers/player). Back handling is all
   `BackHandler` (predictive back works); the player's `sensorLandscape` is ignored on large screens from API 36,
   which is fine (the tablet is landscape anyway, and the player handles any orientation).
-- **Version**: local builds take `versionCode` from `antresolVersionCode` in `gradle.properties`, CI from the
-  run number (what Play accepts: `docs/RELEASE.md`). `changelogs/2.txt` (copy of 1.txt) in all four locale folders.
+- **Version**: local builds, and the Play uploads made from them, take `versionCode` from `antresolVersionCode` in
+  `gradle.properties` (raised for every upload), CI builds from the run number (`docs/RELEASE.md`).
+  `changelogs/2.txt` (copy of 1.txt) in all four locale folders.
 - **Store screenshots**: emulator captures (API 36 Google APIs / Android TV images, Pixel 8, Pixel Tablet, TV 1080p)
   of the debug builds signed in to a demo server with open-licensed content, demo-mode status bar; 8 per form factor
   in `docs/store-screenshots/`. `scripts/render-store-graphics.js` turns them into posters with CSS device frames

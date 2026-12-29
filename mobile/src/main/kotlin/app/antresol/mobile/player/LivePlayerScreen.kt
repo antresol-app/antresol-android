@@ -330,20 +330,20 @@ fun LivePlayerScreen(
     }
 }
 
+/** The channel is being opened; [said]: in words too, not over the picture of the channel before. */
+@Composable
+internal fun LiveStarting(said: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spinner()
+        if (said) Text(stringResource(R.string.tv_starting), style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary))
+    }
+}
+
 /** Starting, buffering and failure, centred in the picture. */
 @Composable
 private fun LiveStatus(stream: LiveStream, viewModel: LivePlayerViewModel, compact: Boolean, onExit: () -> Unit, modifier: Modifier) {
     when (stream) {
-        is LiveStream.Starting -> Column(
-            modifier = modifier,
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Spinner()
-            if (!viewModel.hasPicture || stream.attempt > 0) {
-                Text(stringResource(R.string.tv_starting), style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary))
-            }
-        }
+        is LiveStream.Starting -> LiveStarting(said = !viewModel.hasPicture || stream.attempt > 0, modifier)
         is LiveStream.Ready -> if (viewModel.awaitingPicture || (viewModel.isBuffering && !viewModel.paused)) {
             Box(modifier) { Spinner() }
         }

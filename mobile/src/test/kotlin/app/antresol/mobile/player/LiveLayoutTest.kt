@@ -13,14 +13,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import app.antresol.core.channels.Channels
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -191,14 +187,15 @@ class LiveLayoutTest {
         show {
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Spinner()
-                        Text(stringResource(app.antresol.ui.R.string.tv_starting))
-                    }
+                    LiveStarting(said = true, Modifier.align(Alignment.Center))
                 }
                 LiveBelow(state, Channels.miniGuide(state.listed, state.channelId), behindLive = true, onGoLive = {}, onFavorite = {}, onTune = {}, modifier = Modifier.weight(1f))
             }
         }
+        compose.onNodeWithText(compose.activity.getString(app.antresol.ui.R.string.tv_starting)).assertExists()
+        // Behind the live edge the badge gives way to the button that goes back to it.
+        compose.onNodeWithTag("live-go-live").assertExists()
+        assertNothingOverflows()
         capture("portrait-starting-behind-live")
     }
 

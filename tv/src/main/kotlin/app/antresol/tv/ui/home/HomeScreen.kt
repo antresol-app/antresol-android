@@ -85,6 +85,8 @@ fun HomeScreen(
     update: UpdateBanner = UpdateBanner.Hidden,
     onUpdate: () -> Unit = {},
     onUpdateLater: () -> Unit = {},
+    /** A kid's profile: an empty Home does not say the library is empty, only what will be here. */
+    isKid: Boolean = false,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
     val resources = LocalContext.current.resources
@@ -110,7 +112,7 @@ fun HomeScreen(
         is LoadState.Ready ->
             if (state.value.isEmpty) {
                 LaunchedEffect(Unit) { onScrolledToTop(true) }
-                MessageView(stringResource(R.string.home_empty))
+                MessageView(stringResource(if (isKid) R.string.home_empty_kid else R.string.home_empty))
             } else {
                 HomeContentView(
                     state.value, onOpen, onPlay, play, onScrolledToTop, canTakeFocus, seeAll,

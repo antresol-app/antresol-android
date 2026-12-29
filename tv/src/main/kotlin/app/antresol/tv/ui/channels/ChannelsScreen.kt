@@ -143,6 +143,7 @@ fun ChannelsScreen(
     onScrolledToTop: (Boolean) -> Unit,
     canTakeFocus: () -> Boolean,
     onPanelOpenChanged: (Boolean) -> Unit = {},
+    isKid: Boolean = false,
 ) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         viewModel.opened()
@@ -231,8 +232,15 @@ fun ChannelsScreen(
                 when {
                     error != null -> ErrorView(error, onRetry = viewModel::reload, modifier = Modifier.padding(top = 40.dp), takeFocus = canTakeFocus())
                     loaded == null -> LoadingView(Modifier.padding(top = 80.dp))
-                    // How channels come to be is told only to who may make them: a kid's empty list says nothing of why.
-                    loaded.isEmpty() -> Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint).takeIf { viewModel.canCreate })
+                    // How channels come to be is told only to who may make them; a kid is told what will appear here.
+                    loaded.isEmpty() -> Empty(
+                        stringResource(R.string.tv_empty),
+                        when {
+                            viewModel.canCreate -> stringResource(R.string.tv_empty_hint)
+                            isKid -> stringResource(R.string.tv_empty_kid)
+                            else -> null
+                        },
+                    )
                     else -> Empty(stringResource(R.string.tv_favorites_empty), stringResource(R.string.tv_favorites_empty_hint))
                 }
             }

@@ -18,8 +18,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
 /**
- * The phone's «ТВ» page without channels. A kid's list is cut down by the server (`canCreate` false): it says there are
- * none, not that the library has too few films for them.
+ * The phone's «ТВ» page without channels. A kid's list is cut down by the server (`canCreate` false): it says what will
+ * appear there, in the web app's words, not that the library has too few films.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], qualifiers = "en-w411dp-h891dp-xxhdpi")
@@ -27,14 +27,14 @@ class ChannelsEmptyTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private fun show(canCreate: Boolean) {
+    private fun show(canCreate: Boolean, isKid: Boolean = !canCreate) {
         val api = object : ChannelsApi {
             override suspend fun channels() = ChannelList(canCreate = canCreate)
             override suspend fun setFavorite(channelId: Long, favorite: Boolean) = Unit
             override suspend fun epg(fromIso: String, hours: Int) = ChannelEpg()
         }
         val viewModel = ChannelsViewModel(api)
-        compose.setContent { AntresolTheme { ChannelsScreen(viewModel, onWatch = { _, _ -> }) } }
+        compose.setContent { AntresolTheme { ChannelsScreen(viewModel, onWatch = { _, _ -> }, isKid = isKid) } }
         compose.waitUntil(15_000) {
             ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
             compose.onAllNodes(hasText("No channels yet")).fetchSemanticsNodes().isNotEmpty()
@@ -47,6 +47,7 @@ class ChannelsEmptyTest {
     fun aKidIsNotToldThereAreTooFewFilms() {
         show(canCreate = false)
         assertEquals(0, hints())
+        assertEquals(1, compose.onAllNodes(hasText("Channels that suit your age appear here.")).fetchSemanticsNodes().size)
     }
 
     @Test

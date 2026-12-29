@@ -111,6 +111,7 @@
     <string name="password_show_keyboard">Нажмите OK, чтобы ввести</string>
     <string name="account_admin">Администратор</string>
     <string name="home_empty">Медиатека пуста. Добавьте файлы на сервер, и они появятся здесь.</string>
+    <string name="home_empty_kid">Пока нечего посмотреть. Здесь появится то, что подходит по возрасту.</string>
     <string name="search_section_library">Фильмы и сериалы</string>
     <string name="search_section_albums">Альбомы</string>
     <string name="search_section_artists">Артисты</string>
@@ -214,6 +215,7 @@
     <string name="tv_watch">Смотреть «%1$s»</string>
     <string name="tv_empty">Каналов пока нет</string>
     <string name="tv_empty_hint">Каналы появятся сами, когда в медиатеке наберётся хотя бы шесть фильмов одного жанра или сериал от восьми серий.</string>
+    <string name="tv_empty_kid">Здесь появятся каналы, подходящие по возрасту.</string>
     <string name="tv_all_channels">Все каналы</string>
     <string name="tv_ok_actions">Звук, субтитры, избранное</string>
     <string name="ui_language">Язык интерфейса</string>

@@ -113,6 +113,7 @@
     <string name="password_show_keyboard">Press OK to type</string>
     <string name="account_admin">Administrator</string>
     <string name="home_empty">Your library is empty. Add media on the server and it will show up here.</string>
+    <string name="home_empty_kid">Nothing to watch yet. What suits your age appears here.</string>
     <string name="search_section_library">Movies &amp; Shows</string>
     <string name="search_section_albums">Albums</string>
     <string name="search_section_artists">Artists</string>
@@ -214,6 +215,7 @@
     <string name="tv_watch">Watch “%1$s”</string>
     <string name="tv_empty">No channels yet</string>
     <string name="tv_empty_hint">Channels appear by themselves once the library has at least six movies of a genre or a series with eight episodes.</string>
+    <string name="tv_empty_kid">Channels that suit your age appear here.</string>
     <string name="tv_all_channels">All Channels</string>
     <string name="tv_ok_actions">Audio, subtitles, favourite</string>
     <string name="ui_language">Interface Language</string>

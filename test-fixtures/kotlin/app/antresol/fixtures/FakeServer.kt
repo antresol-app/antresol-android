@@ -205,6 +205,9 @@ class FakeServer {
     /** The profile is a kid's: the separate-history writes answer 403, as the server's `noKids`. */
     @Volatile var kid: Boolean = false
 
+    /** Home has nothing to show (a new library, or nothing that suits a kid's age). */
+    @Volatile var emptyHome: Boolean = false
+
     /** Kids' requests are open on the server: a kid's `/api/me` has `canRequest`, an administrator's `requests`. */
     @Volatile var requestsOpen: Boolean = false
 
@@ -525,7 +528,7 @@ class FakeServer {
             path == "/api/me/devices" -> json(devicesJson)
             path == "/api/me/ui-language" -> json("""{"language":"","effective":"$uiLanguage"}""")
             path == "/api/me/playback-prefs" -> json("""{"audioLangs":[],"subMode":"off","subLangs":[]}""")
-            path == "/api/home" -> json(home())
+            path == "/api/home" -> json(if (emptyHome) """{"hero":[],"shelves":[]}""" else home())
             path == "/api/search" -> json("""{"library":[${if (searchLibraryEmpty) "" else movieCard(MOVIE_ID)}],"albums":[],"artists":[],"songs":[]}""")
             path == "/api/items" -> json(if ("kind=series" in query) shows() else movies())
             path.matches(Regex("/api/items/\\d+/trailers")) -> json(trailers(path.split('/')[3].toLong()))

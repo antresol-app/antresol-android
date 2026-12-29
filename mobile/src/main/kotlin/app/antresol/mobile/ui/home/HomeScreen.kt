@@ -58,6 +58,8 @@ fun HomeScreen(
     updateBanner: (@Composable () -> Unit)? = null,
     /** Says why an online card started nothing, or what it left behind: the shell shows it over whichever page is open then (a failed start opens the title's page). */
     onNotice: (String) -> Unit,
+    /** A kid's profile: an empty Home does not say the library is empty, only what will be here. */
+    isKid: Boolean = false,
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -114,7 +116,7 @@ fun HomeScreen(
                             }
                         }
                         updateBanner?.let { banner -> item("update") { banner() } }
-                        if (content.isEmpty) item("empty") { EmptyView(stringResource(R.string.home_empty)) }
+                        if (content.isEmpty) item("empty") { EmptyView(stringResource(if (isKid) R.string.home_empty_kid else R.string.home_empty)) }
                         if (content.shelves.isEmpty()) item("on-air") { onAir() }
                         content.shelves.forEachIndexed { index, shelf ->
                             item(shelf.id, contentType = "shelf") {

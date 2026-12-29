@@ -344,6 +344,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     composable<HomeRoute> {
                         ProvidePosterTransition {
                             HomeScreen(
+                                isKid = state.user?.isKid == true,
                                 viewModel = viewModel { HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults) },
                                 onOpen = open,
                                 onContinue = continueCard,
@@ -369,6 +370,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                     }
                     padded<ChannelsRoute> {
                         ChannelsScreen(
+                            isKid = state.user?.isKid == true,
                             viewModel = channels,
                             onWatch = watchChannel,
                         )

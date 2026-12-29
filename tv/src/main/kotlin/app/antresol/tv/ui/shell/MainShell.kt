@@ -610,6 +610,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                 composable<ShellRootRoute> { Box(Modifier.fillMaxSize()) }
                 page<HomeRoute>(contentFocus) {
                     HomeScreen(
+                        isKid = state.user?.isKid == true,
                         viewModel = viewModel(tabData, key = "tab/home") {
                             HomeViewModel(client, app.pendingWrites, waysSource = app.ways, maxHeight = wayMaxHeight, wayDefaults = app.wayDefaults)
                         },
@@ -667,6 +668,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         }
                     }
                     ChannelsScreen(
+                        isKid = state.user?.isKid == true,
                         viewModel = channelsViewModel,
                         onWatch = { channel, filter ->
                             // Live TV takes over the screen and the speakers, like a video.

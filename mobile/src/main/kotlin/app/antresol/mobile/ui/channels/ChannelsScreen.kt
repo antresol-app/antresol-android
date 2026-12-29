@@ -71,6 +71,7 @@ fun ChannelsScreen(
     viewModel: ChannelsViewModel,
     onWatch: (Channel, ChannelFilter) -> Unit,
     onBack: (() -> Unit)? = null,
+    isKid: Boolean = false,
 ) {
     LifecycleStartEffect(viewModel) {
         viewModel.opened()
@@ -124,7 +125,16 @@ fun ChannelsScreen(
                         error != null -> item("error") { ErrorView(error, onRetry = viewModel::reload) }
                         loaded == null -> item("loading") { LoadingView() }
                         // How channels come to be is told only to who may make them: a kid's empty list says nothing of why.
-                        loaded.isEmpty() -> item("empty") { Empty(stringResource(R.string.tv_empty), stringResource(R.string.tv_empty_hint).takeIf { viewModel.canCreate }) }
+                        loaded.isEmpty() -> item("empty") {
+                            Empty(
+                                stringResource(R.string.tv_empty),
+                                when {
+                                    viewModel.canCreate -> stringResource(R.string.tv_empty_hint)
+                                    isKid -> stringResource(R.string.tv_empty_kid)
+                                    else -> null
+                                },
+                            )
+                        }
                         shown.isEmpty() && filter == ChannelFilter.Favorites -> item("no-favorites") {
                             Empty(stringResource(R.string.tv_favorites_empty), stringResource(R.string.tv_favorites_empty_hint))
                         }

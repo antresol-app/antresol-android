@@ -1,6 +1,8 @@
 package app.antresol.core.ways
 
 import app.antresol.core.api.AntresolClient
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -18,6 +20,7 @@ class WaysCatalogTest {
     private lateinit var server: MockWebServer
     private lateinit var client: AntresolClient
     @Volatile private var networkDown = false
+    private var infoAnswer: () -> MockResponse = { MockResponse().setBody("""{"v":1,"ways":[{"id":"w","label":"Way","kinds":["movie"]}]}""") }
     private var addonsAnswer: () -> MockResponse = { MockResponse().setBody("""[{"id":"alpha","entry":"/e.js"}]""") }
 
     @Before
@@ -26,7 +29,7 @@ class WaysCatalogTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                 "/api/addons/web" -> addonsAnswer()
-                "/api/addons/alpha/x/app" -> MockResponse().setBody("""{"v":1,"ways":[{"id":"w","label":"Way","kinds":["movie"]}]}""")
+                "/api/addons/alpha/x/app" -> infoAnswer()
                 else -> MockResponse().setResponseCode(404)
             }
         }
@@ -77,6 +80,58 @@ class WaysCatalogTest {
         networkDown = true
         assertTrue(catalog.get().isEmpty)
         networkDown = false
+        assertEquals(1, catalog.get().ways.size)
+    }
+
+    @Test
+    fun anAddonThatIsStartingIsAskedAgainNextTime() = runTest {
+        val info = infoAnswer
+        val catalog = WaysCatalog { client }
+        for (status in listOf(503, 502)) {
+            infoAnswer = { MockResponse().setResponseCode(status).setBody("""{"error":"starting"}""") }
+            assertTrue(catalog.get().isEmpty)
+        }
+        infoAnswer = info
+        assertEquals(1, catalog.get().ways.size)
+    }
+
+    @Test
+    fun aFailingServerIsAskedAgainNextTime() = runTest {
+        val addons = addonsAnswer
+        addonsAnswer = { MockResponse().setResponseCode(500).setBody("""{"error":"trouble"}""") }
+        val catalog = WaysCatalog { client }
+        assertTrue(catalog.get().isEmpty)
+        addonsAnswer = addons
+        assertEquals(1, catalog.get().ways.size)
+    }
+
+    @Test
+    fun aRefreshFindsAnAddonThatStartedLaterAndTellsTheOpenPages() = runTest {
+        val addons = addonsAnswer
+        addonsAnswer = { MockResponse().setBody("[]") }
+        val catalog = WaysCatalog { client }
+        val told = mutableListOf<AddonWays>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { catalog.changes.collect(told::add) }
+        catalog.refresh()
+        assertEquals("nothing known: the first page asks", 0, server.requestCount)
+        assertTrue(catalog.get().isEmpty)
+        catalog.refresh()
+        assertEquals("the same answer is no news", 0, told.size)
+        addonsAnswer = addons
+        catalog.refresh()
+        assertEquals(listOf("alpha/w"), told.single().ways.map { it.key })
+        assertEquals(listOf("alpha/w"), catalog.get().ways.map { it.key })
+    }
+
+    @Test
+    fun aRefreshWithoutAnAnswerKeepsWhatIsKnown() = runTest {
+        val catalog = WaysCatalog { client }
+        catalog.get()
+        networkDown = true
+        catalog.refresh()
+        networkDown = false
+        infoAnswer = { MockResponse().setResponseCode(503) }
+        catalog.refresh()
         assertEquals(1, catalog.get().ways.size)
     }
 

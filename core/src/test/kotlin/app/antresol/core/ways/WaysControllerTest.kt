@@ -40,6 +40,18 @@ class WaysControllerTest {
     }
 
     @Test
+    fun anAddonThatStartsWhileThePageIsOpenShowsItsWays() = runTest {
+        val source = FakeSource(AddonWays.NONE)
+        val c = WaysController(FakeWaysApi(), source, backgroundScope).also { it.attach(movie) }
+        runCurrent()
+        assertEquals(emptyList<String>(), c.offer.value.watch.map { it.id })
+        source.changes.emit(AddonWays(listOf(watch, keep), emptyList()))
+        runCurrent()
+        assertEquals(listOf("watch"), c.offer.value.watch.map { it.id })
+        assertEquals(listOf("keep"), c.offer.value.keep.map { it.id })
+    }
+
+    @Test
     fun aQuickRunThatAnswersAnInputPlaysItThroughTheInputPlayer() = runTest {
         val api = FakeWaysApi().apply { runs = { RunResult(input = "in-1") } }
         val c = controller(api, watch, maxHeight = 1080)

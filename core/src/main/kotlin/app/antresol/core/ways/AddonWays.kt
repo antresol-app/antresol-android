@@ -10,9 +10,12 @@ import app.antresol.core.model.WayScope
 import app.antresol.core.model.WayTitle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -95,14 +98,21 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>, val c
         }
     }.scan(emptyList()) { sections, next -> (sections + next).sortedBy { section -> searches.indexOfFirst { it.addonId == section.addonId } } }
 
+    /** Whether both offer the same. */
+    internal fun sameAs(other: AddonWays): Boolean = ways == other.ways && searches == other.searches && catalogs == other.catalogs
+
     companion object {
+        /** The server's answer for an addon that is not up (yet), as against an addon that is broken (500). */
+        private val ADDON_NOT_UP = 502..504
+
         val NONE = AddonWays(emptyList(), emptyList())
 
         /**
          * Asks the server which addons the profile has and what each offers. Any answer other than
-         * a good one (403 for a kid, 404 for an addon without a part for the apps, a server error,
-         * an unreadable answer) leaves that addon out; [complete] is false only when the network
-         * failed, so the caller asks again next time instead of keeping a gap.
+         * a good one (403 for a kid, 404 for an addon without a part for the apps, an addon's own error,
+         * an unreadable answer) leaves that addon out; [Discovery.complete] is false when the network or the
+         * server failed or an addon is not up yet (502, 503), so the caller asks again next time instead of
+         * keeping a gap.
          */
         suspend fun discover(api: WaysApi): Discovery {
             val complete = AtomicBoolean(true)
@@ -111,7 +121,7 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>, val c
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                return Discovery(NONE, complete = true)
+                return Discovery(NONE, complete = e.status < 500)
             } catch (e: IOException) {
                 return Discovery(NONE, complete = false)
             } catch (e: Exception) {
@@ -125,6 +135,7 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>, val c
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: ApiException) {
+                            if (e.status in ADDON_NOT_UP) complete.set(false)
                             null
                         } catch (e: IOException) {
                             complete.set(false)
@@ -148,7 +159,7 @@ class AddonWays(val ways: List<AddonWay>, val searches: List<AddonSearch>, val c
         }
     }
 
-    /** What [discover] found; [complete] is false when a network failure may have hidden an addon. */
+    /** What [discover] found; [complete] is false when a failing network or server may have hidden an addon. */
     data class Discovery(val ways: AddonWays, val complete: Boolean)
 }
 
@@ -158,12 +169,16 @@ interface WaysSource {
 
     /** The next [get] asks the server again. */
     fun invalidate()
+
+    /** What the addons offer from now on, each time it became something else while a page is open. */
+    val changes: Flow<AddonWays> get() = emptyFlow()
 }
 
 /**
  * The [AddonWays] of the signed-in profile, asked for once and kept for the session: another
  * profile or server (a different token or address) asks again, and so does [invalidate] (the
- * home screen's pull to refresh, a way the server no longer knows).
+ * home screen's pull to refresh, a way the server no longer knows). [refresh] asks without
+ * forgetting (an addon started or stopped).
  */
 class WaysCatalog(private val client: () -> AntresolClient?) : WaysSource {
     private val mutex = Mutex()
@@ -189,6 +204,27 @@ class WaysCatalog(private val client: () -> AntresolClient?) : WaysSource {
     override fun invalidate() {
         key = null
         cached = null
+    }
+
+    private val changed = MutableSharedFlow<AddonWays>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val changes: Flow<AddonWays> = changed
+
+    /**
+     * Asks the server again and tells [changes] when the answer is another one. What is known stays until then, also when
+     * the server does not answer; with nothing known yet the next [get] asks anyway.
+     */
+    suspend fun refresh() {
+        val current = client() ?: return
+        val owner = keyOf(current)
+        if (key != owner || cached == null) return
+        val found = AddonWays.discover(current.waysApi())
+        if (!found.complete) return
+        mutex.withLock {
+            val known = cached
+            if (key != owner || known == null || known.sameAs(found.ways)) return
+            cached = found.ways
+        }
+        changed.emit(found.ways)
     }
 
     private fun keyOf(client: AntresolClient) = "${client.baseUrl}\u0000${client.token}"

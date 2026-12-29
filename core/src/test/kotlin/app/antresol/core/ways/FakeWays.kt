@@ -12,6 +12,7 @@ import app.antresol.core.model.WayState
 import app.antresol.core.model.WayStateResponse
 import app.antresol.core.model.WayStep
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** A scripted [WaysApi]: neutral addon ids "alpha" and "beta", every call recorded. */
 class FakeWaysApi : WaysApi {
@@ -82,6 +83,9 @@ class FakeWaysApi : WaysApi {
 /** A [WaysSource] over fixed ways that counts how often it was reset. */
 class FakeSource(var ways: AddonWays) : WaysSource {
     var invalidated = 0
+
+    /** What a test emits here is what the addons offer from then on. */
+    override val changes = MutableSharedFlow<AddonWays>()
 
     override suspend fun get(): AddonWays = ways
 

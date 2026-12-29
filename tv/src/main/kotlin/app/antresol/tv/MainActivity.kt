@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import app.antresol.core.events.EventStream
+import app.antresol.core.events.ServerEvent
 import app.antresol.core.events.Reconnect
 import java.util.concurrent.atomic.AtomicInteger
 import app.antresol.core.sendto.sendToApi
@@ -147,6 +148,7 @@ class MainActivity : LocalizedActivity() {
      * profile asks for it ([reason] first, [OfferCheckReason.PROFILE_CHOSEN] after the picker) and hears the server's
      * events on a stream of its own token, which a profile switch or a sign-out cancels (and the app leaving the
      * screen, with the caller). Every (re)connection of the stream asks again: an offer sent while it was down.
+     * What the addons offer follows the same stream: one that starts after the app did shows its buttons then.
      */
     private suspend fun followOffers(app: AntresolTvApp, reason: OfferCheckReason) {
         val offers = app.offers
@@ -185,7 +187,11 @@ class MainActivity : LocalizedActivity() {
                         EventStream.start(client, onConnected = {
                             refused.set(0)
                             launch { offers.check(OfferCheckReason.EVENT) }
-                        }).collect(offers::onEvent)
+                            launch { app.ways.refresh() }
+                        }).collect { event ->
+                            if (event.type == ServerEvent.ADDONS_CHANGED) launch { app.ways.refresh() }
+                            offers.onEvent(event)
+                        }
                         delay(Reconnect.delay(refused.getAndIncrement(), null))
                     }
                 }

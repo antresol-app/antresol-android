@@ -183,11 +183,17 @@ class WaysController(
         loadJob?.cancel()
         loadJob = scope.launch {
             val all = source.get()
-            everything.value = all
-            offerFlow.value = WayOffer(all.watchWays(target), all.keepWays(target))
             statesFlow.value = emptyMap()
-            refreshStates()
+            show(all, target)
+            // An addon that starts or stops while the page is open.
+            source.changes.collect { show(it, target) }
         }
+    }
+
+    private fun show(all: AddonWays, target: WayTarget) {
+        everything.value = all
+        offerFlow.value = WayOffer(all.watchWays(target), all.keepWays(target))
+        refreshStates()
     }
 
     /** The ways for one episode of the attached title ([inLibrary]: the episode is in the library). */

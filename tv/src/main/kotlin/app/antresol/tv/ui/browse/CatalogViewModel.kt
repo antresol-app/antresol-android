@@ -9,6 +9,7 @@ import app.antresol.core.model.AddonWay
 import app.antresol.core.model.CatalogItem
 import app.antresol.core.model.WayRole
 import app.antresol.core.ways.AddonCatalog
+import app.antresol.core.ways.AddonWays
 import app.antresol.core.ways.CatalogApi
 import app.antresol.core.ways.CatalogPager
 import app.antresol.core.ways.WayCall
@@ -62,17 +63,24 @@ class CatalogViewModel(
     val events = results.receiveAsFlow()
 
     private var openJob: Job? = null
+    private var loadJob: Job? = null
 
     init {
         load()
     }
 
-    /** Asks which addons have a catalogue (the session's answer, kept). */
+    /** Asks which addons have a catalogue (the session's answer, kept), and follows it while the tab is there. */
     fun load() {
-        viewModelScope.launch {
-            catalogs = source.get().catalogs.filter { kind in it.kinds }
-            asked = true
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            show(source.get())
+            source.changes.collect(::show)
         }
+    }
+
+    private fun show(all: AddonWays) {
+        catalogs = all.catalogs.filter { kind in it.kinds }
+        asked = true
     }
 
     /** [catalog] is what the grid shows now; null: the library. */

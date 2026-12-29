@@ -36,6 +36,9 @@ data class ServerEvent(val type: String, val data: String) {
 
         /** A session this profile was asked to or in is over: [data] is [TogetherSessionEventData]. */
         const val TOGETHER_ENDED = "together.ended"
+
+        /** An addon was started, stopped, installed or removed: what the addons offer is asked again. Never sent to a kid. */
+        const val ADDONS_CHANGED = "addons.changed"
     }
 }
 

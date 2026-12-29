@@ -34,8 +34,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            // The Robolectric UI test drives the app against a live server; it runs only when
-            // ANTRESOL_TEST_SERVER is set (see NOTES.md), so CI does not download Android runtimes for it.
+            // The live UI tests (*LiveUiTest) drive the app against a real server; they run only when
+            // ANTRESOL_TEST_SERVER is set (see NOTES.md). The other UI tests have a fake one and always run.
             val liveServer = System.getenv("ANTRESOL_TEST_SERVER") ?: ""
             it.inputs.property("antresolTestServer", liveServer)
             if (liveServer.isEmpty()) it.filter.excludeTestsMatching("*LiveUiTest")

@@ -9,8 +9,8 @@ Both apps share one release setup in the root `build.gradle.kts`:
 
 - **Version**: `versionName` is `antresolVersionName` in `gradle.properties` (1.0.0). `versionCode` is the
   CI run number (`GITHUB_RUN_NUMBER`), or `antresolVersionCode` in `gradle.properties` for local builds
-  (2: the first Play upload). Play needs a higher code for every upload, which the
-  run number gives. The TV app adds 1 000 000 (`TV_VERSION_CODE_OFFSET`): both apps ship under the one Play
+  (and the Play uploads made from them: raise it for every upload, Play needs a higher code each time). The apps compare
+  their own code with the run number of the latest GitHub release. The TV app adds 1 000 000 (`TV_VERSION_CODE_OFFSET`): both apps ship under the one Play
   package `app.antresol.mobile` (phone bundles on the main tracks, TV bundles on the Android TV tracks), and no
   two bundles of a package may share a version code.
 - **R8**: minification and resource shrinking. Keep rules: `ui-common/consumer-rules.pro` (API models and
@@ -43,10 +43,16 @@ Both apps share one release setup in the root `build.gradle.kts`:
   debug builds.
 - Push to `main` and tags: also release APKs and AABs, a job for each app, side by side with the tests. Workflow
   artifacts: `debug-apks` (both debug APKs) and `release` (release APKs, AABs and R8 mappings).
-- A tag does not repeat the tests when the run of `main` for the same commit was green.
+- A newer push to `main` (or to a pull request) stops the run of the push before it, so a commit that was pushed over
+  has no artifacts of its own.
+- A tag does not repeat the tests when the run of `main` for the same commit was green. Still running, stopped or failed:
+  the tag tests the commit itself. Tag a commit after its run on `main` has ended.
+- Lint (`lintDebug` of both apps and `ui-common`) is a job of its own; its report is the artifact `lint-report` of a red run.
 - Tags `v*` (for example `v1.0.0`): a GitHub Release with the release and debug APKs and the AABs, its notes taken
-  from both apps' `fastlane/metadata/android/en-US/changelogs/1.txt` (`gh release create` with `GITHUB_TOKEN`, the job
-  has `contents: write`).
+  from `mobile/fastlane/metadata/android/en-US/changelogs/<tag>.txt` (for example `v1.0.0-b24.txt`), or without that
+  file the list of the commits since the tag before (`gh release create` with `GITHUB_TOKEN`, the job has
+  `contents: write`).
+- The actions are pinned to commits; Dependabot offers newer ones once a month (`.github/dependabot.yml`).
 - Signing uses these repository secrets (Settings → Secrets and variables → Actions); without them the release
   files are unsigned and named `*-unsigned.*`:
 
@@ -80,7 +86,7 @@ an `en-US` device spec shows what Play would install).
 
 To release:
 
-1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (see `docs/PLAY_STORE.md`), push to `main`.
+1. Bump `antresolVersionName` in `gradle.properties`, add the changelogs (Play: `docs/PLAY_STORE.md`; GitHub: `changelogs/<tag>.txt`, optional), push to `main`.
 2. `git tag v1.0.0 && git push origin v1.0.0`. CI builds the tag (and tests it, unless the run of `main` for that commit was green), and its `github-release` job creates the
    GitHub Release with the APKs and AABs (unsigned: CI has no signing secrets) and the `versionCode` line of its run.
 3. Sign the release APKs and AABs locally with the upload key, keeping the CI build (same version code), for example

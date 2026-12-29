@@ -9,7 +9,13 @@ on:
 permissions:
   contents: read
 
-# The unit tests, the debug builds and each app's release build run side by side; the release files are then put into one
+# A newer push to main or to a pull request stops the run of the one before it: only the newest commit is tested and
+# built, and a tag on an older one tests it itself. A tag's own run is never stopped.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+# The unit tests, lint, the debug builds and each app's release build run side by side; the release files are then put into one
 # artifact. Every job has a time limit: without one a hung test holds it for GitHub's six hours (7-11 December).
 jobs:
   plan:
@@ -20,8 +26,8 @@ jobs:
     outputs:
       tested: ${{ steps.tested.outputs.yes }}
     steps:
-      # A tag names a commit of main, whose own run has tested it: a green one is not repeated here. No such run, or a
-      # lookup that failed: the tests run as usual.
+      # A tag names a commit of main, whose own run has tested it: a green one is not repeated here. No such run (still
+      # going, failed, stopped by a newer push) or a lookup that failed: the tests run as usual.
       - name: Has main's run tested this commit
         id: tested
         if: startsWith(github.ref, 'refs/tags/')
@@ -49,12 +55,12 @@ jobs:
           - name: libraries
             tasks: ':core:test :ui-common:testDebugUnitTest'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Unit tests
         # Shorter than the job's limit: a hang fails this step, and the step below still uploads the reports (a job that times out does not run it).
@@ -63,7 +69,7 @@ jobs:
         run: ./gradlew --no-daemon --continue -Pantresol.testForks=2 ${{ matrix.tasks }}
 
       # What a red run needs to be diagnosed without a rerun: the test results (messages, stack traces) and the screenshots the UI tests take.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
           name: test-reports-${{ matrix.name }}
@@ -74,16 +80,38 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+
+      - name: Android lint
+        run: ./gradlew --no-daemon --continue :tv:lintDebug :mobile:lintDebug :ui-common:lintDebug
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: lint-report
+          path: '*/build/reports/lint-results-*.html'
+          retention-days: 7
+          if-no-files-found: ignore
+
   debug:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       - name: Debug builds
         run: ./gradlew --no-daemon assembleDebug
@@ -98,7 +126,7 @@ jobs:
           done
           ls -l dist/debug
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name != 'pull_request'
         with:
           name: debug-apks
@@ -112,29 +140,30 @@ jobs:
       fail-fast: false
       matrix:
         app: [tv, mobile]
-    env:
-      # Release signing (docs/RELEASE.md). Without these secrets the release outputs are unsigned.
-      ANTRESOL_KEYSTORE_BASE64: ${{ secrets.ANTRESOL_KEYSTORE_BASE64 }}
-      ANTRESOL_KEYSTORE_PASSWORD: ${{ secrets.ANTRESOL_KEYSTORE_PASSWORD }}
-      ANTRESOL_KEY_ALIAS: ${{ secrets.ANTRESOL_KEY_ALIAS }}
-      ANTRESOL_KEY_PASSWORD: ${{ secrets.ANTRESOL_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
+      # Release signing (docs/RELEASE.md). Without its secrets the release outputs are unsigned. Each secret is given only
+      # to the step that needs it, not to the actions above.
       - name: Release keystore
-        if: env.ANTRESOL_KEYSTORE_BASE64 != ''
+        env:
+          ANTRESOL_KEYSTORE_BASE64: ${{ secrets.ANTRESOL_KEYSTORE_BASE64 }}
         run: |
+          if [ -z "$ANTRESOL_KEYSTORE_BASE64" ]; then echo "no signing secrets: the outputs are unsigned"; exit 0; fi
           echo "$ANTRESOL_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "ANTRESOL_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Release build (APK + App Bundle)
         env:
           APP: ${{ matrix.app }}
+          ANTRESOL_KEYSTORE_PASSWORD: ${{ secrets.ANTRESOL_KEYSTORE_PASSWORD }}
+          ANTRESOL_KEY_ALIAS: ${{ secrets.ANTRESOL_KEY_ALIAS }}
+          ANTRESOL_KEY_PASSWORD: ${{ secrets.ANTRESOL_KEY_PASSWORD }}
         run: ./gradlew --no-daemon ":$APP:assembleRelease" ":$APP:bundleRelease"
 
       - name: Collect outputs
@@ -149,7 +178,7 @@ jobs:
           cp "$APP/build/outputs/mapping/release/mapping.txt" "dist/release/antresol-$APP-$version-mapping.txt"
           ls -l dist/release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-${{ matrix.app }}
           path: dist/release/*
@@ -160,7 +189,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # Both apps' release files as the one artifact «release».
-      - uses: actions/upload-artifact/merge@v4
+      - uses: actions/upload-artifact/merge@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
           pattern: release-*
@@ -178,22 +207,32 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      # The whole history: the notes may list what changed since the tag before.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: debug-apks
           path: dist/debug-apks
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release
           path: dist/release
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The text: changelogs/<tag>.txt when there is one, else the commits since the tag before.
         # The version code line is read by the servers (their /api/about tells the apps «Доступно обновление»): this run built
         # the release, so its number is the phone's version code and 1 000 000 + it the TV's (docs/RELEASE.md).
         run: |
-          cat mobile/fastlane/metadata/android/en-US/changelogs/1.txt > notes.md
+          text="mobile/fastlane/metadata/android/en-US/changelogs/$GITHUB_REF_NAME.txt"
+          if [ -f "$text" ]; then
+            cat "$text" > notes.md
+          else
+            before=$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^") || before=""
+            git log --no-merges --max-count=100 --invert-grep --grep='^Version code' --pretty='- %s' "${before:+$before..}$GITHUB_REF_NAME" > notes.md
+          fi
           printf '\nversionCode: %s (TV %s)\n' "$GITHUB_RUN_NUMBER" "$((1000000 + GITHUB_RUN_NUMBER))" >> notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "Antresol for Android $GITHUB_REF_NAME ($GITHUB_RUN_NUMBER)" --notes-file notes.md \
             dist/release/*.apk dist/release/*.aab dist/debug-apks/*.apk

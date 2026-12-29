@@ -1,11 +1,11 @@
-# Antresol Server API — client specification (server v0.3.0)
+# Antresol Server API — client specification
 
-This document describes the HTTP API of the Antresol home media server as it behaves in
-version 0.3.0. It is meant for native clients: tvOS (SwiftUI), Android TV and Android (Kotlin).
+This document describes the part of the Antresol home media server's HTTP API that native clients use:
+tvOS (SwiftUI), Android TV and Android (Kotlin).
 
-Every statement here was checked against a running 0.3.0 server, unless it is marked
-*(inferred)*. Real responses are stored next to this file in `api-samples/<name>.json`, and
-each section names its sample file.
+Sections 1–11 were written against a running 0.3.0 server; what is newer was added later from the server's source,
+and an older server answers `404` to it. *(inferred)* marks what was not seen in an answer. Real responses are kept in
+`core/src/test/resources/api-samples/`, and a section names its sample file there.
 
 Conventions:
 
@@ -37,6 +37,9 @@ Conventions:
 11. [Client implementation notes](#11-client-implementation-notes)
 12. [Live TV channels](#12-live-tv-channels)
 13. [Addon ways (`x/app`)](#13-addon-ways)
+14. [Kid requests](#14-kid-requests-попросить)
+15. [Family](#15-family-семья)
+16. [Other calls of the apps](#16-other-calls-of-the-apps)
 
 ---
 
@@ -150,6 +153,7 @@ Returns a **bare array**:
 | id | int | User id, used as `userId` at login. |
 | name | string | Display name. |
 | avatar | string | One of `grad-1` … `grad-8`. Treat any other value as `grad-8`. |
+| photo | string *(opt)* | Server-relative path of the profile's photo, shown instead of the gradient. |
 | hasPassword | bool | If `true`, ask for a password before calling `/api/auth/token`. |
 
 `isKid` and `isAdmin` are **not** in this list. They come back in the `user` object after sign-in.
@@ -345,8 +349,12 @@ Almost every list in the API returns **Cards**.
 - **Images require auth.** Send `Authorization: Bearer <token>`; `?mk=` does **not** work for
   images. Without auth they return `401`. Configure your image loader (Kingfisher, Coil, Glide,
   Nuke) to add the header.
-- Responses carry `Cache-Control: private, max-age=604800` (7 days) and `Last-Modified`. There is no
-  resize parameter: images come back at their original size.
+- Responses carry `Last-Modified` and `Cache-Control: private, max-age=604800` (7 days); a cached remote image
+  (`/api/images/{sha1}.…`) is kept for 30 days (`max-age=2592000`).
+- `?w=<pixels>` asks for a copy no wider than that. Only 160, 240, 320, 480, 640, 960, 1280 and 1920 are served; any
+  other width, or an image already that small, gives the original.
+- `GET /api/images/frame/{itemId}` is a JPEG frame of a movie's or an episode's file, about 640 px wide, for a title
+  without artwork. `404` when there is none, `503` while the server is busy making others.
 - A missing image returns `404` with JSON. For example `/api/images/local/{id}/logo` returns `404`
   when the item has no logo, so trust the card fields and do not probe.
 
@@ -1264,7 +1272,7 @@ after a profile or server change and on Home's pull to refresh.
 | `GET state?kind=&tmdbId=[&season=]` | | `{ways: {<wayId>: {active, fraction?, text?, cancel?}}}` |
 | `POST cancel` | `{way, kind, tmdbId, season?}` | `{done}` |
 
-A `step` row with `final: false` opens the next step with its `ref`; `final: true` runs the way with it. `ref` is
+`step` is a question: the apps keep what they have from the library after it. A row with `final: false` opens the next step with its `ref`; `final: true` runs the way with it. `ref` is
 opaque (it can be 1-2 KB): kept and sent as it is. 404 on `step` or `run` means the way is gone (the apps ask for the
 ways again); every other failure carries `{error}` in the server's words, shown as it is. `run` with `quick` and no
 `ref` lets the addon use what it remembers or finds best, and answers `{pick: true}` when it cannot: the apps then
@@ -1430,3 +1438,77 @@ faces of up to four profiles, each in a ring of how far they are (a check once e
 34:00», «S1 E2 from 20:00», «Play S1 E3»). Continuing calls `adopt` first when the place is a position (not a `next`, not finished), then starts the
 player or reader there: a video with `ResumeMode.Resume` (a `next` episode `FromStart`), an audiobook from `positionMs`, a comic volume or PDF in
 its reader. The TV player's control row has a «Family» button with the same list for the profiles that are in the item that plays.
+
+---
+
+## 16. Other calls of the apps
+
+All need sign-in unless marked (no auth).
+
+### About the server, before sign-in
+
+| Call | Answer |
+|---|---|
+| `GET /api/about` (no auth) | `{version, commit, license, sourceUrl?, minClientProto, androidApp?}`. `minClientProto` is the lowest client protocol level per platform (`{"android": 1, "androidtv": 1, …}`): an app below it says that it must be updated. `androidApp` is the latest release of these apps: `{version, versionCode, tvVersionCode, page?}`. |
+| `GET /api/auth/tv-signin` (no auth) | `{tvRememberProfiles: bool}`: whether a TV keeps every profile that signed in on it. `404` (older server) means no. |
+| `GET /api/profiles/{id}/members` (no auth) | The adult members of a Family profile, as in `GET /api/profiles`. `404` when `{id}` is not a Family. |
+
+### Sign-in by QR code (pairing)
+
+The TV shows a code; a signed-in phone approves it. Codes live a few minutes, answers are never cached.
+
+| Call | Answer |
+|---|---|
+| `POST /api/auth/pair/start {device, userId}` (no auth) | `{code, secret, expiresAt, interval, url, serverId}`. `device` as in [2.4](#24-post-apiauthtoken-no-auth-get-a-device-token-native-sign-in); `userId` is the profile the TV asks for, `0` for any. `url` is what the QR holds; `interval` is the pause between polls in seconds. `429` with `Retry-After` when too many are open. |
+| `POST /api/auth/pair/poll {secret}` (no auth) | `{status: "pending", expiresAt, interval}`, or `{status: "approved", token, user}` as after `/api/auth/token`. `410` with `status` `"denied"` or `"expired"` ends the pairing. |
+| `POST /api/auth/pair/lookup {code}` | What is being approved: `{code, device: {name, model, version}, remote, createdAt, expiresAt, target?, choices, selected, hint}`. `404` for a code that is not open; wrong codes are throttled (`429`). |
+| `POST /api/auth/pair/approve {code, userId}` | `{ok, userId}`. `userId` is the profile to sign in, `0` for the caller's own. `403` when the rules do not allow it, `409` when the TV asked for another profile. |
+| `POST /api/auth/pair/deny {code}` | `204`. |
+
+### This profile and this device
+
+| Call | Answer |
+|---|---|
+| `PATCH /api/me/device {platform}` | `204`. What the app runs on (`android`, `androidtv`, …), for a session made before sign-in said it. |
+| `PUT /api/me/devices/current/history {separate, accountId, merge}` | `{id, history: {id, name} \| null}`. `separate` true: this device writes its history into a managed account (`accountId`, or `0` for the one it had, else a new one). False: back to the profile, with `merge` moving there what the account watched. Not for kids. |
+| `GET /api/me/managed` | `{items: [{id, name, avatar, devices: [{id, kind, name, model}]}]}`: the managed accounts of the profile. `POST {name}` makes one (`201`). |
+| `GET /api/me/ui-language` | `{language, effective}`: the language chosen for the profile, `""` to follow the device. `PUT {language}` takes `ru`, `en` or `""`. |
+| `GET /api/me/playback-prefs` | `{audioLangs, subMode, subLangs, subSize, subBackground, preferCleaned, autoSkip: {recap, intro, credits}, custom}`. `subMode` is `off`, `foreign` or `always`; `custom` false means the household's defaults. |
+| `PUT /api/me/playback-prefs/auto-skip {recap?, intro?, credits?}` | The same answer as `GET`; a field left out stays. A kid may set it too. |
+| `GET /api/me/screen-time` | `{limited, day, hours, video, audio, videoLimited, audioLimited}`. `video` (and `audio`, `null` when not limited) is `{limitMin, bonusMin, usedSec, remainingSec, allowed, reason?, message?}`; `remainingSec` is `null` when nothing ends playback, `reason` is `limit` or `hours`, `message` is for the kid. |
+
+### Titles and playback
+
+| Call | Answer |
+|---|---|
+| `GET /api/items/{id}/track-prefs` | `{prefs, series, offsets}`: the profile's defaults (as `playback-prefs`), the tracks remembered for the series (`{audio, subtitle, subtitlesOff}` or `null`; a track is `{lang, title, kind?}`) and the subtitle offsets in ms by file id. |
+| `PUT /api/items/{id}/track-prefs` | Remembers one choice for the series: exactly one of `audio`, `subtitle` (a track) and `subtitleOff: true`. Nothing is kept for a movie. |
+| `POST /api/progress/{itemId}/own` | «Back to my own mark»: undoes what a Family wrote over this profile's progress in the item. Answers like `GET /api/progress/{itemId}`; `404` when there is no such mark. |
+| `POST /api/trailers/{key}/play` | `{url, durationMs}` of a trailer from [the list](#trailers); `url` plays without headers. `503` with `Retry-After` while it is still being fetched, `502` when that failed. |
+
+### Channels
+
+| Call | Answer |
+|---|---|
+| `POST /api/channels/opened` | `204`. The TV tab was opened: playlists set to refresh on opening do so. |
+| `PUT /api/channels/last {channelId}` | `204`. The channel the profile tuned in to. |
+| `GET /api/channels/prefs` | `{favoritesFirst: bool}`; `PUT` takes and answers the same. |
+| `PUT` / `DELETE /api/channels/{id}/favorite` | `204`. |
+
+### «Continue on TV»
+
+A phone sends a place in a title to a TV; the TV shows it and plays it. A TV has one offer at a time.
+
+| Call | Answer |
+|---|---|
+| `GET /api/sendto/targets` | `{targets: [{deviceKey, name, model, platform, profile, lastSeen, lastUsed}]}`, the one used last first. `profile` is `{id, name, avatar, photo?}`. |
+| `POST /api/sendto {deviceKey, item \| online, positionMs}` | `{id, deviceName, expiresAt}`. `item` is `{id}` of a movie or an episode, `online` an addon's title: `{addon, way, kind, tmdbId, season, episode, ref, title, poster}`. `403` with the reason when the TV's profile may not play it. |
+| `GET /api/sendto/pending` (a TV) | `{offer: {id, from, title, subtitle, poster, item?, online?, positionMs, expiresAt}}`, or `204` when there is none. |
+| `POST /api/sendto/{id}/accept` (a TV) | `{item \| online, positionMs}`, and the place is the TV profile's own. `404` when the offer is gone. |
+| `POST /api/sendto/{id}/decline` (a TV) | `204`: the offer is gone. |
+
+### Events the apps listen to
+
+`addons.changed` (`{id, status}`, never sent to a kid: the addons' ways are asked again), `sendto.offered` and
+`sendto.cleared` (`{deviceKey, id}`, to that TV only), `together.invited`, `together.changed` and `together.ended` (watching
+together, to the profiles concerned).

@@ -43,6 +43,7 @@ import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.LoadingView
 import app.antresol.tv.ui.components.MessageView
 import app.antresol.tv.ui.components.OptionsPanel
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.VerticalShelfScrolling
 import app.antresol.tv.ui.components.listRowColors
@@ -189,7 +190,7 @@ private fun RequestsPage(
     VerticalShelfScrolling {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 84.dp, bottom = 56.dp),
+            contentPadding = PaddingValues(top = PageTop, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxSize().testTag("page/requests"),
         ) {

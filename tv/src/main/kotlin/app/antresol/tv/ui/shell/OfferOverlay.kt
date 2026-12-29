@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import app.antresol.core.model.Offer
 import app.antresol.tv.ui.components.OfferBanner
+import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.player.LocalFocusHeldOverPlayer
 
 /**
@@ -129,7 +130,7 @@ internal fun OfferOverlay(
                     onNotNow = onNotNow,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = if (overPlayer) 32.dp else topInset + 8.dp, start = 48.dp, end = 48.dp)
+                        .padding(top = if (overPlayer) 32.dp else topInset + 8.dp, start = ScreenPaddingH, end = ScreenPaddingH)
                         .onFocusChanged { state ->
                             if (state.hasFocus && !focused) {
                                 focused = true

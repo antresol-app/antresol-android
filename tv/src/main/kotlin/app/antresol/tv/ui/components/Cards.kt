@@ -59,7 +59,12 @@ object CardSizes {
 }
 
 /** How a card is drawn in a shelf, by [Card.kind]. */
-enum class CardShape { Poster, Square, Round, Wide }
+enum class CardShape(/** The width of the artwork over its height. */ val aspect: Float) {
+    Poster(AntresolMotion.POSTER_ASPECT),
+    Square(1f),
+    Round(1f),
+    Wide(AntresolMotion.BACKDROP_ASPECT),
+}
 
 fun Card.defaultShape(): CardShape = when (kind) {
     Kind.ALBUM, Kind.PLAYLIST -> CardShape.Square
@@ -89,12 +94,7 @@ fun MediaCard(
         CardShape.Square, CardShape.Round -> CardSizes.squareWidth
         CardShape.Wide -> CardSizes.wideWidth
     }
-    val (aspect, outline: Shape) = when (shape) {
-        CardShape.Poster -> AntresolMotion.POSTER_ASPECT to AntresolShapes.card
-        CardShape.Square -> 1f to AntresolShapes.card
-        CardShape.Round -> 1f to CircleShape
-        CardShape.Wide -> AntresolMotion.BACKDROP_ASPECT to AntresolShapes.card
-    }
+    val outline: Shape = if (shape == CardShape.Round) CircleShape else AntresolShapes.card
     val image = when (shape) {
         // An episode shows its own picture, not the series backdrop every episode shares.
         CardShape.Wide -> urls?.image(card.wideImage)
@@ -119,7 +119,7 @@ fun MediaCard(
             modifier = surfaceModifier
                 .semantics { if (spoken.isNotEmpty()) stateDescription = spoken }
                 .fillMaxWidth()
-                .aspectRatio(aspect),
+                .aspectRatio(shape.aspect),
         ) {
             TileArtwork(
                 url = image,
@@ -226,9 +226,9 @@ private fun cardLook(outline: Shape) = TileLook(
     edge = AntresolColors.Hairline,
     edgeWidth = 1.dp,
     focusedEdge = AntresolColors.Label,
-    focusedEdgeWidth = 2.5.dp,
-    glow = AntresolColors.FocusGlow.copy(alpha = 0.25f),
-    glowRadius = 16.dp,
+    focusedEdgeWidth = FocusLook.CardRing,
+    glow = FocusLook.CardGlow.elevationColor,
+    glowRadius = FocusLook.CardGlow.elevation,
 )
 
 private val CardLook = cardLook(AntresolShapes.card)

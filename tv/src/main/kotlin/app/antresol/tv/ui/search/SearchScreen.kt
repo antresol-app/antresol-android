@@ -46,6 +46,8 @@ import app.antresol.core.model.KidRequest
 import app.antresol.core.model.RequestStatus
 import app.antresol.core.requests.AskCards
 import app.antresol.tv.R as TvR
+import app.antresol.tv.ui.components.FocusLook
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.FocusMemory
@@ -125,7 +127,7 @@ fun SearchScreen(
     VerticalShelfScrolling {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 84.dp, bottom = 56.dp),
+            contentPadding = PaddingValues(top = PageTop, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(30.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -309,7 +311,7 @@ private fun BrowseTile(target: BrowseTarget, onClick: () -> Unit, modifier: Modi
         shape = ClickableSurfaceDefaults.shape(AntresolShapes.card),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(3.dp, AntresolColors.Label), shape = AntresolShapes.card),
+            focusedBorder = Border(BorderStroke(FocusLook.TileRing, AntresolColors.Label), shape = AntresolShapes.card),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.CARD_FOCUS_SCALE),
     ) {

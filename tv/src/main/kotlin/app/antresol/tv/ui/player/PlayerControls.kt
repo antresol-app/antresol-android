@@ -39,11 +39,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import app.antresol.tv.ui.components.FocusLook
 import app.antresol.tv.ui.components.OptionsPanel
 import app.antresol.ui.R
 import app.antresol.ui.components.opticalOffset
@@ -167,7 +167,7 @@ internal fun PlayerIconButton(icon: ImageVector, label: String, onClick: () -> U
                 pressedContentColor = AntresolColors.LabelInverse,
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
-            glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.35f), 12.dp)),
+            glow = ClickableSurfaceDefaults.glow(focusedGlow = FocusLook.PillGlow),
         ) {
             Icon(
                 imageVector = icon,

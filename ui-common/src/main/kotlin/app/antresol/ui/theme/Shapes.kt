@@ -28,6 +28,10 @@ object AntresolMotion {
     /** Small pills and links (TV). */
     const val SMALL_FOCUS_SCALE = 1.05f
 
+    /** The small round buttons of the top bar and the avatar there (TV). */
+    const val ROUND_FOCUS_SCALE = 1.1f
+    const val AVATAR_FOCUS_SCALE = 1.15f
+
     /** Wide rows and panels, which a larger scale would push past their edges (TV). */
     const val PANEL_FOCUS_SCALE = 1.02f
 

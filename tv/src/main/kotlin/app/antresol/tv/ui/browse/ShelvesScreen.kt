@@ -31,6 +31,7 @@ import app.antresol.core.api.attempt
 import app.antresol.core.model.Card
 import app.antresol.core.model.Genre
 import app.antresol.core.model.Shelf
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.ui.LoadState
 import app.antresol.ui.LoadViewModel
 import app.antresol.tv.ui.components.ErrorView
@@ -112,7 +113,7 @@ fun ShelvesScreen(
     VerticalShelfScrolling {
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(top = 84.dp, bottom = 56.dp),
+            contentPadding = PaddingValues(top = PageTop, bottom = 56.dp),
             verticalArrangement = Arrangement.spacedBy(28.dp),
             modifier = Modifier.fillMaxSize(),
         ) {

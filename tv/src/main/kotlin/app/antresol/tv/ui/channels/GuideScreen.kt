@@ -1,5 +1,6 @@
 package app.antresol.tv.ui.channels
 
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.ui.channels.ChannelLogo
 import app.antresol.ui.channels.GuideRuler
 import app.antresol.ui.channels.LocalMinuteWidth
@@ -151,7 +152,7 @@ fun GuideScreen(
             },
     ) {
         when {
-            error != null || rows == null -> Column(Modifier.fillMaxSize().padding(top = 84.dp)) {
+            error != null || rows == null -> Column(Modifier.fillMaxSize().padding(top = PageTop)) {
                 header()
                 if (error != null) {
                     ErrorView(error, onRetry = viewModel::loadGuide, modifier = Modifier.padding(top = 40.dp), takeFocus = canTakeFocus())
@@ -327,7 +328,7 @@ private fun GuideGrid(
             state = listState,
             // Padded as a whole (not its content): the sticky ruler stops under the navigation.
             contentPadding = PaddingValues(bottom = 24.dp),
-            modifier = Modifier.fillMaxSize().padding(top = 84.dp),
+            modifier = Modifier.fillMaxSize().padding(top = PageTop),
         ) {
             item(key = "header") { header() }
             stickyHeader(key = "ruler") {

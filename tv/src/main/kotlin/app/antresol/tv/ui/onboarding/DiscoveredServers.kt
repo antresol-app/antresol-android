@@ -21,13 +21,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import app.antresol.core.discovery.DiscoveredServer
 import app.antresol.core.discovery.DiscoveryState
+import app.antresol.tv.ui.components.FocusLook
 import app.antresol.ui.R
 import app.antresol.ui.components.AntresolIcons
 import app.antresol.ui.theme.Antresol
@@ -103,7 +103,7 @@ private fun ServerRow(server: DiscoveredServer, enabled: Boolean, onClick: () ->
             disabledContentColor = AntresolColors.LabelTertiary,
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.CARD_FOCUS_SCALE),
-        glow = ClickableSurfaceDefaults.glow(focusedGlow = Glow(AntresolColors.FocusGlow.copy(alpha = 0.3f), 10.dp)),
+        glow = ClickableSurfaceDefaults.glow(focusedGlow = FocusLook.SmallGlow),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

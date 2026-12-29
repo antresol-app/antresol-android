@@ -1,5 +1,6 @@
 package app.antresol.tv.ui.channels
 
+import app.antresol.tv.ui.components.PageTop
 import app.antresol.ui.channels.ChannelLogo
 import app.antresol.ui.channels.channelNumberWidth
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -224,7 +225,7 @@ fun ChannelsScreen(
         }
         when {
             error != null || loaded == null || loaded.isEmpty() ||
-                (viewModel.shown.isEmpty() && filter == ChannelFilter.Favorites) -> Column(Modifier.fillMaxSize().padding(top = 84.dp)) {
+                (viewModel.shown.isEmpty() && filter == ChannelFilter.Favorites) -> Column(Modifier.fillMaxSize().padding(top = PageTop)) {
                 LaunchedEffect(Unit) { onScrolledToTop(true) }
                 header()
                 when {
@@ -463,7 +464,7 @@ private fun ChannelList(
         steps.step(-1)
         return true
     }
-    Column(Modifier.fillMaxSize().padding(top = 84.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = PageTop)) {
         header()
         Row(
             modifier = Modifier

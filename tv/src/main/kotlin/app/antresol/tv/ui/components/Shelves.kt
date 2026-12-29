@@ -37,14 +37,20 @@ import app.antresol.ui.theme.AntresolShapes
 /** Horizontal TV safe area: content starts 48 dp from the screen edge. */
 val ScreenPaddingH = 48.dp
 
-/**
- * Height of the top navigation (18 dp above and below the 40 dp glass pill). Pages that must never
- * scroll under the navigation (the library grids) start their scrolling area here.
- */
-val TopNavHeight = 76.dp
-
 /** The margin a TV may cut off at the top and bottom edges. */
 val OverscanV = 27.dp
+
+/** Under the glass pill of the top navigation. */
+internal val NavBottomGap = 9.dp
+
+/**
+ * Height of the top navigation: the 40 dp glass pill between [OverscanV] and [NavBottomGap]. Pages that must never
+ * scroll under the navigation (the library grids) start their scrolling area here.
+ */
+val TopNavHeight = OverscanV + 40.dp + NavBottomGap
+
+/** Where the content of a page with a fixed header starts, under the navigation. */
+val PageTop = TopNavHeight + 8.dp
 
 /** Stable focus key of a card inside a shelf (an addon's title by its key: two addons may send the same title). */
 fun cardFocusKey(shelfId: String, card: Card): String =

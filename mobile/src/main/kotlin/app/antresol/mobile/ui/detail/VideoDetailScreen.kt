@@ -513,6 +513,7 @@ private fun VideoDetailContent(
                         text = stringResource(R.string.detail_watchlist),
                         icon = if (item.inWatchlist) MobileIcons.Check else MobileIcons.Plus,
                         onClick = viewModel::toggleWatchlist,
+                        checked = item.inWatchlist,
                         modifier = buttonModifier.testTag("toggle-watchlist"),
                     )
                 }
@@ -521,6 +522,7 @@ private fun VideoDetailContent(
                         text = stringResource(UiR.string.detail_watched),
                         icon = if (detail.watched) MobileIcons.CheckCircle else MobileIcons.Circle,
                         onClick = viewModel::toggleWatched,
+                        checked = detail.watched,
                         modifier = buttonModifier.testTag("toggle-watched"),
                     )
                 }

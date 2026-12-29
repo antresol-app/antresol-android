@@ -15,20 +15,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.antresol.core.model.Track
 import app.antresol.mobile.ui.LocalMediaUrls
+import app.antresol.ui.R as UiR
 import app.antresol.ui.components.ArtworkImage
 import app.antresol.ui.format.Durations
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /**
  * A song row: number (or cover), title, artist when the list mixes artists, star and length.
- * The playing song is drawn in the accent colour.
+ * The playing song is drawn in the accent colour (and is the selected one to a screen reader).
  */
 @Composable
 fun TrackRow(
@@ -49,10 +54,11 @@ fun TrackRow(
         modifier = modifier
             .fillMaxWidth()
             .focusClickable(AntresolShapes.control, enabled = trailing == null, onLongClick = onLongClick, onClick = onClick)
+            .semantics { if (playing) selected = true }
             .testTag("track-${track.id}")
             .padding(horizontal = PageGutter, vertical = if (showCover) 6.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m),
     ) {
         if (showCover) {
             ArtworkImage(url = urls?.image(track.cover), title = track.album, shape = AntresolShapes.badge, modifier = Modifier.size(44.dp))
@@ -79,7 +85,7 @@ fun TrackRow(
         if (trailing != null) {
             trailing()
         } else {
-            if (track.starred) Icon(MobileIcons.StarFilled, contentDescription = null, tint = AntresolColors.Orange, modifier = Modifier.size(14.dp))
+            if (track.starred) Icon(MobileIcons.StarFilled, contentDescription = stringResource(UiR.string.tv_favorite), tint = AntresolColors.Orange, modifier = Modifier.size(14.dp))
             Text(Durations.clock(track.durationMs), style = Antresol.typography.caption)
         }
     }

@@ -3,6 +3,8 @@ package app.antresol.mobile.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import androidx.annotation.VisibleForTesting
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -151,7 +153,8 @@ class PlaybackConnection(
 
     val bookDurationMs: Long get() = current?.bookDurationMs?.takeIf { it > 0 } ?: durationMs
 
-    val currentChapter: Chapter? get() = book?.chapters?.let { it.getOrNull(Chapters.indexAt(it, bookPositionMs)) }
+    /** Whoever reads it is told of a new chapter, not of every move of the position. */
+    val currentChapter: Chapter? by derivedStateOf { book?.chapters?.let { it.getOrNull(Chapters.indexAt(it, bookPositionMs)) } }
 
     // endregion
 
@@ -441,6 +444,16 @@ class PlaybackConnection(
         starOverrides.clear()
         pending.clear()
         queueGeneration++
+    }
+
+    /** Puts what a screen reads in place without the service, for UI tests. */
+    @VisibleForTesting
+    internal fun showForTest(playing: NowPlaying, positionMs: Long = 0, durationMs: Long = 0, book: BookDetail? = null, queue: List<MediaItem> = emptyList()) {
+        this.positionMs = positionMs
+        this.durationMs = durationMs
+        this.book = book
+        this.queue = queue
+        current = playing
     }
 
     /** Releases the controller (the service may stop) and clears what the UI shows. */

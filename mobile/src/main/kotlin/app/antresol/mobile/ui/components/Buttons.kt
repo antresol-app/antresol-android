@@ -18,12 +18,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.antresol.ui.components.opticalOffset
 import app.antresol.ui.theme.Antresol
+import app.antresol.ui.theme.AntresolSpacing
 import app.antresol.ui.theme.AntresolTextSizes
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolShapes
@@ -50,7 +54,13 @@ fun GlassPillButton(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
-) = PillButton(text, onClick, modifier, icon, enabled, AntresolColors.Glass, AntresolColors.Label, AntresolColors.GlassBorder, onLongClick)
+    /** On or off, for a pill that switches something; the icon alone shows it, so a screen reader is told. */
+    checked: Boolean? = null,
+) = PillButton(text, onClick, modifier.checked(checked), icon, enabled, AntresolColors.Glass, AntresolColors.Label, AntresolColors.GlassBorder, onLongClick)
+
+/** Tells a screen reader whether the button is on; null: it is not a switch. */
+internal fun Modifier.checked(checked: Boolean?): Modifier =
+    if (checked == null) this else semantics { toggleableState = ToggleableState(checked) }
 
 /** The accent-blue pill with white text: the one «yes» of a sheet or a banner («Позвать (2)», «Смотреть»). */
 @Composable
@@ -90,8 +100,8 @@ private fun PillButton(
             .then(if (border != null) Modifier.border(1.dp, border, AntresolShapes.pill) else Modifier)
             .focusClickable(AntresolShapes.pill, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
             // 14 dp keeps "Перемешать" whole in a half-width pill on a 360 dp phone.
-            .padding(horizontal = 14.dp, vertical = if (detail == null) 12.dp else 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = 14.dp, vertical = if (detail == null) AntresolSpacing.m else 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.s, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))

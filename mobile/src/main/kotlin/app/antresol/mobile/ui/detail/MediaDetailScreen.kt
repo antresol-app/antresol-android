@@ -403,7 +403,7 @@ private fun RowScope.AlbumHeaderActions(detail: MediaDetail, viewModel: MediaDet
             icon = if (starred) MobileIcons.StarFilled else MobileIcons.Star,
             contentDescription = stringResource(if (starred) R.string.now_playing_unstar else R.string.now_playing_star),
             onClick = viewModel::toggleStar,
-            tint = if (starred) AntresolColors.Accent else AntresolColors.Label,
+            tint = if (starred) AntresolColors.Orange else AntresolColors.Label,
             modifier = Modifier.testTag("album-star"),
         )
     }
@@ -467,6 +467,7 @@ private fun MediaActions(detail: MediaDetail, viewModel: MediaDetailViewModel, p
                             text = stringResource(R.string.detail_want),
                             icon = if (want) MobileIcons.Check else MobileIcons.Plus,
                             onClick = viewModel::toggleWant,
+                            checked = want,
                             modifier = Modifier.testTag("toggle-want"),
                         )
                     }

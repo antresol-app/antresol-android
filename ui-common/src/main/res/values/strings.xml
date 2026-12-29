@@ -35,6 +35,8 @@
     <string name="action_mark_unwatched">Mark as Unwatched</string>
     <string name="action_read">Read</string>
     <string name="action_listen">Listen</string>
+    <!-- «Play» of an album, an artist, a playlist and the songs; `action_play` is for what is watched. -->
+    <string name="music_play">Play</string>
     <string name="action_retry">Try Again</string>
     <string name="action_cancel">Cancel</string>
 
@@ -147,6 +149,8 @@
     <string name="player_resume_title">Resume watching?</string>
     <string name="player_resume_from">Resume from %1$s</string>
     <string name="player_from_beginning">From Beginning</string>
+    <!-- What the play/pause button of a sound player says while it is paused. -->
+    <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
     <string name="state_selected">Selected</string>
     <string name="player_position">Playback position</string>
@@ -261,6 +265,9 @@
     <string name="music_genres">Genres</string>
     <string name="music_shuffle_all">Shuffle All</string>
     <string name="now_playing_repeat">Repeat</string>
+    <string name="now_playing_repeat_off">Off</string>
+    <string name="now_playing_repeat_all">All</string>
+    <string name="now_playing_repeat_one">One Song</string>
     <string name="now_playing_previous">Previous</string>
     <string name="now_playing_next">Next</string>
     <string name="now_playing_skipped">Couldn’t play the song — playing the next one</string>

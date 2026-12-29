@@ -82,20 +82,23 @@ fun TimeSlider(
             colors = SliderDefaults.colors(
                 thumbColor = AntresolColors.Label,
                 activeTrackColor = AntresolColors.Label,
-                inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+                inactiveTrackColor = AntresolColors.SliderTrack,
                 disabledThumbColor = AntresolColors.LabelTertiary,
                 disabledActiveTrackColor = AntresolColors.LabelTertiary,
             ),
             thumb = {
-                Box(Modifier.size(if (dragging != null) 18.dp else 12.dp).background(AntresolColors.Label, CircleShape))
+                // The room is the same at rest and while dragged: the slider lays its track out by it.
+                Box(Modifier.size(TimeSliderThumb), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(if (dragging != null) TimeSliderThumb else 12.dp).background(AntresolColors.Label, CircleShape))
+                }
             },
             track = { state ->
                 SliderDefaults.Track(
                     sliderState = state,
-                    modifier = Modifier.height(4.dp),
+                    modifier = Modifier.trackBeyond(TimeSliderRestThumbInset).height(4.dp).testTag("time-slider-track"),
                     colors = SliderDefaults.colors(
                         activeTrackColor = AntresolColors.Label,
-                        inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+                        inactiveTrackColor = AntresolColors.SliderTrack,
                     ),
                     thumbTrackGapSize = 0.dp,
                     drawStopIndicator = null,
@@ -109,6 +112,19 @@ fun TimeSlider(
             if (durationMs > 0) Text("-" + Durations.clock((duration - shown).coerceAtLeast(0)), style = Antresol.typography.caption)
         }
     }
+}
+
+/** The thumb of [TimeSlider] while it is dragged. */
+private val TimeSliderThumb = 18.dp
+
+/** How far the track of [TimeSlider] runs past where the slider would end it (half a thumb from each side): to 6 dp, half the thumb at rest. */
+private val TimeSliderRestThumbInset = (TimeSliderThumb - 12.dp) / 2
+
+/** Makes a slider's track longer by [by] at each end. */
+private fun Modifier.trackBeyond(by: Dp): Modifier = layout { measurable, constraints ->
+    val extra = by.roundToPx() * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 /** The width of the pill thumb of [StepSlider]: its centre runs from half of it to half of it short of the slider's right end. */
@@ -161,20 +177,14 @@ fun StepSlider(
             Canvas(
                 Modifier
                     // the slider lays its track out half a thumb in from each end: this one takes the whole width
-                    .layout { measurable, constraints ->
-                        val extra = thumbWidth.roundToPx()
-                        val placeable = measurable.measure(
-                            constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra),
-                        )
-                        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
-                    }
+                    .trackBeyond(thumbWidth / 2)
                     .height(StepSliderTrackHeight),
             ) {
                 val half = thumbWidth.toPx() / 2
                 val run = size.width - 2 * half
                 val corner = CornerRadius(size.height / 2)
                 val centre = half + run * fraction
-                drawRoundRect(AntresolColors.Label.copy(alpha = 0.25f), size = size, cornerRadius = corner)
+                drawRoundRect(AntresolColors.SliderTrack, size = size, cornerRadius = corner)
                 drawRoundRect(AntresolColors.Label, size = Size(centre, size.height), cornerRadius = corner)
                 // the stops: short strokes across the track (the thumb, drawn after the track, is over them), bright on the filled part
                 val tick = Size(StepSliderTickWidth.toPx(), StepSliderTickHeight.toPx())
@@ -210,6 +220,8 @@ fun RoundIconButton(
     glass: Boolean = false,
     tint: Color = if (filled) AntresolColors.LabelInverse else AntresolColors.Label,
     enabled: Boolean = true,
+    /** On or off, for a button that switches something: a screen reader is told what the tint shows. */
+    checked: Boolean? = null,
     /** The button's own colour (the red «leave» of a call); null: by [filled] and [glass]. */
     containerColor: Color? = null,
 ) {
@@ -221,11 +233,12 @@ fun RoundIconButton(
                 when {
                     containerColor != null -> containerColor
                     filled -> AntresolColors.Label
-                    glass -> AntresolColors.Glass.copy(alpha = 0.6f)
+                    glass -> AntresolColors.GlassOverVideo
                     else -> Color.Transparent
                 },
             )
             .focusClickable(CircleShape, enabled = enabled, onClick = onClick)
+            .checked(checked)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
@@ -248,7 +261,7 @@ fun SkipSecondsButton(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (glass) AntresolColors.Glass.copy(alpha = 0.6f) else Color.Transparent)
+            .background(if (glass) AntresolColors.GlassOverVideo else Color.Transparent)
             .focusClickable(CircleShape, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,

@@ -74,6 +74,7 @@
     <string name="time_slider_position">%1$s of %2$s</string>
     <string name="reader_unavailable">This book can’t be opened.</string>
     <string name="reader_page_of">Page %1$d of %2$d</string>
+    <string name="reader_controls">Show or Hide Controls</string>
     <string name="reader_next_volume">Next Volume</string>
     <string name="detail_continue_reading">Continue Reading</string>
     <string name="detail_format_coming_soon">Reading %1$s books in the app is coming soon.</string>

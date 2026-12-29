@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,9 +56,12 @@ import app.antresol.mobile.ui.components.MobileIcons
 import app.antresol.mobile.ui.components.PrimaryPillButton
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
+import app.antresol.ui.theme.AntresolSpacing
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
+import coil.request.CachePolicy
 import coil.request.ImageRequest
+import coil.size.Precision
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -100,6 +104,7 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
         // Turned to the end of the volume: bring up the bar with "Next Volume".
         if (pager.settledPage != volume.startPage && pager.settledPage == count - 1 && volume.nextId > 0) chrome = true
     }
+    val controls = stringResource(R.string.reader_controls)
     val turn: (Int) -> Unit = { delta ->
         val target = (pager.currentPage + delta).coerceIn(0, count - 1)
         scope.launch { pager.animateScrollToPage(target) }
@@ -119,9 +124,10 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
         // Bumped by "Try Again": a new request for the same page (not served from the failed one).
         var attempt by remember { mutableIntStateOf(0) }
         val context = LocalContext.current
-        Box(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .readerTapAction(controls) { chrome = !chrome }
                 .zoomable(state) { tap, size ->
                     val third = size.width / 3f
                     // Edge taps turn the page that lies on that side.
@@ -148,10 +154,28 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            // The picture above is only as large as the screen: a zoomed page is read again in more detail and drawn over it.
+            val detailed = if (state.isZoomed && index == pager.settledPage && !failed) {
+                comicZoomSize(constraints.maxWidth, constraints.maxHeight, volume.pages.sizes.getOrNull(index), pdfMaxPagePixels(Runtime.getRuntime().maxMemory()))
+            } else {
+                null
+            }
+            if (detailed != null) {
+                AsyncImage(
+                    // Kept out of the memory cache: one such page is as large as all that is in it.
+                    model = remember(url, attempt, detailed) {
+                        ImageRequest.Builder(context).data(url).size(detailed.first, detailed.second).precision(Precision.INEXACT)
+                            .memoryCachePolicy(CachePolicy.DISABLED).build()
+                    },
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (loading) CircularProgressIndicator(color = AntresolColors.LabelSecondary, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
             if (failed) {
                 // Below the middle, so a tap in the middle still toggles the bar.
-                Column(modifier = Modifier.padding(top = 180.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(modifier = Modifier.padding(top = 180.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AntresolSpacing.l)) {
                     Text(
                         stringResource(R.string.reader_page_failed, index + 1),
                         style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary),
@@ -172,11 +196,11 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(AntresolColors.Scrim.copy(alpha = 0.85f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(AntresolColors.ScrimEdge, Color.Transparent)))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = AntresolSpacing.l, vertical = AntresolSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.m),
             ) {
                 GlassIconButton(MobileIcons.ChevronLeft, stringResource(R.string.back), onBack)
                 Column(Modifier.weight(1f)) {
@@ -188,16 +212,16 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.Scrim.copy(alpha = 0.85f))))
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, AntresolColors.ScrimEdge)))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = AntresolSpacing.xl, vertical = AntresolSpacing.m),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (pager.currentPage == count - 1 && volume.nextId > 0) {
                     PrimaryPillButton(
                         text = stringResource(R.string.reader_next_volume),
                         onClick = { onOpenVolume(volume.nextId) },
-                        modifier = Modifier.padding(bottom = 8.dp).testTag("reader-next-volume"),
+                        modifier = Modifier.padding(bottom = AntresolSpacing.s).testTag("reader-next-volume"),
                     )
                 }
                 Text(
@@ -211,6 +235,22 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
             }
         }
     }
+}
+
+/**
+ * The size a zoomed page is decoded at: the room it takes on a [viewWidth] by [viewHeight] screen, [ZoomState.DOUBLE_TAP_SCALE]
+ * times over, at most [maxPixels]. Null when that shows nothing more: the page ([page]: width and height, as the server lists
+ * them) is no larger than it already is on the screen. A page of an unknown size is asked for; it is never enlarged.
+ */
+internal fun comicZoomSize(viewWidth: Int, viewHeight: Int, page: List<Int>?, maxPixels: Int): Pair<Int, Int>? {
+    val known = page != null && page.size >= 2 && page.all { it > 0 }
+    val width = if (known) page!![0] else viewWidth
+    val height = if (known) page!![1] else viewHeight
+    val fit = minOf(viewWidth.toDouble() / width, viewHeight.toDouble() / height)
+    val whole = if (known) 1 / fit else Double.MAX_VALUE
+    val scale = minOf(ZoomState.DOUBLE_TAP_SCALE.toDouble(), whole, Math.sqrt(maxPixels / (fit * width * fit * height)))
+    if (scale <= 1) return null
+    return if (scale == whole) width to height else (fit * width * scale).roundToInt() to (fit * height * scale).roundToInt()
 }
 
 /** A page slider that runs in the reading direction (right to left for manga). */
@@ -229,7 +269,7 @@ fun PageSlider(page: Int, count: Int, rtl: Boolean, onPage: (Int) -> Unit) {
             colors = SliderDefaults.colors(
                 thumbColor = AntresolColors.Label,
                 activeTrackColor = AntresolColors.Label,
-                inactiveTrackColor = AntresolColors.Label.copy(alpha = 0.25f),
+                inactiveTrackColor = AntresolColors.SliderTrack,
             ),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -239,9 +279,9 @@ fun PageSlider(page: Int, count: Int, rtl: Boolean, onPage: (Int) -> Unit) {
 @Composable
 fun ReaderStateBox(onBack: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(AntresolColors.Letterbox)) {
-        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+        Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(AntresolSpacing.l)) {
             GlassIconButton(MobileIcons.ChevronLeft, stringResource(R.string.back), onBack)
         }
-        Box(Modifier.align(Alignment.Center).padding(24.dp)) { content() }
+        Box(Modifier.align(Alignment.Center).padding(AntresolSpacing.xxl)) { content() }
     }
 }

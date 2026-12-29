@@ -1,6 +1,7 @@
 package app.antresol.mobile.reader
 
 import android.app.Activity
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -18,9 +19,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -99,6 +107,19 @@ fun Modifier.zoomable(state: ZoomState, onTap: (Offset, IntSize) -> Unit): Modif
         translationX = state.offset.x
         translationY = state.offset.y
     }
+
+/**
+ * What a tap does to a page under a [zoomable], for whoever does not touch the screen (a screen reader, a keyboard, a
+ * switch): the gesture itself is no action to them.
+ */
+fun Modifier.readerTapAction(label: String, onTap: () -> Unit): Modifier = this
+    .semantics { onClick(label) { onTap(); true } }
+    .onKeyEvent { event ->
+        val confirm = event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.DirectionCenter || event.key == Key.Spacebar
+        if (confirm && event.type == KeyEventType.KeyUp) onTap()
+        confirm
+    }
+    .focusable()
 
 /** Hides the status and navigation bars while [immersive]; restores them when the reader closes. */
 @Composable

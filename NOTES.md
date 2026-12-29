@@ -1485,8 +1485,8 @@ Robolectric, in the unit-test tasks. «On a device» here means the release APKs
 - From the branch review (`RV-n`): optimistic writes keep the accepted change without the re-read
   (RV-3); the small video buffer only at ≤ 2 GB or `isLowRamDevice`, a third of the heap, 32–64 MB
   (RV-5); a failed guide page waits 3 s (RV-8); 429 with the wait time (RV-10; the test is in `:tv`,
-  `:ui-common`'s unit tests have no resources); PDF pages capped by a sixteenth of the heap, at
-  least 4 MP, zoom still does not re-render (RV-7); `FocusRequesters.tryRequestFocus(key)` looks
+  `:ui-common`'s unit tests have no resources); PDF pages capped by an eighth of the heap, at
+  least 4 MP, those of a zoomed screen drawn again for its zoom (RV-7); `FocusRequesters.tryRequestFocus(key)` looks
   the requester up on every frame and drops one nobody used (RV-4); a trailer left while loading
   is dropped and loaded again on return, since `autoplay` starts it whatever the page's scripts do
   (RV-2); the trailer keeps the screen on while playing or buffering only (RV-9); an episode's

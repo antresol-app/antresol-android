@@ -68,4 +68,13 @@ class PdfRenderSizeTest {
     fun brokenSizesStillGiveABitmap() {
         assertEquals(1 to 1, pdfRenderSize(0, 0, 0))
     }
+
+    @Test
+    fun aZoomedPageIsRenderedForItsZoom() {
+        assertEquals(1_080, pdfZoomWidth(1_080, 1f))
+        assertEquals(2_160, pdfZoomWidth(1_080, 2f))
+        assertEquals("the widest there is", 2_400, pdfZoomWidth(1_080, 5f))
+        // Still under the limit of the heap: 1721 px at 128 MB.
+        assertEquals(1_721, pdfRenderSize(595, 842, pdfZoomWidth(1_080, 5f), pdfMaxPagePixels(128 * mb)).first)
+    }
 }

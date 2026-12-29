@@ -115,6 +115,9 @@ class PdfDocument internal constructor(
 /** The widest a PDF page is rendered. */
 private const val MAX_PAGE_WIDTH_PX = 2_400
 
+/** How wide a page is rendered that is shown [widthPx] wide and zoomed [scale] times. */
+internal fun pdfZoomWidth(widthPx: Int, scale: Float): Int = (widthPx * scale).toInt().coerceIn(widthPx, maxOf(widthPx, MAX_PAGE_WIDTH_PX))
+
 /** The most pixels of one rendered PDF page on a small heap: 16 MB as ARGB_8888. */
 internal const val MAX_PAGE_PIXELS = 4_000_000
 

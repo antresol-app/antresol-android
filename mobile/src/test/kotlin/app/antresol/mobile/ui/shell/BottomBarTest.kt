@@ -104,6 +104,14 @@ class BottomBarTest {
     fun englishLabelsFitA360dpPhone() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-en")
 
     @Test
+    @Config(sdk = [34], qualifiers = "ru-w320dp-h640dp-port-xhdpi")
+    fun russianLabelsFitA320dpPhone() = labelsFitAndKeepApart("robolectric-bottom-bar-320dp-ru")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "en-w320dp-h640dp-port-xhdpi")
+    fun englishLabelsFitA320dpPhone() = labelsFitAndKeepApart("robolectric-bottom-bar-320dp-en")
+
+    @Test
     @Config(sdk = [34], qualifiers = "ru-w360dp-h640dp-port-xhdpi")
     fun russianLabelsFitAtALargeFont() = labelsFitAndKeepApart("robolectric-bottom-bar-360dp-ru-130", 1.3f)
 

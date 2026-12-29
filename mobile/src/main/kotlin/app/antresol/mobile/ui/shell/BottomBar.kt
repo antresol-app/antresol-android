@@ -54,8 +54,8 @@ import app.antresol.ui.theme.AntresolTextSizes
 /** Height of the floating bar itself (without the system navigation bar). */
 val BottomBarHeight = 64.dp
 
-/** Narrowest a tab gets, so a short label («ТВ») still has a usable target and selection disc. */
-private val TabMinWidth = 36.dp
+/** Narrowest a tab with a label gets, so a short one («ТВ») still has a usable target and selection disc. */
+private val TabMinWidth = 32.dp
 
 /** The least room between two labels. */
 private val TabLabelGap = 4.dp
@@ -74,15 +74,19 @@ private val TabLabelStyle = TextStyle(fontFamily = FontFamily.SansSerif, fontSiz
 val BottomBarSpace = BottomBarHeight + 24.dp
 
 /**
- * The style and the widths of [labels] in [width]: at their own size when they fit side by side, else all of them one
- * size smaller and smaller (a larger system font, a narrow window). Null when that would go under [TabLabelMinSize].
+ * The style of [labels] and the least widths of their tabs in [width]: at their own size when they fit side by side,
+ * else all of them one size smaller and smaller (a larger system font, a narrow window). Null when that would go under
+ * [TabLabelMinSize].
  */
 private fun fitTabLabels(labels: List<String>, width: Dp, measurer: TextMeasurer, density: Density): Pair<TextStyle, List<Dp>>? = with(density) {
-    generateSequence(1f) { it - 0.05f }
+    generateSequence(20) { it - 1 }
+        .map { it / 20f }
         .map { TabLabelStyle.copy(fontSize = TabLabelStyle.fontSize * it, lineHeight = TabLabelStyle.lineHeight * it) }
         .takeWhile { it.fontSize.toDp() >= TabLabelMinSize }
-        .map { style -> style to labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp() } }
-        .firstOrNull { (_, widths) -> widths.fold(0.dp) { sum, label -> sum + maxOf(label, TabMinWidth) + TabLabelGap } <= width }
+        .map { style ->
+            style to labels.map { maxOf(measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toDp() + TabLabelGap, TabMinWidth) }
+        }
+        .firstOrNull { (_, widths) -> widths.fold(0.dp) { a, b -> a + b } <= width }
 }
 
 /**
@@ -115,12 +119,13 @@ fun BottomBar(selected: NavTab?, onSelect: (NavTab) -> Unit, modifier: Modifier 
                 .glass(AntresolShapes.pill)
                 .padding(2.dp),
         ) {
-            // Each tab is as wide as its label (at least TabMinWidth) plus an equal share of what is left, so the gaps
-            // between labels are even and no label is cut.
+            // Each tab is as wide as its label and the gap (at least TabMinWidth) plus an equal share of what is left, so
+            // the gaps between labels are even and no label is cut. The share is in whole pixels: rounded up in every tab,
+            // it would come out of the last one.
             val fitted = remember(labels, maxWidth, density) { fitTabLabels(labels, maxWidth, measurer, density) }
-            val bases = fitted?.second?.map { maxOf(it, TabMinWidth) } ?: tabs.map { 0.dp }
-            val extra = (maxWidth - bases.fold(0.dp) { a, b -> a + b }) / tabs.size
-            Row(Modifier.fillMaxSize()) {
+            val bases = fitted?.second ?: tabs.map { 0.dp }
+            val extra = with(density) { ((maxWidth - bases.fold(0.dp) { a, b -> a + b }) / tabs.size).toPx().toInt().toDp() }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center) {
                 tabs.forEachIndexed { index, tab ->
                     TabItem(tab, labels[index], fitted?.first, tab == selected, { onSelect(tab) }, Modifier.width(bases[index] + extra))
                 }

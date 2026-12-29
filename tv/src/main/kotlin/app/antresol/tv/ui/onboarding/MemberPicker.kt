@@ -3,6 +3,7 @@ package app.antresol.tv.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +24,10 @@ import androidx.tv.material3.Text
 import app.antresol.core.model.Profile
 import app.antresol.core.model.ProfileMember
 import app.antresol.tv.R
+import app.antresol.tv.ui.components.HorizontalRowScrolling
 import app.antresol.tv.ui.components.PillButton
 import app.antresol.tv.ui.components.PillStyle
+import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.tv.ui.components.tryRequestFocus
 import app.antresol.ui.theme.Antresol
 
@@ -53,22 +56,27 @@ fun MemberPicker(
     ) {
         Text(stringResource(R.string.confirm_who_enters_password), style = Antresol.typography.pageTitle)
         Spacer(Modifier.height(40.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-            items(members, key = { it.id }) { member ->
-                ProfileTile(
-                    name = member.name,
-                    avatar = member.avatar,
-                    photo = member.photo,
-                    locked = false,
-                    enabled = member.hasPassword,
-                    caption = if (member.hasPassword) null else stringResource(R.string.confirm_member_no_password, member.name),
-                    onClick = { onPick(member) },
-                    // one width for all: the caption of a member without a password needs room
-                    width = 200.dp,
-                    modifier = Modifier
-                        .testTag("member-${member.id}")
-                        .then(if (member == firstMember) Modifier.focusRequester(first) else Modifier),
-                )
+        HorizontalRowScrolling {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = ScreenPaddingH),
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
+            ) {
+                items(members, key = { it.id }) { member ->
+                    ProfileTile(
+                        name = member.name,
+                        avatar = member.avatar,
+                        photo = member.photo,
+                        locked = false,
+                        enabled = member.hasPassword,
+                        caption = if (member.hasPassword) null else stringResource(R.string.confirm_member_no_password, member.name),
+                        onClick = { onPick(member) },
+                        // one width for all: the caption of a member without a password needs room
+                        width = 200.dp,
+                        modifier = Modifier
+                            .testTag("member-${member.id}")
+                            .then(if (member == firstMember) Modifier.focusRequester(first) else Modifier),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(40.dp))

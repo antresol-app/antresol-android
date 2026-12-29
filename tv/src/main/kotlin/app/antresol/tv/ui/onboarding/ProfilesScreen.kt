@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +44,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.Glow
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
@@ -58,6 +58,9 @@ import app.antresol.core.session.AuthState
 import app.antresol.core.session.ProfileGate
 import app.antresol.core.session.SessionManager
 import app.antresol.core.session.TvSignInMode
+import app.antresol.tv.ui.components.FocusLook
+import app.antresol.tv.ui.components.HorizontalRowScrolling
+import app.antresol.tv.ui.components.ScreenPaddingH
 import app.antresol.ui.LoadState
 import app.antresol.tv.ui.components.ErrorView
 import app.antresol.tv.ui.components.LoadingView
@@ -315,7 +318,7 @@ fun ProfilesScreen(
 }
 
 @Composable
-private fun ProfilePicker(
+internal fun ProfilePicker(
     profiles: List<Profile>,
     serverUrl: String,
     message: String?,
@@ -346,21 +349,26 @@ private fun ProfilePicker(
     ) {
         Text(stringResource(R.string.profiles_title), style = Antresol.typography.pageTitle)
         Spacer(Modifier.height(40.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-            items(profiles, key = { it.id }) { profile ->
-                ProfileTile(
-                    profile = profile,
-                    onClick = { onSelect(profile) },
-                    modifier = Modifier
-                        .testTag("profile-${profile.id}")
-                        .focusRequester(requesters.getValue(profile.id))
-                        .onFocusChanged {
-                            if (it.isFocused) {
-                                focusedTile = profile.id
-                                onFocused(profile.id)
-                            }
-                        },
-                )
+        HorizontalRowScrolling {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = ScreenPaddingH),
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
+            ) {
+                items(profiles, key = { it.id }) { profile ->
+                    ProfileTile(
+                        profile = profile,
+                        onClick = { onSelect(profile) },
+                        modifier = Modifier
+                            .testTag("profile-${profile.id}")
+                            .focusRequester(requesters.getValue(profile.id))
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    focusedTile = profile.id
+                                    onFocused(profile.id)
+                                }
+                            },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(28.dp))
@@ -454,10 +462,10 @@ internal fun ProfileTile(
             ),
             scale = ClickableSurfaceDefaults.scale(focusedScale = AntresolMotion.FOCUS_SCALE),
             border = ClickableSurfaceDefaults.border(
-                focusedBorder = Border(BorderStroke(3.dp, AntresolColors.Label), inset = 4.dp, shape = CircleShape),
+                focusedBorder = Border(BorderStroke(FocusLook.AvatarRing, AntresolColors.Label), inset = 4.dp, shape = CircleShape),
             ),
             glow = ClickableSurfaceDefaults.glow(
-                focusedGlow = Glow(elevationColor = AntresolColors.FocusGlow.copy(alpha = 0.3f), elevation = 18.dp),
+                focusedGlow = FocusLook.AvatarGlow,
             ),
         ) {
             ProfileAvatar(

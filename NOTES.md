@@ -2444,3 +2444,7 @@ Colours, type sizes, corner radii and focus scales are named in `ui-common/.../u
 or radius outside that package; what stays raw (icon outlines, alpha masks, the QR code, the setup web page, launcher and
 notification XML) is in its allow list with the reason. White, filled or outlined, is focus on the TV: a main button is a
 lighter fill at rest.
+
+Paddings and gaps have a scale too (`AntresolSpacing`: 4, 8, 12, 16, 20, 24, 32). Only some phone screens use it yet, so
+`SpacingTest` counts the numbers left in paddings and gaps, and the colours that make their own alpha, and lets the counts
+only go down: lower its limits when you move a screen to the tokens.

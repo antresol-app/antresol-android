@@ -60,7 +60,6 @@ const SHOTS = {
     ['player', 'Picks up right where you stopped'],
     ['album', 'All your music, made for the remote'],
     ['now-playing', 'Up Next, lyrics and a sleep timer'],
-    ['books', 'Books, comics and audiobooks'],
     ['search', 'Find anything in seconds'],
   ],
 };

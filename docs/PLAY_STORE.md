@@ -30,7 +30,7 @@ so `fastlane supply` uploads them with the listing. They are rendered by `script
 - `featureGraphic.png` 1024×500: brand gradient, logo mark, "Antresol" and the localized tagline, centred
   (en "Your films, music and books. One library.", ru "Твои фильмы. Твоя музыка. Твои книги. В одной библиотеке.").
 - `phoneScreenshots/` — 8 posters 1080×1920; `tenInchScreenshots/` — 8 posters 2560×1600.
-- `tvBanner.png` 1280×720 in the feature-graphic style; `tvScreenshots/` — 8 posters 1920×1080.
+- `tvBanner.png` 1280×720 in the feature-graphic style; `tvScreenshots/` — 7 posters 1920×1080.
 
 ### Screenshot posters
 
@@ -41,7 +41,7 @@ a slim bezel on a small stand. The same English posters go to en-US and ru-RU (t
 Sizes are inside Play's limits (each side 320–3840 px, long side ≤ 2× short side, < 8 MB).
 
 The captures are in `docs/store-screenshots/{phone,tablet,tv}/` (JPEG): home, film, series, player (paused, with
-controls), album, now playing, books and search. They come from emulators (API 36: Pixel 8 1080×2400, Pixel Tablet
+controls), album, now playing, books (not on the TV, which has none) and search. They come from emulators (API 36: Pixel 8 1080×2400, Pixel Tablet
 2560×1600, Android TV 1080p) running the debug builds signed in to a demo server with open-licensed content (Blender
 open movies, Creative Commons music, public-domain books), with the demo status bar (9:41, full battery, Wi-Fi).
 None shows the server address, the sign-in screen or Settings. To refresh them: sign in on the emulators, drive the

@@ -770,8 +770,10 @@ private fun DetailText(model: DetailModel) {
             modifier = Modifier.testTag("detail-title"),
         )
     }
+    // A movie's and a series' card carries its genres in the subtitle: the line below lists them already.
+    val subtitle = card.subtitle.takeUnless { card.kind == Kind.MOVIE || card.kind == Kind.SERIES }.orEmpty()
     val byline = listOfNotNull(
-        model.byline.ifBlank { null } ?: card.subtitle.ifBlank { null },
+        model.byline.ifBlank { null } ?: subtitle.ifBlank { null },
         model.narrator.ifBlank { null }?.let { stringResource(R.string.detail_narrated_by, it) },
     ).joinToString(" · ")
     if (byline.isNotEmpty()) Text(byline, style = typography.bodyEmphasis, color = AntresolColors.LabelSecondary)

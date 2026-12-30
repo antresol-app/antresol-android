@@ -88,10 +88,10 @@ var getVisibleRange = (doc, start, end, mapRect) => {
 		}
 		return FILTER_SKIP;
 	};
-	const walker = doc.createTreeWalker(doc.body, filter, { acceptNode });
+	const walker = doc.createTreeWalker(contentRoot(doc), filter, { acceptNode });
 	const nodes = [];
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node);
-	const from = nodes[0] ?? doc.body;
+	const from = nodes[0] ?? contentRoot(doc);
 	const to = nodes[nodes.length - 1] ?? from;
 	const startOffset = from.nodeType === 1 ? 0 : bisectNode(doc, from, (a, b) => {
 		const p = mapRect(getBoundingClientRect(a));
@@ -133,16 +133,17 @@ var setSelectionTo = (target, collapse) => {
 		}
 	}
 };
+var contentRoot = (doc) => doc.body ?? doc.documentElement;
 var getDirection = (doc) => {
 	const { defaultView } = doc;
-	const { writingMode, direction } = defaultView.getComputedStyle(doc.body);
+	const { writingMode, direction } = defaultView.getComputedStyle(contentRoot(doc));
 	return {
 		vertical: writingMode === "vertical-rl" || writingMode === "vertical-lr",
-		rtl: doc.body.dir === "rtl" || direction === "rtl" || doc.documentElement.dir === "rtl"
+		rtl: contentRoot(doc).dir === "rtl" || direction === "rtl" || doc.documentElement.dir === "rtl"
 	};
 };
 var getBackground = (doc) => {
-	const bodyStyle = doc.defaultView.getComputedStyle(doc.body);
+	const bodyStyle = doc.defaultView.getComputedStyle(contentRoot(doc));
 	return bodyStyle.backgroundColor === "rgba(0, 0, 0, 0)" && bodyStyle.backgroundImage === "none" ? doc.defaultView.getComputedStyle(doc.documentElement).background : bodyStyle.background;
 };
 var makeMarginals = (length, part) => Array.from({ length }, () => {
@@ -203,25 +204,35 @@ var View = class {
 		if (typeof src !== "string") throw new Error(`${src} is not string`);
 		return new Promise((resolve) => {
 			this.#iframe.addEventListener("load", () => {
-				const doc = this.document;
-				afterLoad?.(doc);
-				this.#iframe.style.display = "block";
-				const { vertical, rtl } = getDirection(doc);
-				const background = getBackground(doc);
-				this.#iframe.style.display = "none";
-				this.#vertical = vertical;
-				this.#rtl = rtl;
-				this.#contentRange.selectNodeContents(doc.body);
-				const layout = beforeRender?.({
-					vertical,
-					rtl,
-					background
-				});
-				this.#iframe.style.display = "block";
-				this.render(layout);
-				this.#observer.observe(doc.body);
-				doc.fonts.ready.then(() => this.expand());
-				resolve();
+				try {
+					const doc = this.document;
+					afterLoad?.(doc);
+					this.#iframe.style.display = "block";
+					const { vertical, rtl } = getDirection(doc);
+					const background = getBackground(doc);
+					this.#iframe.style.display = "none";
+					this.#vertical = vertical;
+					this.#rtl = rtl;
+					this.#contentRange.selectNodeContents(contentRoot(doc));
+					const layout = beforeRender?.({
+						vertical,
+						rtl,
+						background
+					});
+					this.#iframe.style.display = "block";
+					const svg = doc.body ? null : doc.documentElement;
+					const width = parseFloat(svg?.getAttribute("width"));
+					const height = parseFloat(svg?.getAttribute("height"));
+					if (width > 0 && height > 0 && !svg.hasAttribute("viewBox")) svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+					this.render(layout);
+					this.#observer.observe(contentRoot(doc));
+					doc.fonts?.ready.then(() => this.expand());
+				} catch (e) {
+					console.warn(e);
+				} finally {
+					this.#iframe.style.display = "block";
+					resolve();
+				}
 			}, { once: true });
 			this.#iframe.src = src;
 		});
@@ -243,7 +254,7 @@ var View = class {
 			"height": "auto",
 			"width": "auto"
 		});
-		setStylesImportant(doc.body, {
+		if (doc.body) setStylesImportant(doc.body, {
 			[vertical ? "max-height" : "max-width"]: `${columnWidth}px`,
 			"margin": "auto"
 		});
@@ -272,7 +283,7 @@ var View = class {
 			"min-width": "none",
 			"-webkit-line-box-contain": "block glyphs replaced"
 		});
-		setStylesImportant(doc.body, {
+		if (doc.body) setStylesImportant(doc.body, {
 			"max-height": "none",
 			"max-width": "none",
 			"margin": "0"
@@ -284,7 +295,7 @@ var View = class {
 		const { width, height, margin } = this.#layout;
 		const vertical = this.#vertical;
 		const doc = this.document;
-		for (const el of doc.body.querySelectorAll("img, svg, video")) {
+		for (const el of doc.body?.querySelectorAll("img, svg, video") ?? []) {
 			const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el);
 			setStylesImportant(el, {
 				"max-height": vertical ? maxHeight !== "none" && maxHeight !== "0px" ? maxHeight : "100%" : `${height - margin * 2}px`,
@@ -304,7 +315,7 @@ var View = class {
 			const contentRect = this.#contentRange.getBoundingClientRect();
 			const rootRect = documentElement.getBoundingClientRect();
 			const contentSize = (this.#vertical ? 0 : this.#rtl ? rootRect.right - contentRect.right : contentRect.left - rootRect.left) + contentRect[side];
-			const expandedSize = Math.ceil(contentSize / this.#size) * this.#size;
+			const expandedSize = (this.document.body ? Math.ceil(contentSize / this.#size) : 1) * this.#size;
 			this.#element.style.padding = "0";
 			this.#iframe.style[side] = `${expandedSize}px`;
 			this.#element.style[side] = `${expandedSize + this.#size * 2}px`;
@@ -347,7 +358,7 @@ var View = class {
 		return this.#overlayer;
 	}
 	destroy() {
-		if (this.document) this.#observer.unobserve(this.document.body);
+		if (this.document) this.#observer.unobserve(contentRoot(this.document));
 	}
 };
 var Paginator = class extends HTMLElement {
@@ -374,6 +385,7 @@ var Paginator = class extends HTMLElement {
 	#anchor = 0;
 	#justAnchored = false;
 	#locked = false;
+	#navigations = 0;
 	#styles;
 	#styleMap = /* @__PURE__ */ new WeakMap();
 	#mediaQuery = matchMedia("(prefers-color-scheme: dark)");
@@ -687,7 +699,6 @@ var Paginator = class extends HTMLElement {
 		element[scrollProp] = Math.max(min, Math.min(max, element[scrollProp] + delta));
 	}
 	snap(vx, vy) {
-		if (this.#locked) return;
 		const velocity = this.#vertical ? vy : vx;
 		const [offset, a, b] = this.#scrollBounds;
 		const { start, end, pages, size } = this;
@@ -738,8 +749,9 @@ var Paginator = class extends HTMLElement {
 	#onTouchEnd() {
 		this.#touchScrolled = false;
 		if (this.scrolled) return;
+		const navigations = this.#navigations;
 		requestAnimationFrame(() => {
-			if (globalThis.visualViewport.scale === 1) this.snap(this.#touchState.vx, this.#touchState.vy);
+			if (globalThis.visualViewport.scale === 1 && navigations === this.#navigations) this.snap(this.#touchState.vx, this.#touchState.vy);
 		});
 	}
 	#getRectMapper() {
@@ -944,6 +956,7 @@ var Paginator = class extends HTMLElement {
 	}
 	async goTo(target) {
 		if (this.#locked) return;
+		this.#navigations++;
 		const resolved = await target;
 		if (this.#canGoToIndex(resolved.index)) return this.#goTo(resolved);
 	}
@@ -980,14 +993,18 @@ var Paginator = class extends HTMLElement {
 	async #turnPage(dir, distance) {
 		if (this.#locked) return;
 		this.#locked = true;
+		this.#navigations++;
 		const prev = dir === -1;
-		const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance));
-		if (shouldGo) await this.#goTo({
-			index: this.#adjacentIndex(dir),
-			anchor: prev ? () => 1 : () => 0
-		});
-		if (shouldGo || !this.hasAttribute("animated")) await wait(100);
-		this.#locked = false;
+		try {
+			const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance));
+			if (shouldGo) await this.#goTo({
+				index: this.#adjacentIndex(dir),
+				anchor: prev ? () => 1 : () => 0
+			});
+			if (shouldGo || !this.hasAttribute("animated")) await wait(100);
+		} finally {
+			this.#locked = false;
+		}
 	}
 	prev(distance) {
 		return this.#turnPage(-1, distance);

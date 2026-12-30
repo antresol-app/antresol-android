@@ -1,4 +1,4 @@
-import { i as toRange, n as parse, r as toElement, t as fromElements } from "./reader-native-DHrHeeEr.js";
+import { i as toRange, n as parse, r as toElement, t as fromElements } from "./reader-native-CTEyOwD7.js";
 // src/vendor/foliate/epub.js
 var NS = {
 	CONTAINER: "urn:oasis:names:tc:opendocument:xmlns:container",
@@ -711,7 +711,7 @@ var Loader = class {
 			for (const el of doc.querySelectorAll("[src]")) await replace(el, "src");
 			for (const el of doc.querySelectorAll("[poster]")) await replace(el, "poster");
 			for (const el of doc.querySelectorAll("object[data]")) await replace(el, "data");
-			for (const el of doc.querySelectorAll("[*|href]:not([href])")) el.setAttributeNS(NS.XLINK, "href", await this.loadHref(el.getAttributeNS(NS.XLINK, "href"), href, parents));
+			for (const el of doc.querySelectorAll("[*|href]:not([href], a)")) el.setAttributeNS(NS.XLINK, "href", await this.loadHref(el.getAttributeNS(NS.XLINK, "href"), href, parents));
 			for (const el of doc.querySelectorAll("[srcset]")) el.setAttribute("srcset", await replaceSeries(el.getAttribute("srcset"), /(\s*)(.+?)\s*((?:\s[\d.]+[wx])+\s*(?:,|$)|,\s+|$)/g, (_, p1, p2, p3) => this.loadHref(p2, href, parents).then((p2) => `${p1}${p2}${p3}`)));
 			for (const el of doc.querySelectorAll("style")) if (el.textContent) el.textContent = await this.replaceCSS(el.textContent, href, parents);
 			for (const el of doc.querySelectorAll("[style]")) el.setAttribute("style", await this.replaceCSS(el.getAttribute("style"), href, parents));

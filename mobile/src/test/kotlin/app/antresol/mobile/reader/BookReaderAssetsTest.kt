@@ -31,13 +31,14 @@ class BookReaderAssetsTest {
 
     /**
      * A tap turned the page and the end of the same touch slid it back, wherever a page is a fraction of a pixel wide
-     * (most Android screens): scripts/reader-page.patch makes the page leave a turn under way alone.
+     * (most Android screens). The server repository's paginator leaves alone what the tap itself started: a page built
+     * from an older commit would not.
      */
     @Test
     fun theEndOfATapDoesNotUndoItsPageTurn() {
         val paginator = File(reader, "assets").listFiles()!!.single { it.name.startsWith("paginator-") }.readText()
-        val snap = paginator.substringAfter("snap(vx, vy) {").substringBefore("#onTouchStart(e) {")
-        assertTrue("snap must give way to a turn", "if (this.#locked) return" in snap)
+        val touchEnd = paginator.substringAfter("#onTouchEnd() {").substringBefore("#getRectMapper() {")
+        assertTrue("the end of a touch must give way to a turn", "navigations === this.#navigations" in touchEnd)
     }
 
     private fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }

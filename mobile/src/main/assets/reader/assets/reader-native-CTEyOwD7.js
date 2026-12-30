@@ -782,7 +782,7 @@ var makeBook = async (file) => {
 	if (file.isDirectory) {
 		const loader = await makeDirectoryLoader(file);
 		const { EPUB } = await __vitePreload(async () => {
-			const { EPUB } = await import("./epub-CMUSQadb.js");
+			const { EPUB } = await import("./epub-DFzyEJCN.js");
 			return { EPUB };
 		}, [], import.meta.url);
 		book = await new EPUB(loader).init();
@@ -805,7 +805,7 @@ var makeBook = async (file) => {
 			book = await makeFB2(await loader.loadBlob((entry ?? entries[0]).filename));
 		} else {
 			const { EPUB } = await __vitePreload(async () => {
-				const { EPUB } = await import("./epub-CMUSQadb.js");
+				const { EPUB } = await import("./epub-DFzyEJCN.js");
 				return { EPUB };
 			}, [], import.meta.url);
 			book = await new EPUB(loader).init();
@@ -975,7 +975,7 @@ var View = class extends HTMLElement {
 			await __vitePreload(() => import("./fixed-layout-Bl92TiDh.js"), [], import.meta.url);
 			this.renderer = document.createElement("foliate-fxl");
 		} else {
-			await __vitePreload(() => import("./paginator-BS_p6lst.js"), [], import.meta.url);
+			await __vitePreload(() => import("./paginator-BQo_hryp.js"), [], import.meta.url);
 			this.renderer = document.createElement("foliate-paginator");
 		}
 		this.renderer.setAttribute("exportparts", "head,foot,filter");
@@ -1069,10 +1069,10 @@ var View = class extends HTMLElement {
 		const { book } = this;
 		const section = book.sections[index];
 		doc.addEventListener("click", (e) => {
-			const a = e.target.closest("a[href]");
+			const a = e.target.closest("a[*|href], area[href]");
 			if (!a) return;
 			e.preventDefault();
-			const href_ = a.getAttribute("href");
+			const href_ = a.getAttribute("href") ?? a.getAttributeNS("http://www.w3.org/1999/xlink", "href");
 			const href = section?.resolveHref?.(href_) ?? href_;
 			if (book?.isExternal?.(href)) Promise.resolve(this.#emit("external-link", {
 				a,
@@ -1289,7 +1289,7 @@ var View = class extends HTMLElement {
 		this.#searchDraw = opts.draw ?? Overlayer.outline;
 		this.#searchDrawOptions = opts.drawOptions;
 		const { searchMatcher } = await __vitePreload(async () => {
-			const { searchMatcher } = await import("./search-Bf_MFKGp.js");
+			const { searchMatcher } = await import("./search-DFE6cruC.js");
 			return { searchMatcher };
 		}, [], import.meta.url);
 		const { query, index } = opts;

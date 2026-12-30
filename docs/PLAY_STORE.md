@@ -82,9 +82,15 @@ The answers cover the phone and TV builds.
     app on the device, and only in an app that Play installed. Google's own data-safety note for it: device metadata, the
     app's version and installed modules go to Google Play to find an update and its size, encrypted, not shared, deleted
     after a fixed period; that is Play's own processing, not collection by the developer.
-  - All network traffic goes only to the server address the user enters (their own Antresol server on their own
-    hardware). Play's definition of "collection" covers data sent off the device to the developer or third
+  - Apart from trailers (below), all network traffic goes only to the server address the user enters (their own Antresol
+    server on their own hardware). Play's definition of "collection" covers data sent off the device to the developer or third
     parties; data sent to a server the user controls is not collected by the developer.
+  - Trailers (phone and TV): when the user presses a trailer and their server does not play trailers itself, the official
+    embedded player of the video site that hosts it opens in a WebView (the hosts are in `TrailerEmbed`), or, on a device
+    without a WebView, that site's app or web page. The site then sees the device's IP address and the video's id, and gets
+    the app's id as the referrer, which its rules ask for; nothing about the user, the profile or the library. Nothing is
+    loaded from it before that press. It is the site's own service under its own policy, the developer gets nothing from it,
+    and the privacy policy names it.
   - The microphone («Watch Together», phone only) follows the same rule: while the user is in a session, the voice goes to
     the user's own server and from it to the other members' devices, nowhere else, and is not recorded or kept. The
     developer gets none of it.

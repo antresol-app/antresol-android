@@ -123,6 +123,7 @@
     <string name="settings_autoplay">Autoplay Next Episode</string>
     <string name="settings_about">About</string>
     <string name="settings_app_version">App Version</string>
+    <string name="settings_licenses">Licences</string>
     <string name="account_open">Account: %1$s</string>
     <string name="music_nothing_to_play">Nothing to play.</string>
     <string name="music_playback_failed">Couldn’t start playback. Check the connection and try again.</string>

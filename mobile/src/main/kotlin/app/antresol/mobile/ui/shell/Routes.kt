@@ -62,6 +62,10 @@ data object RequestsRoute
 @Serializable
 data object PairTvRoute
 
+/** «Licences»: the notices of what the app ships with. */
+@Serializable
+data object LicensesRoute
+
 /** «ТВ»: the live channels, a tab of its own (one numbered list, or the guide). */
 @Serializable
 data object ChannelsRoute

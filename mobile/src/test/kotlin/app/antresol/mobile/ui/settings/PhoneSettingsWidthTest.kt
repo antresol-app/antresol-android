@@ -2,6 +2,9 @@ package app.antresol.mobile.ui.settings
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -42,7 +45,7 @@ class PhoneSettingsWidthTest {
     @After
     fun tearDown() = fake.shutdown()
 
-    private fun show() {
+    private fun show(onLicenses: () -> Unit = {}) {
         fake.start()
         val manager = app.session
         runBlocking {
@@ -69,6 +72,7 @@ class PhoneSettingsWidthTest {
                     onSignOut = {},
                     onChangeServer = {},
                     onPairTv = {},
+                    onLicenses = onLicenses,
                     language = remember { UiLanguageModel(languages, app.settings) {} },
                 )
             }
@@ -81,6 +85,15 @@ class PhoneSettingsWidthTest {
         assertEquals("the group's left edge", left.value, row.left.value, 1f)
         assertEquals("the group's width", width.value, (row.right - row.left).value, 1f)
         assertEquals("the title's left edge", left.value, compose.onNodeWithText("Settings").getBoundsInRoot().left.value, 1f)
+    }
+
+    @Test
+    fun theLicencesRowIsWithTheVersionAndOpensTheNotices() {
+        var opened = 0
+        show(onLicenses = { opened++ })
+        compose.onNodeWithTag("settings").performScrollToNode(hasTestTag("settings-licenses"))
+        compose.onNodeWithText("Licences").performClick()
+        assertEquals(1, opened)
     }
 
     @Test

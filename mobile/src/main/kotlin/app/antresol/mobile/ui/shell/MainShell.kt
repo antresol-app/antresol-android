@@ -140,6 +140,7 @@ import app.antresol.mobile.ui.search.SearchViewModel
 import app.antresol.mobile.ui.pairing.PairTvScreen
 import app.antresol.mobile.ui.pairing.PairTvViewModel
 import app.antresol.mobile.ui.pairing.pairApprover
+import app.antresol.mobile.ui.settings.LicensesScreen
 import app.antresol.mobile.ui.settings.SettingsScreen
 import app.antresol.mobile.ui.settings.SettingsViewModel
 import app.antresol.ui.R
@@ -529,9 +530,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 )
                             },
                             onBack = back,
-                        )
                             // A kid's book keeps to itself.
                             externalLinks = user?.isKid == false,
+                        )
                     }
                     padded<SettingsRoute> {
                         val activity = LocalContext.current as? ComponentActivity
@@ -545,6 +546,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             onSignOut = { confirmSignOut = true },
                             onChangeServer = changeServer,
                             onPairTv = { navController.navigate(PairTvRoute) },
+                            onLicenses = { navController.navigate(LicensesRoute) },
                             language = uiLanguage,
                             // A new order: the shell's channel list (Home's shelf, the «ТВ» tab) is read again.
                             channelPrefs = viewModel { ChannelPrefsModel(client.channelPrefsApi(), onChanged = channels::reload) },
@@ -564,6 +566,9 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             onOpen = openRequest,
                             onBack = back,
                         )
+                    }
+                    padded<LicensesRoute> {
+                        LicensesScreen(onBack = back)
                     }
                     padded<PairTvRoute> {
                         PairTvScreen(

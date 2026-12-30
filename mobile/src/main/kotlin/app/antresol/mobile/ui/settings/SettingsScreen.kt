@@ -142,7 +142,7 @@ class SettingsViewModel(private val client: AntresolClient) : LoadViewModel<Serv
 }
 
 /** The content width of the settings: a group of rows is never wider. */
-private val ContentWidth = 720.dp
+internal val ContentWidth = 720.dp
 
 /**
  * Settings: the profile (switch, sign out), the server (address, version, change), playback
@@ -163,6 +163,7 @@ fun SettingsScreen(
     channelPrefs: ChannelPrefsModel? = null,
     /** «Кэш» and «Очистить кэш»; null: no such rows. */
     cache: CacheModel? = null,
+    onLicenses: () -> Unit = {},
 ) {
     LaunchedEffect(language) { language.refresh() }
     LaunchedEffect(channelPrefs) { channelPrefs?.refresh() }
@@ -311,6 +312,8 @@ fun SettingsScreen(
                     Divider()
                 }
                 ValueRow(stringResource(R.string.settings_app_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                Divider()
+                ValueRow(stringResource(R.string.settings_licenses), "", onClick = onLicenses, tag = "settings-licenses")
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom))

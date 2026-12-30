@@ -19,8 +19,10 @@ class PlaybackReporterTest {
         val events = mutableListOf<String>()
         var keepaliveError: Exception? = null
         var progressError: Exception? = null
+        var onProgress: () -> Unit = {}
 
         override suspend fun saveProgress(itemId: Long, positionMs: Long, durationMs: Long) {
+            onProgress()
             progressError?.let { throw it }
             events += "progress $itemId $positionMs/$durationMs"
         }
@@ -198,5 +200,16 @@ class PlaybackReporterTest {
         reporter.flush()
         reporter.stop()
         assertEquals(listOf("left 19 20000/60000 at 2026-12-30T10:00:00Z"), api.events)
+    }
+
+    @Test
+    fun aWriteFrozenWithTheAppCountsFromWhenItWasMade() = runTest {
+        val reporter = reporter()
+        playing = false
+        position = 20_000
+        api.progressError = IOException("the connection is gone")
+        api.onProgress = { clock = clock.plusSeconds(3_600) } // it fails only when the app is back
+        reporter.flush()
+        assertEquals(Instant.parse("2026-12-30T10:00:00Z"), reporter.unsavedSince)
     }
 }

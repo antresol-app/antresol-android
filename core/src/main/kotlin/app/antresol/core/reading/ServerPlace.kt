@@ -159,7 +159,7 @@ class ServerPlace(
     /** At the place this device [sent], only a mark as read made elsewhere is news: the server keeps the locator then. */
     private fun Progress.movedSince(seen: Progress, sent: SentPlace?): Boolean = when (locator) {
         sent?.locator -> finished && !sent.finished && updatedAt != seen.updatedAt
-        else -> locator != seen.locator || (seen.updatedAt != null && updatedAt != seen.updatedAt)
+        else -> locator != seen.locator || ((seen.updatedAt != null || seen.locator.isEmpty()) && updatedAt != seen.updatedAt)
     }
 
     private companion object {

@@ -277,4 +277,18 @@ class ServerPlaceTest {
         assertEquals(1, marks)
         assertNull(store.load(1))
     }
+
+    @Test
+    fun aMarkOnABookNeverOpenedBeforeStandsToo() = runTest {
+        server = Progress()
+        val place = place()
+        place.opened(server)
+        writesFail = true
+        runCatching { place.read("b") }
+        writesFail = false
+        markedAsReadElsewhere()
+        place.sendUnsent()
+        assertEquals(emptyList<String>(), written)
+        assertEquals(1, marks)
+    }
 }

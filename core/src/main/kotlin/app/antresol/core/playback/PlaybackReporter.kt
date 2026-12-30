@@ -202,6 +202,8 @@ class PlaybackReporter(
         }
         val last = lastSavedMs
         if (last != null && abs(position - last) < minDelta) return@withLock
+        // As of the asking: one frozen with the app fails only on the return.
+        val asked = now()
         try {
             val left = leftAt
             if (left != null) api.saveLeftProgress(itemId, position, duration, left)
@@ -211,7 +213,7 @@ class PlaybackReporter(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            unsavedSince = leftAt ?: now()
+            unsavedSince = leftAt ?: asked
             onError(e)
         }
     }

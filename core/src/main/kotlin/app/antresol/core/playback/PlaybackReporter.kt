@@ -84,6 +84,9 @@ class PlaybackReporter(
 ) {
     private val saveLock = Mutex()
     private var lastSavedMs: Long? = null
+
+    /** A place that is not written while the player stands on it ([standing]). */
+    private var standingMs: Long? = null
     private var progressJob: Job? = null
     private var keepaliveJob: Job? = null
     private var stopped = false
@@ -137,6 +140,14 @@ class PlaybackReporter(
         }
     }
 
+    /**
+     * The player is back after a while at [atMs]: the server was told of it then, and another device may have gone on
+     * since. Nothing is written until the player leaves this place.
+     */
+    fun standing(atMs: Long) {
+        standingMs = atMs
+    }
+
     /** Saves the current position if it changed at all. Call on pause and when the app goes to background. */
     suspend fun flush() = save(minDelta = 1)
 
@@ -165,6 +176,10 @@ class PlaybackReporter(
     private suspend fun save(minDelta: Long, final: Boolean = false) = saveLock.withLock {
         val duration = durationMs
         val position = positionMs().coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        standingMs?.let {
+            if (abs(position - it) < STANDING_SLACK_MS) return@withLock
+            standingMs = null
+        }
         val last = lastSavedMs
         if (last != null && abs(position - last) < minDelta) return@withLock
         try {
@@ -175,5 +190,10 @@ class PlaybackReporter(
         } catch (e: Exception) {
             onError(e)
         }
+    }
+
+    private companion object {
+        /** How far a player lands from where it stood when it only reads the picture again. */
+        const val STANDING_SLACK_MS = 1_000L
     }
 }

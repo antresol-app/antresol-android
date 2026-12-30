@@ -137,4 +137,28 @@ class PlaybackReporterTest {
         reporter.stop()
         assertEquals("progress 19 90000/90000", api.events.last())
     }
+
+    @Test
+    fun aPlaceThePlayerOnlyReturnedToIsNotWrittenAgain() = runTest {
+        val reporter = reporter()
+        playing = false
+        position = 20_000
+        reporter.flush() // the app goes to the background
+        reporter.standing(20_000)
+        position = 19_999 // the picture is read again a millisecond back
+        reporter.flush()
+        reporter.stop()
+        assertEquals(listOf("progress 19 20000/60000"), api.events)
+    }
+
+    @Test
+    fun aPlayerThatLeftThePlaceIsWrittenAsBefore() = runTest {
+        val reporter = reporter()
+        reporter.standing(20_000)
+        position = 45_000
+        reporter.flush()
+        position = 20_000 // back again, by the viewer's own seek
+        reporter.stop()
+        assertEquals(listOf("progress 19 45000/60000", "progress 19 20000/60000"), api.events)
+    }
 }

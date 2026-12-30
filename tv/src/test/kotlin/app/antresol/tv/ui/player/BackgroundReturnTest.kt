@@ -11,6 +11,7 @@ import app.antresol.ui.playback.ResumeMode
 import app.antresol.ui.trailers.TrailerPhase
 import app.antresol.ui.trailers.TrailerPlayerViewModel
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -46,6 +47,23 @@ class BackgroundReturnTest : PlayerModelTest() {
         fake.clip = NO_SEEK_INDEX
         val model = film()
         assertKeepsItsPlace(model.player, model::togglePlayPause, model::onBackground, model::onForeground)
+    }
+
+    /** Another device may have watched on while this one was away: what stood here then is not written again. */
+    @Test
+    fun aFilmClosedAfterTheReturnWithoutPlayingIsNotWrittenAgain() {
+        val model = film()
+        waitUntil("some seconds in, at ${model.player.currentPosition}") { model.player.currentPosition >= 2_000 }
+        model.togglePlayPause()
+        model.onBackground()
+        idle(1_000)
+        val written = fake.progressSaves.toList()
+        assertTrue("the place was written on the way out", written.isNotEmpty())
+        model.onForeground()
+        idle(1_000)
+        model.close()
+        idle(2_000)
+        assertEquals(written, fake.progressSaves.toList())
     }
 
     @Test

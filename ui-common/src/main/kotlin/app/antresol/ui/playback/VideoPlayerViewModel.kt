@@ -451,6 +451,9 @@ open class VideoPlayerViewModel(
     private var pendingReopen: ReopenRequest? = null
     private var lastFileMs = 0L
     private var suspendedAtMs: Long? = null
+
+    /** Where the player stood on the last return from the background: not news to the server, see [PlaybackReporter.standing]. */
+    private var standingMs: Long? = null
     private var recoveries = 0
     private var released = false
     private var startJob: Job? = null
@@ -588,6 +591,7 @@ open class VideoPlayerViewModel(
     private fun start(itemId: Long, mode: ResumeMode, askFamily: Boolean = false, startAtMs: Long? = null, askOwn: Boolean = askFamily) {
         startJob?.cancel()
         phase = PlayerPhase.Loading
+        standingMs = null
         pendingStart = { start(itemId, mode, askFamily, startAtMs, askOwn) }
         playingNow?.keep(itemId)
         startJob = viewModelScope.launch {
@@ -852,7 +856,10 @@ open class VideoPlayerViewModel(
             positionMs = ::reportedPositionMs,
             isPlaying = { !released && player.isPlaying },
             onSessionLost = ::onSessionLost,
-        ).also { it.start(opened.session) }
+        ).also {
+            standingMs?.let(it::standing)
+            it.start(opened.session)
+        }
         preselectSubtitle(opened)
         resetSkip(SkipTracker(opened.play.segments))
         load(opened, opened.timeline.initialPlayerSeekMs, playWhenReady = !backgrounded)
@@ -1097,7 +1104,10 @@ open class VideoPlayerViewModel(
             positionMs = ::reportedPositionMs,
             isPlaying = { !released && player.isPlaying },
             timing = PlaybackTiming(progressInterval = play.progress.every.coerceAtLeast(MIN_PROGRESS_EVERY_SEC).seconds),
-        ).also { it.start(play.session.takeIf { id -> id.isNotBlank() }) }
+        ).also {
+            standingMs?.let(it::standing)
+            it.start(play.session.takeIf { id -> id.isNotBlank() })
+        }
         preselectSubtitle(opened)
         resetSkip(null)
         load(opened, opened.timeline.initialPlayerSeekMs, playWhenReady = !backgrounded)
@@ -1610,6 +1620,7 @@ open class VideoPlayerViewModel(
     private fun finishCurrent() {
         // A seek made just before counts as done: the final write says where the viewer went.
         lastFileMs = reportedPositionMs()
+        standingMs = null
         val ending = reporter
         reporter = null
         session = null
@@ -1764,6 +1775,11 @@ open class VideoPlayerViewModel(
         backgrounded = false
         (phase as? PlayerPhase.UpNext)?.let { if (it.secondsLeft != null && upNextJob?.isActive != true) startUpNext(it.episode) }
         val at = suspendedAtMs
+        // The place left behind was written then; here it is not news, and another device may have gone on from it.
+        if (returned && !closed && !released) {
+            standingMs = at ?: reportedPositionMs()
+            standingMs?.let { reporter?.standing(it) }
+        }
         if (at == null) {
             if (returned && !closed && !released && phase == PlayerPhase.Playing && source != null && !isSwitching) player.seekToWhereItStands()
             return

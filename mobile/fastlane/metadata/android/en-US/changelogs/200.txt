@@ -1,4 +1,4 @@
-• EPUB and FB2 reader
+• Reads EPUB, FB2, MOBI and AZW3 books
 • A paused film shows the same frame after you go Home and back
 • Your place is kept when you leave right after seeking
 • Music: a track that won't play is skipped, the queue goes on

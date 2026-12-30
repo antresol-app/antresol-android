@@ -1,4 +1,4 @@
-Antresol is the player app for Antresol, a self-hosted home media server. It plays the films, TV shows, music, audiobooks and comics you keep on your own computer or NAS, in one clean library.
+Antresol is the player app for Antresol, a self-hosted home media server. It plays the films, TV shows, music, audiobooks, books and comics you keep on your own computer or NAS, in one clean library.
 
 The app needs your own Antresol server (free, runs on Linux, macOS or Docker). No content is provided: you add only media you have the rights to.
 
@@ -17,7 +17,8 @@ Audiobooks
 • Chapters, 15/30 second skips, speeds from 0.75× to 3×, sleep timer
 • The position syncs with the server, so you can continue on another device or in the browser
 
-Comics, manga and PDF
+Books, comics, manga and PDF
+• EPUB, FB2, MOBI and AZW3 books: contents, search, themes and text size
 • A reader that turns pages in the right direction for manga, with pinch and double-tap zoom
 • The page you stopped at is saved to the server
 

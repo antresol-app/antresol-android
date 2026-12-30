@@ -95,7 +95,8 @@ The answers cover the phone and TV builds.
   - «Sign in a TV» (phone): the camera reads the TV's QR code on the device; no image is stored or sent. The
     code is then sent to the user's own server only.
   - Stored on the device only: the server address, the device id, sign-in tokens (encrypted with an Android
-    Keystore key), app settings, an image cache and downloaded PDF/subtitle cache files.
+    Keystore key), app settings, an image cache, downloaded book (PDF, EPUB, FB2, MOBI, AZW3) and subtitle cache files,
+    and a reading place not yet sent to the server.
 - **Is all of the user data collected by your app encrypted in transit?** Not applicable (nothing is
   collected). Note: the connection to the user's server is plain `http` unless the user sets up `https`
   (the apps allow cleartext because home servers on a LAN usually have no certificate). The voice of «Watch Together» is

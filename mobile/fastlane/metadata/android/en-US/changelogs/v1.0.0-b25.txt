@@ -1,5 +1,5 @@
 Phones and tablets
-• EPUB and FB2 reader
+• Reads EPUB, FB2, MOBI and AZW3 books
 • Phones on their side, small screens, split screen and large fonts: controls, sheets, tab labels and page titles fit
 • Player: steadier seek bar, a readable current chapter, better TalkBack
 • Zoomed comic and PDF pages are sharp, and the reader's bar opens from TalkBack and a keyboard

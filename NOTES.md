@@ -329,8 +329,19 @@ Running log between milestones. Newest entries at the bottom.
 - PDF: `PdfReaderRoute(bookId)` downloads `/api/stream/{fileId}` (Bearer) into `cacheDir/books` once, then
   renders with `PdfRenderer` on demand in a vertical list, with pinch zoom. Progress uses the same `page:<n>`
   locator. **Decision**: the web app's PDF locator format is unknown, so I reused the comic format.
-- **EPUB/FB2 are "coming soon"**: their book pages say "Reading EPUB books in the app is coming soon." (no
-  reader).
+- EPUB, FB2, MOBI, AZW3: `BookReaderRoute(bookId)`. The book page opens the file the server names (`readFileId`),
+  so every app keeps one place in one file. The page is the server repository's `web/reader-native.html`, built by
+  `scripts/build-reader.sh` at a pinned commit into `assets/reader` (not minified, with licences and `SHA256SUMS`;
+  `BookReaderAssetsTest` fails on a hand edit).
+  - The file is downloaded natively (Bearer header) into `cacheDir/books` and served to the web view from there.
+    The web view has no network, no file access, no navigation and never sees the token or the server's address
+    (`ReaderRequests` lists all it may load). Books are untrusted: the page's CSP and its sanitizer stop their scripts.
+  - No JavaScript interface: the page talks through a message port given to its main window
+    (`assets/reader-bridge.js` stands in for `webkit.messageHandlers.vault`); calls go in as `window.vault.*`.
+  - The place is `locator` (an EPUB CFI) and `fraction`, saved 2 s after a move, on background and on close. Opening,
+    rotating and changing the text size are not moves (`ReadingPlace`). `SavedStateHandle` keeps it over process death.
+  - A fresh install's text size follows the phone's font size. Bookmarks and highlights are not in the app yet.
+  - To try it: `scripts/fake-server.py --books`.
 
 ### Settings (`ui/settings`, `settings/AppSettings`)
 - Opened from the account sheet. It has the profile (switch, sign out), the server (address, version from
@@ -342,7 +353,8 @@ Running log between milestones. Newest entries at the bottom.
 
 ### Tests
 - `PlaybackLogicTest` (JVM): MediaRef encoding, chapter lookup, reader locators, Listen/Read/Unsupported
-  decisions (audiobook resume tail, comic series continue, PDF only).
+  decisions (audiobook resume tail, comic series continue, which file a book opens).
+- `reader/BookReader*Test`, `ReaderWebPageTest` (Robolectric) and `core/reading/Reader*Test`: the text reader.
 - `MobilePlaybackLiveUiTest` (Robolectric, live): the video player activity (controls and quality sheet,
   landscape), then album → track → mini-player → Now Playing (the star is flipped on the server and back,
   queue, lyrics, sleep timer), audiobook Resume → Now Playing chapters and speed, comic series → reader, and
@@ -360,7 +372,7 @@ Running log between milestones. Newest entries at the bottom.
   downloads.
 - No video MediaSession metadata beyond what Media3 derives; no trick-play thumbnails, no image subtitles, and
   only the first file version.
-- EPUB/FB2 reader not built. PDF uses the `page:<n>` locator.
+- The text reader has no bookmarks, highlights or notes. PDF uses the `page:<n>` locator.
 - ~~`VideoPlayerViewModel` duplicates the TV one (see above).~~ Shared since "Android reconcile + gaps".
 - The TV chain added `core/playback/Chapters.kt`, `LyricsSync.kt` and `core/reading/ComicProgress.kt` at the
   same time as this milestone. `:mobile` still uses its own `PlaybackConnection.chapterAt` and

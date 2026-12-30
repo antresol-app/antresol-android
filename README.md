@@ -172,8 +172,11 @@ Live UI tests (`TvLiveUiTest`, Robolectric with D-pad key events) write screensh
   notification and lock-screen controls. A mini-player sits above the tab bar. Now Playing has
   synced lyrics, the queue, shuffle/repeat, star and a sleep timer. Audiobooks also get chapters,
   15/30 s skips and speeds from 0.75× to 3×, and their whole-book progress is synced.
-- **Readers**: comics and manga (swipe in the reading direction, pinch or double tap to zoom) and
-  PDF books. Both save the page to the server. EPUB/FB2 reading is not built yet.
+- **Readers**: comics and manga (swipe in the reading direction, pinch or double tap to zoom), PDF books, and
+  EPUB, FB2, MOBI and AZW3 books (tap the edges or swipe to turn, contents, search, themes, text size, font and
+  margins). All save the place to the server; a text book keeps the same one as in the web app. The text books are
+  shown by the server repository's reader page, built into the app by `scripts/build-reader.sh` (MPL-2.0, with
+  foliate-js; the licences are in `mobile/src/main/assets/reader`).
 - **Settings**: switch profile, sign out, server address and version, «Sign In a TV» (scan the TV's QR
   code with the camera or type its code, see the device, pick the profile as an admin, Approve or
   Decline; a TV that has no server yet is set up from the same scanner: «Set Up a TV» sends it this

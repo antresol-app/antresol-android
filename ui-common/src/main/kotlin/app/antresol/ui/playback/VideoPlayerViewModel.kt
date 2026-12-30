@@ -1757,9 +1757,7 @@ open class VideoPlayerViewModel(
 
     /**
      * Back from background: restart the Up Next countdown, or reopen the suspended stream, paused, where it was. A file
-     * played as it is has no stream to reopen but lost its decoder with the surface ([FreshCodecVideoRenderer]): a new
-     * one would start at the next key frame of what is not read yet, seconds on, so it is sought to where it stands: a
-     * millisecond before it, as the player ignores a seek to the very millisecond it is at.
+     * played as it is has no stream to reopen and is sought to its place ([seekToWhereItStands]).
      */
     fun onForeground() {
         val returned = backgrounded
@@ -1767,10 +1765,7 @@ open class VideoPlayerViewModel(
         (phase as? PlayerPhase.UpNext)?.let { if (it.secondsLeft != null && upNextJob?.isActive != true) startUpNext(it.episode) }
         val at = suspendedAtMs
         if (at == null) {
-            if (returned && !closed && !released && phase == PlayerPhase.Playing && source != null && !isSwitching) {
-                val place = player.currentPosition
-                player.seekTo(if (place > 0) place - 1 else 1)
-            }
+            if (returned && !closed && !released && phase == PlayerPhase.Playing && source != null && !isSwitching) player.seekToWhereItStands()
             return
         }
         suspendedAtMs = null

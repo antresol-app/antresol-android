@@ -18,6 +18,7 @@ import app.antresol.core.playback.TrailerPlayback
 import app.antresol.ui.playback.PLAYER_LOG
 import app.antresol.ui.playback.PlaybackUnavailableException
 import app.antresol.ui.playback.buildVideoPlayer
+import app.antresol.ui.playback.seekToWhereItStands
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -167,8 +168,10 @@ class TrailerPlayerViewModel(
 
     /** Back in front: stays paused where it was, like the film player. */
     fun onForeground() {
+        val returned = backgrounded
         backgrounded = false
         Log.i(PLAYER_LOG, "trailer: foreground")
+        if (returned && phase == TrailerPhase.Playing) player.seekToWhereItStands()
     }
 
     private fun tick() {

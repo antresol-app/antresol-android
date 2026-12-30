@@ -1948,9 +1948,11 @@ Owner's projector: pause a film, the system screensaver starts, resume: sound an
 - Tests: `VideoRenderersTest` (Robolectric with Media3's `ShadowMediaCodecConfig`: a paused video whose surface changes gets a second decoder; ExoPlayer's own
   renderers keep one).
 - A file played as it is (no transcode) has no stream to reopen on return, and the new decoder would start at the next key frame of what the player has
-  not read yet: the picture seconds ahead of the place, sound at the place. `VideoPlayerViewModel.onForeground` seeks a millisecond back: ExoPlayer
-  ignores a seek to the very millisecond it stands at (`ExoPlayerImplInternal.seekToInternal`), so seeking to `currentPosition` does nothing (seen on
-  an emulator, 29.12: picture at 60 s, place at 52 s). `BackgroundReturnTest` asks for a seek that moves.
+  not read yet: the picture seconds ahead of the place, sound at the place. `Player.seekToWhereItStands` (film and trailer players, on return) seeks a
+  millisecond back: ExoPlayer ignores a seek to the very millisecond it stands at (`ExoPlayerImplInternal.seekToInternal`), so seeking to
+  `currentPosition` does nothing (seen on an emulator, 29.12: picture at 60 s, place at 52 s). A stream without a seek index
+  (`isCurrentMediaItemSeekable` is false: a Matroska file without cues, fragmented MP4 without `sidx`) takes any seek as a seek to 0, which would
+  also be saved as the resume point, so it is left alone (its picture may run ahead). `BackgroundReturnTest` asks for both.
 
 ## TV Now Playing: layout, lyrics, focus (round 25.11)
 

@@ -287,6 +287,14 @@ class FakeServer {
     /** Library files play: `POST /api/play/{fileId}` answers a direct stream of the 30 s clip (else 404, and nothing plays). */
     @Volatile var playable = false
 
+    /** The clip a library file and a trailer are served as: `no-seek-index.mkv` is one the player cannot seek in. */
+    @Volatile var clip = "trailer-sample.mp4"
+
+    private fun clipResponse(): MockResponse {
+        val bytes = requireNotNull(FakeServer::class.java.getResourceAsStream("/$clip")).use { it.readBytes() }
+        return MockResponse().setHeader("Content-Type", if (clip.endsWith(".mkv")) "video/x-matroska" else "video/mp4").setBody(Buffer().write(bytes))
+    }
+
     /** A playable file has an English subtitle track, answered after this long; null: it has none. */
     @Volatile var subtitleDelayMs: Long? = null
 
@@ -539,10 +547,7 @@ class FakeServer {
                 if (id in failingItems) MockResponse().setResponseCode(500).setBody("""{"error":"The server had trouble"}""")
                 else json(item(id)).setBodyDelay(itemDelayMs, TimeUnit.MILLISECONDS)
             }
-            playable && path.matches(Regex("/api/stream/\\d+")) -> {
-                val bytes = requireNotNull(FakeServer::class.java.getResourceAsStream("/trailer-sample.mp4")).use { it.readBytes() }
-                MockResponse().setHeader("Content-Type", "video/mp4").setBody(Buffer().write(bytes))
-            }
+            playable && path.matches(Regex("/api/stream/\\d+")) -> clipResponse()
             path.startsWith("/api/progress/") && method == "GET" -> json(progressJson(path.substringAfterLast('/').toLongOrNull() ?: 0))
             path.startsWith("/api/music/home") || path.startsWith("/api/books/home") -> json("""{"shelves":[]}""")
             path == "/api/music/genres" -> json("""{"genres":[]}""")
@@ -990,10 +995,7 @@ class FakeServer {
                 TrailerPlay.Ready -> json("""{"url":"/api/trailers/$key.mp4?mk=test-mk","durationMs":30000}""")
             }.setBodyDelay(trailerPlayDelayMs, TimeUnit.MILLISECONDS)
         }
-        if (path.endsWith(".mp4") && "mk=test-mk" in query) {
-            val bytes = requireNotNull(FakeServer::class.java.getResourceAsStream("/trailer-sample.mp4")).use { it.readBytes() }
-            return MockResponse().setHeader("Content-Type", "video/mp4").setBody(Buffer().write(bytes))
-        }
+        if (path.endsWith(".mp4") && "mk=test-mk" in query) return clipResponse()
         return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
     }
 

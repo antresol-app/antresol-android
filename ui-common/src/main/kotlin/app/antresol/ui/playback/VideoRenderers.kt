@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -235,3 +236,15 @@ internal fun dvProfile(codecs: String?): Int? =
 
 private val DV_CODECS = setOf("dvhe", "dvh1", "dvav", "dva1", "dav1")
 private val BASE_LAYER_CODECS = setOf("hev1", "hvc1", "avc1", "avc3", "av01")
+
+/**
+ * For the return to a stream that kept its place while its decoder went with the surface: a new decoder would start at
+ * the next key frame of what is not read yet, seconds on, so the player is sought to where it stands: a millisecond
+ * before it, as it ignores a seek to the very millisecond it is at. A stream that cannot be sought (no seek index) is
+ * left alone: there any seek is a seek to its start.
+ */
+internal fun Player.seekToWhereItStands() {
+    if (!isCurrentMediaItemSeekable) return
+    val place = currentPosition
+    seekTo(if (place > 0) place - 1 else 1)
+}

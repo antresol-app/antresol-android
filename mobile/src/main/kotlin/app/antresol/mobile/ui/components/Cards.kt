@@ -172,7 +172,8 @@ fun MediaCard(
             )
         }
         if (showBadges && card.badges.isNotEmpty() && !circle) {
-            BadgeRow(card.badges, max = 2, modifier = Modifier.padding(top = 4.dp))
+            // Clear of the card's rounded corner, which would cut the badge's own.
+            BadgeRow(card.badges, max = 2, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
         }
     }
 }

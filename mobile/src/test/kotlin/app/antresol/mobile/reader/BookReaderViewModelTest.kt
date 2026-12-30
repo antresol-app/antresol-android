@@ -12,11 +12,13 @@ import app.antresol.core.reading.ReaderPrefs
 import app.antresol.core.reading.ReaderTheme
 import app.antresol.core.reading.ReadingPosition
 import app.antresol.core.reading.TapZone
+import app.antresol.core.reading.sendUnsentPlaces
 import app.antresol.ui.LoadState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -54,20 +56,37 @@ class BookReaderViewModelTest {
     private val scripts = mutableListOf<String>()
     private var files = """[{"id":700,"format":"FB2","size":9}]"""
 
+    /** The server's place in the book, as this device's writes and those of others leave it. */
+    @Volatile
+    private var place = STORED
+
+    @Volatile
+    private var savedAt = 1
+
+    /** The server refuses writes. */
+    @Volatile
+    private var refusing = false
+
     @Before
     fun setUp() {
-        ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("antresol_reader", Context.MODE_PRIVATE).edit().clear().commit()
+        for (name in listOf("antresol_reader", "antresol_reader_places")) {
+            ApplicationProvider.getApplicationContext<Context>().getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+        }
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 return when {
+                    request.method == "PUT" && refusing -> MockResponse().setResponseCode(503)
                     request.method == "PUT" -> {
-                        saved += request.body.readUtf8()
+                        val body = request.body.readUtf8()
+                        saved += body
+                        elsewhere(Json.parseToJsonElement(body).jsonObject.getValue("locator").jsonPrimitive.content)
                         MockResponse().setResponseCode(204)
                     }
+                    request.path!!.startsWith("/api/progress/") -> MockResponse().setHeader("Content-Type", "application/json")
+                        .setBody("""{"locator":"$place","fraction":0.4,"updatedAt":"2026-12-30T10:00:${10 + savedAt}Z"}""")
                     request.path!!.startsWith("/api/books/") -> MockResponse().setHeader("Content-Type", "application/json").setBody(
-                        """{"card":{"id":1,"kind":"book","title":"Lighthouse"},"readFileId":700,"files":$files,""" +
-                            """"progress":{"fraction":0.4,"locator":"$STORED"}}""",
+                        """{"card":{"id":1,"kind":"book","title":"Lighthouse"},"readFileId":700,"files":$files}""",
                     )
                     else -> MockResponse().setBody("book text")
                 }
@@ -82,10 +101,19 @@ class BookReaderViewModelTest {
         server.shutdown()
     }
 
+    /** Another device (or a write of this one) saves [locator]. */
+    private fun elsewhere(locator: String) {
+        place = locator
+        savedAt++
+    }
+
+    private fun client() = AntresolClient(server.url("/").toString(), token = TOKEN)
+
+    private fun places() = StoredPlaces(ApplicationProvider.getApplicationContext(), "server/1")
+
     private fun reader(state: SavedStateHandle = SavedStateHandle(), fromStart: Boolean = false): BookReaderViewModel {
-        val client = AntresolClient(server.url("/").toString(), token = TOKEN)
         val viewModel = BookReaderViewModel(
-            client, appScope, PendingWrites(), folder.root, 1, fromStart, state, ReaderSettings(ApplicationProvider.getApplicationContext()),
+            client(), appScope, PendingWrites(), folder.root, 1, fromStart, state, ReaderSettings(ApplicationProvider.getApplicationContext()), places(),
         )
         waitUntil { viewModel.state !is LoadState.Loading }
         viewModel.attach { scripts += it }
@@ -186,13 +214,138 @@ class BookReaderViewModelTest {
         assertEquals(listOf("""{"locator":"$NEXT","fraction":0.45}"""), saved.toList())
     }
 
-    @Test
-    fun afterTheProcessWasKilledThePlaceComesBackAndReachesTheServer() {
-        val viewModel = reader(SavedStateHandle(mapOf("locator" to NEXT, "fraction" to 0.45, "unsent" to true)))
+    /** Opens the book and turns a page to [NEXT]; the debounce is over when it returns. */
+    private fun turned(state: SavedStateHandle = SavedStateHandle(), fromStart: Boolean = false): BookReaderViewModel {
+        val viewModel = reader(state, fromStart)
         viewModel.say(ReaderMessage.Ready)
+        viewModel.shows(SETTLED, 0.39)
+        viewModel.turn(forward = true)
+        viewModel.shows(NEXT, 0.45)
+        settle()
+        return viewModel
+    }
+
+    /** The saved state the system gives the screen's next process. */
+    private fun SavedStateHandle.restored() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
+
+    @Test
+    fun afterTheProcessWasKilledAPlaceNotSentComesBackAndReachesTheServer() {
+        refusing = true
+        val state = SavedStateHandle()
+        turned(state)
+        refusing = false
+        val again = reader(state.restored())
+        again.say(ReaderMessage.Ready)
         assertEquals(NEXT, openedAt())
         settle()
         assertEquals(listOf("""{"locator":"$NEXT","fraction":0.45}"""), saved.toList())
+    }
+
+    @Test
+    fun afterTheProcessWasKilledAPlaceNotSentGivesWayToANewerOne() {
+        refusing = true
+        val state = SavedStateHandle()
+        turned(state)
+        refusing = false
+        elsewhere(OTHER)
+        val again = reader(state.restored())
+        again.say(ReaderMessage.Ready)
+        assertEquals(OTHER, openedAt())
+        settle()
+        assertEquals(emptyList<String>(), saved.toList())
+    }
+
+    @Test
+    fun afterTheProcessWasKilledAPlaceAlreadySentIsNotSentOverANewerOne() {
+        val state = SavedStateHandle()
+        turned(state)
+        elsewhere(OTHER)
+        val again = reader(state.restored())
+        again.say(ReaderMessage.Ready)
+        assertEquals(OTHER, openedAt())
+        settle()
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun aReaderLeftOpenGoesToTheNewerPlaceOnReturn() {
+        val viewModel = turned()
+        viewModel.flush()
+        elsewhere(OTHER)
+        viewModel.back()
+        waitUntil { scripts.last() == "window.vault.goTo(\"$OTHER\")" }
+        viewModel.shows(OTHER, 0.7)
+        viewModel.flush()
+        settle()
+        assertEquals("nothing is written over it", 1, saved.size)
+        viewModel.turn(forward = true)
+        viewModel.shows(SETTLED, 0.72)
+        settle()
+        assertEquals(2, saved.size)
+    }
+
+    @Test
+    fun aTurnAfterAnotherDeviceReadOnGoesThereInsteadOfOverwritingIt() {
+        val viewModel = turned()
+        elsewhere(OTHER)
+        viewModel.turn(forward = true)
+        viewModel.shows(SETTLED, 0.5)
+        settle()
+        assertEquals(1, saved.size)
+        assertEquals("window.vault.goTo(\"$OTHER\")", scripts.last())
+        viewModel.attach { scripts += it }
+        viewModel.say(ReaderMessage.Ready)
+        assertEquals("a page made again opens there too", OTHER, openedAt())
+    }
+
+    @Test
+    fun aPlaceThatFailedToSaveGoesAtTheNextStart() {
+        refusing = true
+        turned().flush()
+        settle()
+        refusing = false
+        sendAtStart()
+        assertEquals(listOf("""{"locator":"$NEXT","fraction":0.45}"""), saved.toList())
+        sendAtStart()
+        assertEquals("once", 1, saved.size)
+    }
+
+    @Test
+    fun aPlaceThatFailedToSaveNeverGoesOverANewerOne() {
+        refusing = true
+        turned().flush()
+        settle()
+        refusing = false
+        elsewhere(OTHER)
+        sendAtStart()
+        assertEquals(emptyList<String>(), saved.toList())
+        assertEquals(emptyList<Long>(), places().books())
+    }
+
+    private fun sendAtStart() {
+        val job = appScope.launch { sendUnsentPlaces(client(), places()) }
+        waitUntil { job.isCompleted }
+    }
+
+    @Test
+    fun fromTheBeginningIsOverOnceTheReaderHasMoved() {
+        val state = SavedStateHandle()
+        turned(state, fromStart = true)
+        val again = reader(state.restored(), fromStart = true)
+        again.say(ReaderMessage.Ready)
+        assertEquals(NEXT, openedAt())
+    }
+
+    @Test
+    fun aPageLostForGoodDoesNotBlameTheWebViewOnceItHasWorked() {
+        val never = reader()
+        never.pageLost()
+        assertEquals(ReaderFailure.PAGE, never.failure)
+        val viewModel = reader()
+        viewModel.say(ReaderMessage.Ready)
+        viewModel.attach { scripts += it }
+        viewModel.pageLost()
+        assertEquals(ReaderFailure.GONE, viewModel.failure)
     }
 
     @Test
@@ -242,5 +395,6 @@ class BookReaderViewModelTest {
         const val STORED = "epubcfi(/6/8!/4/10,/1:0,/1:40)"
         const val SETTLED = "epubcfi(/6/8!/4/6,/1:0,/1:40)"
         const val NEXT = "epubcfi(/6/8!/4/20,/1:0,/1:40)"
+        const val OTHER = "epubcfi(/6/12!/4/2,/1:0,/1:40)"
     }
 }

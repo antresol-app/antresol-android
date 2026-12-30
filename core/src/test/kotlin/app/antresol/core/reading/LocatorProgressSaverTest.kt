@@ -94,4 +94,22 @@ class LocatorProgressSaverTest {
         runCurrent()
         assertEquals(listOf("epubcfi(/6/2)", "epubcfi(/6/6)"), written.map { it.locator })
     }
+
+    @Test
+    fun aForgottenPlaceIsNeverSentAndTheNextOneIs() = runTest {
+        val saver = saver()
+        failing = true
+        saver.moved(at(2))
+        saver.flush()
+        runCurrent()
+        failing = false
+        saver.forget()
+        saver.flush()
+        runCurrent()
+        assertEquals(emptyList<ProgressUpdate>(), written)
+        saver.moved(at(2))
+        saver.flush()
+        runCurrent()
+        assertEquals(listOf("epubcfi(/6/2)"), written.map { it.locator })
+    }
 }

@@ -20,6 +20,12 @@ class ReadingPlace(start: ReadingPosition?) {
         moved = true
     }
 
+    /** The book is to be at [position] now, without the reader having moved: another device read on. */
+    fun take(position: ReadingPosition) {
+        anchor = position
+        moved = false
+    }
+
     /** The page shows [position]: the position to save, or null while the reader has not moved. */
     fun shown(position: ReadingPosition): ReadingPosition? {
         if (!moved) return null

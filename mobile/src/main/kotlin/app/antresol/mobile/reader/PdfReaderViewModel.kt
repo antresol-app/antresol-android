@@ -4,11 +4,14 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
 import app.antresol.core.reading.ComicProgress
-import app.antresol.core.reading.PageProgressSaver
+import app.antresol.core.reading.ServerPlace
+import app.antresol.core.reading.UnsentPlaces
+import app.antresol.core.reading.serverPlace
 import app.antresol.ui.LoadState
 import app.antresol.ui.LoadViewModel
 import app.antresol.ui.theme.AntresolColors
@@ -151,54 +154,66 @@ data class PdfBook(val bookId: Long, val title: String, val document: PdfDocumen
 
 /**
  * Downloads a book's PDF (`/api/stream/{fileId}` with the Bearer header) into the cache, opens it
- * with [PdfRenderer], and saves the page as `page:<n>` like the comic reader. [client] should be
- * pinned to the profile that opened the book (the final save may run after a profile switch);
- * the final save is tracked in [pendingWrites] so the book page refreshes after it.
+ * with [PdfRenderer], and keeps the page as `page:<n>` like the comic reader ([PagedPlace]). [client]
+ * should be pinned to the profile that opened the book (the final save may run after a profile
+ * switch); the final save is tracked in [pendingWrites] so the book page refreshes after it.
  */
-class PdfReaderViewModel(
-    private val client: AntresolClient,
-    private val appScope: CoroutineScope,
-    private val pendingWrites: PendingWrites,
+class PdfReaderViewModel private constructor(
+    client: AntresolClient,
+    appScope: CoroutineScope,
+    pendingWrites: PendingWrites,
     cacheDir: File,
-    private val bookId: Long,
+    bookId: Long,
     fromStart: Boolean,
-    openPdf: (File) -> PdfDocument = { PdfDocument.open(it) },
-) : LoadViewModel<PdfBook>(fetch = { open(client, File(cacheDir, "books"), bookId, fromStart, openPdf) }) {
-    private val saver = PageProgressSaver(viewModelScope, appScope, pendingWrites, SAVE_DELAY_MS) { client.saveProgress(bookId, it) }
+    saved: SavedStateHandle,
+    server: ServerPlace,
+    openPdf: (File) -> PdfDocument,
+) : LoadViewModel<PdfBook>(fetch = { open(client, File(cacheDir, "books"), bookId, PagedPlace.fromStart(fromStart, saved), server, openPdf) }) {
+    constructor(
+        client: AntresolClient,
+        appScope: CoroutineScope,
+        pendingWrites: PendingWrites,
+        cacheDir: File,
+        bookId: Long,
+        fromStart: Boolean,
+        saved: SavedStateHandle,
+        places: UnsentPlaces,
+        openPdf: (File) -> PdfDocument = { PdfDocument.open(it) },
+    ) : this(client, appScope, pendingWrites, cacheDir, bookId, fromStart, saved, serverPlace(client, bookId, places), openPdf)
 
-    fun onPage(index: Int, total: Int) = saver.onPage(index, total)
+    val place = PagedPlace(server, saved, viewModelScope, appScope, pendingWrites, SAVE_DELAY_MS)
 
     override fun onCleared() {
         val book = (state as? LoadState.Ready)?.value ?: return
-        saver.close { book.document.closeSafely() }
+        place.close { book.document.closeSafely() }
     }
 
     companion object {
         private const val SAVE_DELAY_MS = 1_500L
 
-        private suspend fun open(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, openPdf: (File) -> PdfDocument): PdfBook {
+        private suspend fun open(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, server: ServerPlace, openPdf: (File) -> PdfDocument): PdfBook {
             // Kept here from the moment it is open: a reader closed meanwhile never gets it, so it is closed here.
             val opened = AtomicReference<PdfDocument?>()
             try {
-                return read(client, dir, bookId, fromStart) { file -> openPdf(file).also(opened::set) }
+                return read(client, dir, bookId, fromStart, server) { file -> openPdf(file).also(opened::set) }
             } catch (e: Throwable) {
                 opened.get()?.close()
                 throw e
             }
         }
 
-        private suspend fun read(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, openPdf: (File) -> PdfDocument): PdfBook {
+        private suspend fun read(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, server: ServerPlace, openPdf: (File) -> PdfDocument): PdfBook {
             val book = client.book(bookId)
             val pdf = book.files.firstOrNull { it.format.equals("PDF", ignoreCase = true) } ?: throw NothingToReadException()
+            val progress = server.opened(client.progress(bookId))
             val serverDir = serverBooks(dir, client.baseUrl)
             val document = openCached(client, serverDir, pdf.id, pdf.size, openPdf)
             withContext(Dispatchers.IO) { pruneBookCache(dir, keep = File(serverDir, "${pdf.id}.pdf")) }
-            val progress = book.progress
             return PdfBook(
                 bookId = bookId,
                 title = book.card.title,
                 document = document,
-                startPage = if (fromStart) 0 else ComicProgress.startPage(progress?.locator, progress?.finished == true, document.pageCount),
+                startPage = if (fromStart) 0 else ComicProgress.startPage(progress.locator, progress.finished, document.pageCount),
             )
         }
 

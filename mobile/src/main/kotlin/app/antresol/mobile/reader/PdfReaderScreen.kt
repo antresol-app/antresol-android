@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import app.antresol.mobile.R
 import app.antresol.ui.LoadState
 import app.antresol.mobile.ui.components.ErrorView
@@ -58,6 +60,7 @@ import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -85,13 +88,26 @@ fun PdfReaderScreen(viewModel: PdfReaderViewModel, onBack: () -> Unit) {
 private fun PdfPages(book: PdfBook, viewModel: PdfReaderViewModel, onBack: () -> Unit) {
     val document = book.document
     val count = document.pageCount
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = book.startPage)
+    // Not saved with the screen: after the process was killed the page is the server's, which may be another by then.
+    val place = viewModel.place
+    val list = remember(viewModel) { LazyListState(firstVisibleItemIndex = place.page ?: book.startPage) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { place.stop() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { place.start() }
     val zoom = remember { ZoomState() }
     val scope = rememberCoroutineScope()
     var chrome by rememberSaveable { mutableStateOf(false) }
     ImmersiveMode(!chrome)
     LaunchedEffect(list) {
-        snapshotFlow { list.firstVisibleItemIndex }.collect { viewModel.onPage(it, count) }
+        // The pages laid out may start above the one asked for (the end of the book): that is where it opened, not a turn.
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
+        place.settled(list.firstVisibleItemIndex, count)
+        snapshotFlow { list.firstVisibleItemIndex }.collect { place.onPage(it, count) }
+    }
+    LaunchedEffect(place.jump) {
+        place.jump?.let {
+            list.scrollToItem(it.page)
+            place.settled(list.firstVisibleItemIndex, count)
+        }
     }
 
     val controls = stringResource(R.string.reader_controls)

@@ -85,4 +85,15 @@ class PageProgressSaverTest {
         assertEquals(listOf("page:3"), written)
         assertEquals(true, closed)
     }
+
+    @Test
+    fun forgottenPagesAreNeverSent() = runTest {
+        val saver = saver()
+        saver.onPage(3, 10)
+        saver.forget()
+        saver.close()
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(emptyList<String>(), written)
+    }
 }

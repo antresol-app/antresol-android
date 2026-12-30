@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Saves the page of a reader (comics, PDF books) as `page:<n>`: [delayMs] after the page changes,
@@ -25,6 +27,8 @@ class PageProgressSaver(
     private var count = 0
     private var savedPage = -1
     private var job: Job? = null
+    private var generation = 0
+    private val lock = Mutex()
 
     /**
      * The reader opened on page [index] (0-based) of [total]. With [onServer] the server already
@@ -59,10 +63,19 @@ class PageProgressSaver(
         )
     }
 
-    /** A failed write is retried with the next page or on close. */
-    private suspend fun save() {
+    /** Another device has read on: none of the pages shown so far is to be sent any more. */
+    fun forget() {
+        job?.cancel()
+        page = -1
+        savedPage = -1
+        generation++
+    }
+
+    /** A failed write is retried with the next page or on close. One at a time, always with the page shown then. */
+    private suspend fun save() = lock.withLock {
         val current = page
-        if (current < 0 || current == savedPage || count <= 0) return
-        if (attempt { write(ComicProgress.update(current, count)) } != null) savedPage = current
+        if (current < 0 || current == savedPage || count <= 0) return@withLock
+        val from = generation
+        if (attempt { write(ComicProgress.update(current, count)) } != null && from == generation) savedPage = current
     }
 }

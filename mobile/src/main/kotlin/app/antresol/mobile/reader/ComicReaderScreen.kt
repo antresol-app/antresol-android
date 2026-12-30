@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -57,6 +57,8 @@ import app.antresol.mobile.ui.components.PrimaryPillButton
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
 import app.antresol.ui.theme.AntresolSpacing
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import coil.request.CachePolicy
@@ -92,14 +94,24 @@ private fun ComicPagesView(volume: ComicVolume, viewModel: ComicReaderViewModel,
     val urls = LocalMediaUrls.current
     val count = volume.pages.count
     val rtl = volume.pages.isRightToLeft
-    val pager = rememberPagerState(initialPage = volume.startPage) { count }
+    // Not saved with the screen: after the process was killed the page is the server's, which may be another by then.
+    val place = viewModel.place
+    val pager = remember(viewModel) { PagerState(currentPage = place.page ?: volume.startPage) { count } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { place.stop() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { place.start() }
+    LaunchedEffect(place.jump) {
+        place.jump?.let {
+            pager.scrollToPage(it.page)
+            place.settled(pager.currentPage, count)
+        }
+    }
     val scope = rememberCoroutineScope()
     val zoom = remember { mutableStateMapOf<Int, ZoomState>() }
     var chrome by rememberSaveable { mutableStateOf(false) }
     ImmersiveMode(!chrome)
 
     LaunchedEffect(pager.settledPage) {
-        viewModel.onPage(pager.settledPage, count)
+        place.onPage(pager.settledPage, count)
         zoom.filterKeys { it != pager.settledPage }.values.forEach { it.reset() }
         // Turned to the end of the volume: bring up the bar with "Next Volume".
         if (pager.settledPage != volume.startPage && pager.settledPage == count - 1 && volume.nextId > 0) chrome = true

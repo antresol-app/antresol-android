@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
@@ -88,7 +90,9 @@ class PdfReaderUiTest {
         Pages.count = pages
         Pages.drawn.clear()
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = if (request.path!!.startsWith("/api/books/")) {
+            override fun dispatch(request: RecordedRequest) = if (request.path!!.startsWith("/api/progress/")) {
+                MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
+            } else if (request.path!!.startsWith("/api/books/")) {
                 MockResponse().setHeader("Content-Type", "application/json")
                     .setBody("""{"card":{"id":1,"kind":"book","title":"Book"},"files":[{"id":700,"format":"PDF","size":4}]}""")
             } else {
@@ -96,7 +100,10 @@ class PdfReaderUiTest {
             }
         }
         server.start()
-        val reader = PdfReaderViewModel(AntresolClient(server.url("/").toString(), token = "t"), scope, PendingWrites(), folder.root, 1, false)
+        val reader = PdfReaderViewModel(
+            AntresolClient(server.url("/").toString(), token = "t"), scope, PendingWrites(), folder.root, 1, false,
+            SavedStateHandle(), StoredPlaces(ApplicationProvider.getApplicationContext(), "server/1"),
+        )
         compose.setContent { AntresolTheme { PdfReaderScreen(reader, onBack = {}) } }
         waitUntil { Pages.drawn.isNotEmpty() }
     }

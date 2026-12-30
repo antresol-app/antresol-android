@@ -42,6 +42,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -139,6 +141,8 @@ internal fun SearchSheet(
 ) {
     ReaderSheetFrame(stringResource(R.string.reader_search), onDismiss) {
         var text by rememberSaveable { mutableStateOf(query) }
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focus = LocalFocusManager.current
         Column(Modifier.fillMaxWidth().fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(AntresolSpacing.s)) {
             GlassTextField(
                 value = text,
@@ -152,7 +156,12 @@ internal fun SearchSheet(
                     onSearch("")
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch(text) }),
+                // The results take the keyboard's half of the screen.
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboard?.hide()
+                    focus.clearFocus()
+                    onSearch(text)
+                }),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = AntresolSpacing.xl).testTag("reader-search-field"),
             )
             LazyColumn {

@@ -493,7 +493,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         val route = entry.toRoute<ComicReaderRoute>()
                         ComicReaderScreen(
                             viewModel = viewModel {
-                                ComicReaderViewModel(client.pinned(), app.appScope, app.pendingWrites, route.volumeId, route.fromStart)
+                                ComicReaderViewModel(
+                                    client.pinned(), app.appScope, app.pendingWrites, route.volumeId, route.fromStart,
+                                    saved = createSavedStateHandle(), places = app.readerPlaces(state.session),
+                                )
                             },
                             onBack = back,
                             onOpenVolume = { next ->
@@ -507,7 +510,10 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         val route = entry.toRoute<PdfReaderRoute>()
                         PdfReaderScreen(
                             viewModel = viewModel {
-                                PdfReaderViewModel(client.pinned(), app.appScope, app.pendingWrites, context.cacheDir, route.bookId, route.fromStart)
+                                PdfReaderViewModel(
+                                    client.pinned(), app.appScope, app.pendingWrites, context.cacheDir, route.bookId, route.fromStart,
+                                    saved = createSavedStateHandle(), places = app.readerPlaces(state.session),
+                                )
                             },
                             onBack = back,
                         )
@@ -519,11 +525,13 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                             viewModel = viewModel {
                                 BookReaderViewModel(
                                     client.pinned(), app.appScope, app.pendingWrites, context.cacheDir, route.bookId, route.fromStart,
-                                    saved = createSavedStateHandle(), settings = ReaderSettings(context),
+                                    saved = createSavedStateHandle(), settings = ReaderSettings(context), places = app.readerPlaces(state.session),
                                 )
                             },
                             onBack = back,
                         )
+                            // A kid's book keeps to itself.
+                            externalLinks = user?.isKid == false,
                     }
                     padded<SettingsRoute> {
                         val activity = LocalContext.current as? ComponentActivity

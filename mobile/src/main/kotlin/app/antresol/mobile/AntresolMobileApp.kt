@@ -8,12 +8,16 @@ import app.antresol.core.api.ServerLanguage
 import app.antresol.core.discovery.ServerFinder
 import app.antresol.core.model.DeviceInfo
 import app.antresol.core.playback.PendingWrites
+import app.antresol.core.reading.UnsentPlaces
+import app.antresol.core.reading.sendUnsentPlaces
 import app.antresol.core.session.AuthState
 import app.antresol.core.session.SessionManager
+import app.antresol.core.session.StoredSession
 import app.antresol.core.cache.JsonCache
 import app.antresol.ui.cache.JSON_CACHE_DIR
 import app.antresol.core.ways.WaysCatalog
 import app.antresol.mobile.playback.PlaybackConnection
+import app.antresol.mobile.reader.StoredPlaces
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.mobile.together.TogetherFollower
 import app.antresol.ui.together.TogetherInvites
@@ -47,6 +51,13 @@ open class AntresolMobileApp : Application(), ImageLoaderFactory {
 
     /** Final progress writes of closed players and readers, awaited by screens that show progress. */
     val pendingWrites = PendingWrites()
+
+    /** The readers' places the server does not have yet, one store per profile. */
+    private val readerPlaces = HashMap<String, UnsentPlaces>()
+
+    fun readerPlaces(session: StoredSession): UnsentPlaces = "${session.serverId}/${session.userId}".let { owner ->
+        readerPlaces.getOrPut(owner) { StoredPlaces(this, owner) }
+    }
 
     /** What the addons of the signed-in profile offer (ways to watch, searches); asked once per sign-in. */
     val ways = WaysCatalog { session.client }
@@ -118,6 +129,18 @@ open class AntresolMobileApp : Application(), ImageLoaderFactory {
         playback = PlaybackConnection(this, appScope, settings) { session.client }
         // The last audiobook position must be written before sign-out revokes the token.
         session.beforeSignOut = { playback.stopAndFlush() }
+        // Places a reader could not send (no connection) go at the next start, or the next sign-in of their profile.
+        appScope.launch {
+            session.state
+                .map { (it as? AuthState.SignedIn)?.session }
+                .distinctUntilChanged { a, b -> a?.serverId == b?.serverId && a?.userId == b?.userId }
+                .collect { signedIn ->
+                    val client = session.client?.pinned() ?: return@collect
+                    val places = signedIn?.let(::readerPlaces) ?: return@collect
+                    // Tracked only with something to send: the pages showing progress are read again after it.
+                    if (places.books().isNotEmpty()) pendingWrites.track(launch { sendUnsentPlaces(client, places) })
+                }
+        }
         // Whatever was playing belongs to the profile that played it.
         appScope.launch {
             session.state

@@ -2486,3 +2486,11 @@ Compose reports the scroll that brings a focused control into view as `NestedScr
 list cannot take it, material3's pull-to-refresh counts the rest as a pull that nobody lets go of, and the sign stays on the page: seen on Home after a
 sign-in submitted with a keyboard's Enter (and reported after the player). `RefreshBox` keeps the leftover unless a pointer is down. It also puts the
 sign away after every pull, as material3 only does when `refreshing` changes. `RefreshBoxTest`.
+
+## A reader never writes over a newer place (30 December)
+
+Every reader's place goes through `ServerPlace` (`:core`, `reading`): it keeps the server's place as last known (locator and `updatedAt`), asks
+`GET /api/progress/{id}` before each write and writes only while the server has not moved from it; else the reader goes to the server's place. A
+move is kept on the device (`UnsentPlaces`) until the server has it, and goes at the next start, sign-in or opening if nobody has read on since.
+The server's clock is never compared with the phone's. The comic and PDF screens do not save their scroll with the screen's state: a restored
+page would pass for a turn. A player back from the background does not write the place it stood on again (`PlaybackReporter.standing`).

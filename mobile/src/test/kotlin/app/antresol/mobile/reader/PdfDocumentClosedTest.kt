@@ -3,7 +3,9 @@ package app.antresol.mobile.reader
 import android.graphics.pdf.PdfRenderer
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
 import app.antresol.core.api.AntresolClient
 import app.antresol.core.playback.PendingWrites
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,7 @@ class PdfDocumentClosedTest {
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = when {
+                request.path!!.startsWith("/api/progress/") -> MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
                 request.path!!.startsWith("/api/books/") ->
                     MockResponse().setHeader("Content-Type", "application/json")
                         .setBody("""{"card":{"id":1,"kind":"book","title":"Book"},"files":[{"id":7,"format":"PDF","size":4}]}""")
@@ -67,6 +70,7 @@ class PdfDocumentClosedTest {
         try {
             val reader = PdfReaderViewModel(
                 AntresolClient(server.url("/").toString(), token = "t"), appScope, PendingWrites(), folder.root, 1, false,
+                saved = SavedStateHandle(), places = StoredPlaces(ApplicationProvider.getApplicationContext(), "server/1"),
                 openPdf = { file ->
                     val opened = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).also { descriptor = it }
                     opening.countDown()

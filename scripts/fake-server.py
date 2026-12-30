@@ -61,7 +61,8 @@ no TMDB title and opens the way's steps.
 
 With --books the library has two small books made here, an EPUB and an FB2, on the Books tab and in Home's Continue
 Watching: `GET /api/books/{id}` with the place saved, `GET /api/stream/{fileId}` (only with the sign-in's token in the
-Authorization header) and `PUT /api/progress/{id}`, which is kept for the run and printed. The EPUB's first chapter tries
+Authorization header) and `GET`/`PUT /api/progress/{id}`: what is put is kept for the run, stamped and printed (a `PUT`
+from outside is another device reading on). The EPUB's first chapter tries
 to run scripts and to load a remote picture: a reader that lets it says «SCRIPT RAN» or shows an error.
 
 With --long-season N the first season of «The Test Show» has N episodes (a row longer than the screen).
@@ -982,8 +983,12 @@ def books_answer(handler, command, path, body):
             if file_id == int(match[1]):
                 print(f"books: file {file_id} sent", flush=True)
                 return 200, make(), "application/octet-stream"
+    if command == "GET" and (match := re.fullmatch(r"/api/progress/(\d+)", path)) and int(match[1]) in BOOKS:
+        saved = books_state["progress"].get(int(match[1]))
+        return 200, {"positionMs": 0, "durationMs": 0, "finished": False, "locator": "", "fraction": 0, "updatedAt": None, **(saved or {})}, "application/json"
     if command == "PUT" and (match := re.fullmatch(r"/api/progress/(\d+)", path)) and int(match[1]) in BOOKS:
-        books_state["progress"][int(match[1])] = {"locator": body.get("locator", ""), "fraction": body.get("fraction", 0)}
+        books_state["progress"][int(match[1])] = {"locator": body.get("locator", ""), "fraction": body.get("fraction", 0),
+                                                  "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"}
         print(f"books: progress {match[1]} {json.dumps(body)}", flush=True)
         return 204, b"", "application/json"
     return None

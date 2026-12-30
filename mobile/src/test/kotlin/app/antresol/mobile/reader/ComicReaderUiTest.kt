@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.api.AntresolClient
@@ -79,7 +80,10 @@ class ComicReaderUiTest {
                 }
             }).build(),
         )
-        val reader = ComicReaderViewModel(client, scope, PendingWrites(), volumeId = 21, fromStart = true)
+        val reader = ComicReaderViewModel(
+            client, scope, PendingWrites(), volumeId = 21, fromStart = true,
+            saved = SavedStateHandle(), places = StoredPlaces(ApplicationProvider.getApplicationContext(), "server/1"),
+        )
         compose.setContent {
             CompositionLocalProvider(LocalMediaUrls provides MediaUrls(fake.baseUrl)) {
                 AntresolTheme { ComicReaderScreen(reader, onBack = {}, onOpenVolume = {}) }

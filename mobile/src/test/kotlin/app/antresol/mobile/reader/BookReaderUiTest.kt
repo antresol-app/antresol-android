@@ -1,17 +1,27 @@
 package app.antresol.mobile.reader
 
 import android.content.Context
+import android.net.Uri
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.SavedStateHandle
@@ -34,6 +44,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,6 +69,85 @@ class BookReaderUiTest {
     private val server = MockWebServer()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var backs = 0
+    private var keyboardHidden = 0
+    private val keyboard = object : SoftwareKeyboardController {
+        override fun show() = Unit
+
+        override fun hide() {
+            keyboardHidden++
+        }
+    }
+
+    /** A tap on a link of the book, as the web view tells it. */
+    private fun tapLink(url: String) {
+        val view = webView()!!
+        shadowOf(view).webViewClient.shouldOverrideUrlLoading(
+            view,
+            object : WebResourceRequest {
+                override fun getUrl() = Uri.parse(url)
+                override fun isForMainFrame() = false
+                override fun isRedirect() = false
+                override fun hasGesture() = true
+                override fun getMethod() = "GET"
+                override fun getRequestHeaders() = emptyMap<String, String>()
+            },
+        )
+    }
+
+    private fun openedOutside(): String? = shadowOf(compose.activity.application).nextStartedActivity?.dataString
+
+    /** The web view's process dies, as Android tells it. */
+    private fun die() {
+        val view = webView()!!
+        compose.runOnUiThread {
+            shadowOf(view).webViewClient.onRenderProcessGone(
+                view,
+                object : RenderProcessGoneDetail() {
+                    override fun didCrash() = false
+                    override fun rendererPriorityAtExit() = 0
+                },
+            )
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun aLinkOfTheBookOpensInTheBrowser() {
+        open().page()
+        tapLink("https://example.com/about")
+        assertEquals("https://example.com/about", openedOutside())
+    }
+
+    @Test
+    fun aKidsBookOpensNoLink() {
+        open(externalLinks = false).page()
+        tapLink("https://example.com/about")
+        assertNull(openedOutside())
+    }
+
+    @Test
+    fun theSearchKeyboardMakesWayForTheResults() {
+        open().page()
+        press("Search Book")
+        val field = compose.onNodeWithTag("reader-search-field")
+        field.performTextInput("lamp")
+        field.assertIsFocused()
+        field.performImeAction()
+        compose.waitForIdle()
+        field.assertIsNotFocused()
+        assertTrue("the keyboard was told to go", keyboardHidden > 0)
+    }
+
+    @Test
+    fun aPageThatDiesTwiceAfterItWorkedDoesNotBlameTheWebView() {
+        val reader = open()
+        reader.page()
+        die()
+        compose.runOnUiThread { reader.handle(ReaderMessage.Ready, false, "en") }
+        compose.waitForIdle()
+        die()
+        compose.onNodeWithText("This book can’t be opened.").assertExists()
+    }
 
     @After
     fun tearDown() {
@@ -65,9 +155,11 @@ class BookReaderUiTest {
         server.shutdown()
     }
 
-    private fun open(): BookReaderViewModel {
+    private fun open(externalLinks: Boolean = true): BookReaderViewModel {
         server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest) = if (request.path!!.startsWith("/api/books/")) {
+            override fun dispatch(request: RecordedRequest) = if (request.path!!.startsWith("/api/progress/")) {
+                MockResponse().setHeader("Content-Type", "application/json").setBody("{}")
+            } else if (request.path!!.startsWith("/api/books/")) {
                 MockResponse().setHeader("Content-Type", "application/json")
                     .setBody("""{"card":{"id":1,"kind":"book","title":"Lighthouse"},"readFileId":700,"files":[{"id":700,"format":"EPUB","size":4}]}""")
             } else {
@@ -78,8 +170,13 @@ class BookReaderUiTest {
         val reader = BookReaderViewModel(
             AntresolClient(server.url("/").toString(), token = "t"), scope, PendingWrites(), folder.root, 1, false,
             SavedStateHandle(), ReaderSettings(ApplicationProvider.getApplicationContext<Context>()),
+            StoredPlaces(ApplicationProvider.getApplicationContext(), "server/1"),
         )
-        compose.setContent { AntresolTheme { BookReaderScreen(reader, onBack = { backs++ }) } }
+        compose.setContent {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                AntresolTheme { BookReaderScreen(reader, onBack = { backs++ }, externalLinks = externalLinks) }
+            }
+        }
         waitUntil { reader.state is LoadState.Ready && webView() != null }
         return reader
     }

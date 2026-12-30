@@ -31,6 +31,9 @@ class LocatorProgressSaver(
 
     @Volatile
     private var sent: ReadingPosition? = null
+
+    /** Counts [forget]: a write that was under way then does not count for what follows. */
+    private var generation = 0
     private var timer: Job? = null
     private val lock = Mutex()
     private var failures = 0
@@ -57,6 +60,14 @@ class LocatorProgressSaver(
         send()
     }
 
+    /** Another device has read on: none of the moves so far is to be sent any more. */
+    fun forget() {
+        timer?.cancel()
+        latest = null
+        sent = null
+        generation++
+    }
+
     /** A failed write is retried with the next move or flush. */
     private fun send() {
         if (!unsent) return
@@ -65,8 +76,9 @@ class LocatorProgressSaver(
                 lock.withLock {
                     val position = latest
                     if (position == null || position == sent) return@withLock
+                    val from = generation
                     val ok = attempt { write(ProgressUpdate(locator = position.locator, fraction = position.fraction)) } != null
-                    if (ok) sent = position
+                    if (ok && from == generation) sent = position
                     failures = if (ok) 0 else failures + 1
                     failed.value = failures >= FAILURES_BEFORE_NOTE
                 }

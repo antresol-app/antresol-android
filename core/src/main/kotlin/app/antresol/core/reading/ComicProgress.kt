@@ -16,13 +16,15 @@ object ComicProgress {
 
     fun update(pageIndex: Int, count: Int): ProgressUpdate = ProgressUpdate.reader(locator(pageIndex), fraction(pageIndex, count))
 
+    /** The 0-based page of a `page:<n>` locator; null for another kind of locator or none. */
+    fun pageOf(locator: String?): Int? = locator?.let { PAGE.matchEntire(it.trim()) }?.groupValues?.get(1)?.toIntOrNull()?.minus(1)
+
     /**
      * The 0-based page to open: the saved page, or the first page for a finished or unknown position.
      * A locator past the end (the volume shrank) lands on the last page.
      */
     fun startPage(locator: String?, finished: Boolean, count: Int): Int {
         if (finished || count <= 0 || locator.isNullOrEmpty()) return 0
-        val page = PAGE.matchEntire(locator.trim())?.groupValues?.get(1)?.toIntOrNull() ?: return 0
-        return (page - 1).coerceIn(0, count - 1)
+        return (pageOf(locator) ?: return 0).coerceIn(0, count - 1)
     }
 }

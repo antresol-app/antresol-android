@@ -90,7 +90,7 @@ private enum class ReaderSheet { CONTENTS, SEARCH, APPEARANCE }
  * middle shows the title, the contents, the search, the settings and the position in the book.
  */
 @Composable
-fun BookReaderScreen(viewModel: BookReaderViewModel, onBack: () -> Unit) {
+fun BookReaderScreen(viewModel: BookReaderViewModel, onBack: () -> Unit, externalLinks: Boolean = true) {
     when (val state = viewModel.state) {
         LoadState.Loading -> ReaderStateBox(onBack) { LoadingView() }
         is LoadState.Failed -> ReaderStateBox(onBack) {
@@ -103,7 +103,7 @@ fun BookReaderScreen(viewModel: BookReaderViewModel, onBack: () -> Unit) {
         is LoadState.Ready -> {
             val failure = viewModel.failure
             if (failure == null) {
-                BookPages(state.value, viewModel, onBack)
+                BookPages(state.value, viewModel, onBack, externalLinks)
             } else {
                 BookFailed(failure, viewModel::retry, onBack)
             }
@@ -127,7 +127,7 @@ private fun BookFailed(failure: ReaderFailure, onRetry: () -> Unit, onBack: () -
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: () -> Unit) {
+private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: () -> Unit, externalLinks: Boolean) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val language = if (LocalConfiguration.current.locales[0].language == "ru") "ru" else "en"
@@ -149,6 +149,7 @@ private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: ()
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.flush() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.back() }
 
     val onMessage by rememberUpdatedState<(ReaderMessage) -> Unit> { message ->
         viewModel.handle(message, dark, language)
@@ -184,8 +185,8 @@ private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: ()
                             viewModel.userMoved()
                             chrome = false
                         },
-                        onExternalLink = { openOutside(context, it) },
-                        onGone = { if (life == 0) life++ else viewModel.pageFailed() },
+                        onExternalLink = { if (externalLinks) openOutside(context, it) },
+                        onGone = { if (life == 0) life++ else viewModel.pageLost() },
                     )
                     viewModel.attach(page.evaluate)
                     page.view.tag = page
@@ -324,7 +325,7 @@ private fun rememberTouchExploration(): Boolean {
     return on
 }
 
-/** A link of the book, in the phone's browser or mail app; nothing happens when there is none. */
+/** A link of the book, in the phone's browser; nothing happens when there is none. */
 private fun openOutside(context: Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

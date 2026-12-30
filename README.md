@@ -182,3 +182,13 @@ Live UI tests (`TvLiveUiTest`, Robolectric with D-pad key events) write screensh
   Decline; a TV that has no server yet is set up from the same scanner: «Set Up a TV» sends it this
   phone's server and approves its sign-in), default video quality, autoplay, app language (System / English / Russian) and signed-in
   devices.
+
+## Licence
+
+`AGPL-3.0-or-later` ([LICENSE](LICENSE)), with an additional permission to distribute the app through app
+stores and to combine it with the platform's libraries ([APP-STORE-EXCEPTION.md](APP-STORE-EXCEPTION.md)).
+Contributions are made on the same terms. The e-book reader page in
+`mobile/src/main/assets/reader` keeps its own licences (MPL-2.0, MIT and BSD; see `NOTICE.txt` there). Third-party libraries keep their own licences.
+
+The name "Antresol", its logo and the app icons are not covered: a fork must use its own name and artwork
+([TRADEMARKS.md](https://github.com/antresol-app/antresol/blob/main/TRADEMARKS.md)).

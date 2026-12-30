@@ -38,6 +38,7 @@ import app.antresol.ui.components.WatchedStyle
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
+import app.antresol.ui.theme.AntresolSpacing
 
 /** How a card's artwork is framed: 2:3 posters, square albums, round artists, 16:9 continue-watching tiles. */
 enum class CardStyle { Poster, Square, Circle, Wide }
@@ -173,7 +174,7 @@ fun MediaCard(
         }
         if (showBadges && card.badges.isNotEmpty() && !circle) {
             // Clear of the card's rounded corner, which would cut the badge's own.
-            BadgeRow(card.badges, max = 2, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+            BadgeRow(card.badges, max = 2, modifier = Modifier.padding(vertical = AntresolSpacing.xs))
         }
     }
 }

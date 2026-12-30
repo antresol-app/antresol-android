@@ -52,6 +52,16 @@ class PdfCachePruneTest {
     }
 
     @Test
+    fun whatAKilledDownloadLeftIsDeletedAndARunningOneIsNot() {
+        val dir = File(tmp.root, "s1").apply { mkdirs() }
+        val left = File(dir, "book-1-1.part").apply { writeBytes(ByteArray(10)); setLastModified(System.currentTimeMillis() - 2 * 3_600_000) }
+        val running = File(dir, "book-2-2.part").apply { writeBytes(ByteArray(10)) }
+        pruneBookCache(tmp.root, keep = pdf("s1", 3, 10, age = 0))
+        assertFalse(left.exists())
+        assertTrue(running.exists())
+    }
+
+    @Test
     fun onlyFinishedPdfsCountAndAMissingFolderIsFine() {
         val partial = File(File(tmp.root, "s1").apply { mkdirs() }, "1-123.part").apply { writeBytes(ByteArray(500)) }
         val kept = pdf("s1", 2, 40, age = 0)

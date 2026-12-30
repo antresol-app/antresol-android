@@ -11,6 +11,9 @@ import java.security.MessageDigest
 /** The most the cached books of all servers take together; the least recently opened go first. */
 internal const val MAX_CACHED_BOOK_BYTES = 500L * 1024 * 1024
 
+/** A download not written to for this long was left by a process that was killed. */
+private const val STALE_PART_MS = 60L * 60 * 1000
+
 /** What the readers keep: PDFs, and the text books of the page reader. */
 private val CACHED_BOOKS = setOf("pdf", "book")
 
@@ -43,12 +46,14 @@ internal suspend fun downloadBook(client: AntresolClient, fileId: Long, target: 
 internal fun isCached(target: File, size: Long): Boolean = target.length() > 0 && (size <= 0 || target.length() == size)
 
 /**
- * Deletes the least recently opened books under [books] (a folder per server) until the rest take at most
- * [maxBytes]. A copy counts as opened when its modified time was set (on download and on every open). [keep],
+ * Deletes what an interrupted download left, then the least recently opened books under [books] (a folder per server)
+ * until the rest take at most [maxBytes]. A copy counts as opened when its modified time was set (on download and on every open). [keep],
  * the book being opened, is never deleted. A file that cannot be deleted is left; nothing here may fail the reader.
  */
 internal fun pruneBookCache(books: File, keep: File, maxBytes: Long = MAX_CACHED_BOOK_BYTES) {
     runCatching {
+        val stale = System.currentTimeMillis() - STALE_PART_MS
+        books.walkTopDown().filter { it.isFile && it.extension == "part" && it.lastModified() < stale }.forEach { it.delete() }
         val files = books.walkTopDown().filter { it.isFile && it.extension in CACHED_BOOKS }.sortedBy { it.lastModified() }.toList()
         var total = files.sumOf { it.length() }
         for (file in files) {

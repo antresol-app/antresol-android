@@ -34,7 +34,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeNoException
 import org.junit.Test
+import java.net.BindException
+import java.net.ConnectException
 import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -332,9 +335,23 @@ class TvSetupTest {
         assertEquals(200, get(link.toString()).first)
     }
 
-    /** A connection from [from]: any 127.x.x.x is this machine. */
-    private fun connect(link: TvSetupLink, from: String) =
-        Socket(InetAddress.getByName(link.host), link.port, InetAddress.getByName(from), 0)
+    /**
+     * A connection from [from]: any 127.x.x.x is this machine on Linux and Windows; macOS has 127.0.0.1 alone, and the test
+     * is skipped there. Windows refuses a connection while the queue of the port is full: it is made again.
+     */
+    private fun connect(link: TvSetupLink, from: String): Socket {
+        val until = System.nanoTime() + 5_000_000_000
+        while (true) {
+            try {
+                return Socket(InetAddress.getByName(link.host), link.port, InetAddress.getByName(from), 0)
+            } catch (e: BindException) {
+                assumeNoException("this machine has no address $from", e)
+            } catch (e: ConnectException) {
+                if (System.nanoTime() > until) throw e
+                Thread.sleep(20)
+            }
+        }
+    }
 
     /** What a client on [from] gets for `GET /setup` with [nonce]; null: the socket was closed. */
     private fun statusFor(link: TvSetupLink, from: String, nonce: String): Int? =

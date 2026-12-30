@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -86,6 +87,8 @@ private fun ReaderSheetFrame(title: String, onDismiss: () -> Unit, content: @Com
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = AntresolColors.BackgroundElevated,
         shape = AntresolShapes.bottomSheet,
+        // A tall sheet (search, a long contents list) stops under the status bar.
+        modifier = Modifier.statusBarsPadding(),
     ) {
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = AntresolSpacing.l)) {
             Text(

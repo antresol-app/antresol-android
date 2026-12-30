@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,6 +65,7 @@ import app.antresol.mobile.ui.components.GlassIconButton
 import app.antresol.mobile.ui.components.GlassPillButton
 import app.antresol.mobile.ui.components.LoadingView
 import app.antresol.mobile.ui.components.MobileIcons
+import app.antresol.mobile.ui.components.ScrubSlider
 import app.antresol.ui.LoadState
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
@@ -215,7 +214,7 @@ private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: ()
                 modifier = Modifier
                     .fillMaxWidth()
                     .onSizeChanged { topBar = it.height }
-                    .background(AntresolColors.BarGlass)
+                    .background(AntresolColors.BackgroundElevated)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = AntresolSpacing.m, vertical = AntresolSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
@@ -240,7 +239,7 @@ private fun BookPages(book: TextBook, viewModel: BookReaderViewModel, onBack: ()
                 onScrubbing = { scrubbing = it },
                 modifier = Modifier
                     .onSizeChanged { bottomBar = it.height }
-                    .background(AntresolColors.BarGlass)
+                    .background(AntresolColors.BackgroundElevated)
                     .windowInsetsPadding(insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
             )
         }
@@ -289,8 +288,9 @@ private fun PositionBar(viewModel: BookReaderViewModel, stepButtons: Boolean, sa
         if (saveFailing) Text(stringResource(R.string.reader_not_saved), style = Antresol.typography.caption.copy(color = AntresolColors.Orange))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AntresolSpacing.s)) {
             if (stepButtons) GlassIconButton(MobileIcons.ChevronLeft, stringResource(R.string.reader_previous_page), { viewModel.turn(forward = false) })
-            Slider(
+            ScrubSlider(
                 value = dragged ?: at,
+                dragging = dragged != null,
                 onValueChange = {
                     dragged = it
                     onScrubbing(true)
@@ -300,11 +300,6 @@ private fun PositionBar(viewModel: BookReaderViewModel, stepButtons: Boolean, sa
                     dragged = null
                     onScrubbing(false)
                 },
-                colors = SliderDefaults.colors(
-                    thumbColor = AntresolColors.Label,
-                    activeTrackColor = AntresolColors.Label,
-                    inactiveTrackColor = AntresolColors.SliderTrack,
-                ),
                 modifier = Modifier.weight(1f).semantics {
                     contentDescription = position
                     stateDescription = counter

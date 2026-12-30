@@ -67,8 +67,9 @@ fun TimeSlider(
     // TalkBack reads the time instead of a percentage.
     val spoken = stringResource(R.string.time_slider_position, Durations.clock(shown), Durations.clock(durationMs))
     Column(modifier.fillMaxWidth()) {
-        Slider(
+        ScrubSlider(
             value = dragging ?: (positionMs.toFloat() / duration).coerceIn(0f, 1f),
+            dragging = dragging != null,
             onValueChange = {
                 if (dragging == null) onScrubbing(true)
                 dragging = it
@@ -79,31 +80,6 @@ fun TimeSlider(
                 onScrubbing(false)
             },
             enabled = durationMs > 0,
-            colors = SliderDefaults.colors(
-                thumbColor = AntresolColors.Label,
-                activeTrackColor = AntresolColors.Label,
-                inactiveTrackColor = AntresolColors.SliderTrack,
-                disabledThumbColor = AntresolColors.LabelTertiary,
-                disabledActiveTrackColor = AntresolColors.LabelTertiary,
-            ),
-            thumb = {
-                // The room is the same at rest and while dragged: the slider lays its track out by it.
-                Box(Modifier.size(TimeSliderThumb), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(if (dragging != null) TimeSliderThumb else 12.dp).background(AntresolColors.Label, CircleShape))
-                }
-            },
-            track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    modifier = Modifier.trackBeyond(TimeSliderRestThumbInset).height(4.dp).testTag("time-slider-track"),
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = AntresolColors.Label,
-                        inactiveTrackColor = AntresolColors.SliderTrack,
-                    ),
-                    thumbTrackGapSize = 0.dp,
-                    drawStopIndicator = null,
-                )
-            },
             modifier = Modifier.fillMaxWidth().height(28.dp).semantics { stateDescription = spoken }.testTag("time-slider"),
         )
         Row(Modifier.fillMaxWidth()) {
@@ -112,6 +88,51 @@ fun TimeSlider(
             if (durationMs > 0) Text("-" + Durations.clock((duration - shown).coerceAtLeast(0)), style = Antresol.typography.caption)
         }
     }
+}
+
+/** The thin white track with a round thumb, larger while [dragging]: a scale of 0 to 1 (a video, a song, a book). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScrubSlider(
+    value: Float,
+    dragging: Boolean,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        colors = SliderDefaults.colors(
+            thumbColor = AntresolColors.Label,
+            activeTrackColor = AntresolColors.Label,
+            inactiveTrackColor = AntresolColors.SliderTrack,
+            disabledThumbColor = AntresolColors.LabelTertiary,
+            disabledActiveTrackColor = AntresolColors.LabelTertiary,
+        ),
+        thumb = {
+            // The room is the same at rest and while dragged: the slider lays its track out by it.
+            Box(Modifier.size(TimeSliderThumb), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(if (dragging) TimeSliderThumb else 12.dp).background(AntresolColors.Label, CircleShape))
+            }
+        },
+        track = { state ->
+            SliderDefaults.Track(
+                sliderState = state,
+                modifier = Modifier.trackBeyond(TimeSliderRestThumbInset).height(4.dp).testTag("time-slider-track"),
+                colors = SliderDefaults.colors(
+                    activeTrackColor = AntresolColors.Label,
+                    inactiveTrackColor = AntresolColors.SliderTrack,
+                ),
+                thumbTrackGapSize = 0.dp,
+                drawStopIndicator = null,
+            )
+        },
+        modifier = modifier,
+    )
 }
 
 /** The thumb of [TimeSlider] while it is dragged. */

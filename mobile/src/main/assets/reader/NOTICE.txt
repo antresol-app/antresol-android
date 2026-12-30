@@ -1,6 +1,6 @@
 The book reader page in this folder is built from the Antresol server's repository:
   https://github.com/antresol-app/antresol.git
-  commit e05575baff2ab6eb59f66a318db1639072f26182
+  commit bab50fcf7e5771077400e3856fd1d547ab98b60c
   (vite build --config web/vite.reader-native.config.ts --minify false)
 
 Its own files (web/reader-native.html, web/src/reader/) are under the Mozilla Public License 2.0; their source form is

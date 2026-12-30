@@ -11,7 +11,7 @@
 # Without a path the repository is cloned. To move to a newer reader, change COMMIT, run the script and commit both.
 set -eu
 
-COMMIT=e05575baff2ab6eb59f66a318db1639072f26182
+COMMIT=bab50fcf7e5771077400e3856fd1d547ab98b60c
 REPO_URL=https://github.com/antresol-app/antresol.git
 
 root=$(cd "$(dirname "$0")/.." && pwd)

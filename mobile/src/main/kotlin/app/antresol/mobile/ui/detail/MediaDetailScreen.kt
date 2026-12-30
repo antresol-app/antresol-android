@@ -162,7 +162,7 @@ private fun MediaDetailContent(
     val familyKind = when (familyAction) {
         is BookAction.Listen -> FamilyKind.Audiobook
         is BookAction.ReadComic -> FamilyKind.Comic
-        is BookAction.ReadPdf -> FamilyKind.Book
+        is BookAction.ReadPdf, is BookAction.ReadBook -> FamilyKind.Book
         is BookAction.Unsupported, null -> null
     }
     if (familyKind != null) {
@@ -184,7 +184,9 @@ private fun MediaDetailContent(
                     when (familyKind) {
                         FamilyKind.Audiobook -> playback.playAudiobook(book, place.positionMs)
                         FamilyKind.Comic -> onRead(BookAction.ReadComic(place.itemId, resume = !place.next, fromStart = place.next))
-                        else -> onRead(BookAction.ReadPdf(place.itemId, resume = true))
+                        else -> onRead(
+                            if (familyAction is BookAction.ReadBook) BookAction.ReadBook(place.itemId, resume = true) else BookAction.ReadPdf(place.itemId, resume = true),
+                        )
                     }
                 }
             },
@@ -301,6 +303,7 @@ private fun RestartButton(action: BookAction?, book: BookDetail?, playback: Play
         is BookAction.Listen -> if (action.resume && book != null) R.string.detail_listen_from_start to { playback.playAudiobook(book, 0L) } else null
         is BookAction.ReadComic -> if (action.resume) R.string.detail_read_from_start to { onRead(action.copy(fromStart = true)) } else null
         is BookAction.ReadPdf -> if (action.resume) R.string.detail_read_from_start to { onRead(action.copy(fromStart = true)) } else null
+        is BookAction.ReadBook -> if (action.resume) R.string.detail_read_from_start to { onRead(action.copy(fromStart = true)) } else null
         is BookAction.Unsupported, null -> null
     } ?: return
     GlassIconButton(
@@ -450,8 +453,12 @@ private fun MediaActions(detail: MediaDetail, viewModel: MediaDetailViewModel, p
                             },
                             modifier = Modifier.testTag("book-listen"),
                         )
-                        is BookAction.ReadComic, is BookAction.ReadPdf -> {
-                            val resume = (action as? BookAction.ReadComic)?.resume ?: (action as BookAction.ReadPdf).resume
+                        is BookAction.ReadComic, is BookAction.ReadPdf, is BookAction.ReadBook -> {
+                            val resume = when (action) {
+                                is BookAction.ReadComic -> action.resume
+                                is BookAction.ReadPdf -> action.resume
+                                else -> (action as BookAction.ReadBook).resume
+                            }
                             PrimaryPillButton(
                                 text = stringResource(if (resume) R.string.detail_continue_reading else UiR.string.action_read),
                                 icon = MobileIcons.Book,

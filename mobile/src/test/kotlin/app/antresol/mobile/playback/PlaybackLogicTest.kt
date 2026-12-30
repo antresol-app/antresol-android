@@ -51,9 +51,20 @@ class PlaybackLogicTest {
     }
 
     @Test
-    fun booksOpenOnlyAsPdf() {
-        assertEquals(BookAction.ReadPdf(30, resume = false), BookAction.of(BookDetail(Card(30, Kind.BOOK), files = listOf(BookFile(5, "pdf")))))
-        assertEquals(BookAction.Unsupported("EPUB"), BookAction.of(BookDetail(Card(31, Kind.BOOK), files = listOf(BookFile(6, "epub")))))
-        assertNull(BookAction.of(BookDetail(Card(32, Kind.BOOK))))
+    fun aBookOpensTheFileTheServerNamesForReading() {
+        val epub = BookFile(6, "EPUB")
+        val pdf = BookFile(5, "PDF")
+        fun book(vararg files: BookFile, read: Long = 0, progress: BookProgress? = null) =
+            BookAction.of(BookDetail(Card(30, Kind.BOOK), files = files.toList(), readFileId = read, progress = progress))
+
+        assertEquals(BookAction.ReadPdf(30, resume = false), book(pdf))
+        assertEquals(BookAction.ReadBook(30, resume = false), book(epub))
+        assertEquals(BookAction.ReadBook(30, resume = false), book(pdf, epub, read = 6))
+        assertEquals(BookAction.ReadPdf(30, resume = false), book(pdf, epub, read = 5))
+        val halfway = BookProgress(fraction = 0.5, locator = "epubcfi(/6/8!/4/2)")
+        assertEquals(BookAction.ReadBook(30, resume = true), book(BookFile(7, "fb2"), progress = halfway))
+        assertEquals(BookAction.ReadBook(30, resume = false), book(BookFile(8, "AZW3")))
+        assertEquals(BookAction.Unsupported("DJVU"), book(BookFile(9, "djvu")))
+        assertNull(book())
     }
 }

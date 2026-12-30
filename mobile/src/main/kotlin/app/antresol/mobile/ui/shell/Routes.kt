@@ -74,6 +74,10 @@ data class ComicReaderRoute(val volumeId: Long, val fromStart: Boolean = false)
 @Serializable
 data class PdfReaderRoute(val bookId: Long, val fromStart: Boolean = false)
 
+/** The page reader for the EPUB, FB2, MOBI or AZW3 book [bookId] ([fromStart]: the start, not the saved place); full screen. */
+@Serializable
+data class BookReaderRoute(val bookId: Long, val fromStart: Boolean = false)
+
 /** The bottom bar tabs in display order; Search sits in its own round button next to the pill. */
 enum class NavTab(val route: Any, @StringRes val label: Int, val icon: ImageVector) {
     Home(HomeRoute, R.string.nav_home, MobileIcons.Home),

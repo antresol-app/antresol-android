@@ -26,7 +26,7 @@ class PdfCachePruneTest {
     fun underTheLimitNothingIsDeleted() {
         val a = pdf("s1", 1, 40, age = 30)
         val b = pdf("s1", 2, 40, age = 10)
-        prunePdfCache(tmp.root, keep = b, maxBytes = 100)
+        pruneBookCache(tmp.root, keep = b, maxBytes = 100)
         assertTrue(a.exists() && b.exists())
     }
 
@@ -36,7 +36,7 @@ class PdfCachePruneTest {
         val old = pdf("s2", 2, 40, age = 200)
         val recent = pdf("s1", 3, 40, age = 100)
         val opened = pdf("s2", 4, 40, age = 0)
-        prunePdfCache(tmp.root, keep = opened, maxBytes = 100)
+        pruneBookCache(tmp.root, keep = opened, maxBytes = 100)
         assertFalse(oldest.exists())
         assertFalse(old.exists())
         assertTrue(recent.exists() && opened.exists())
@@ -46,7 +46,7 @@ class PdfCachePruneTest {
     fun theBookBeingOpenedIsNeverDeletedEvenWhenItIsTheOldestOrTooBigAlone() {
         val big = pdf("s1", 1, 300, age = 500)
         val other = pdf("s1", 2, 40, age = 100)
-        prunePdfCache(tmp.root, keep = big, maxBytes = 100)
+        pruneBookCache(tmp.root, keep = big, maxBytes = 100)
         assertTrue(big.exists())
         assertFalse(other.exists())
     }
@@ -55,9 +55,9 @@ class PdfCachePruneTest {
     fun onlyFinishedPdfsCountAndAMissingFolderIsFine() {
         val partial = File(File(tmp.root, "s1").apply { mkdirs() }, "1-123.part").apply { writeBytes(ByteArray(500)) }
         val kept = pdf("s1", 2, 40, age = 0)
-        prunePdfCache(tmp.root, keep = kept, maxBytes = 100)
+        pruneBookCache(tmp.root, keep = kept, maxBytes = 100)
         assertTrue(partial.exists() && kept.exists())
-        prunePdfCache(File(tmp.root, "nothing"), keep = kept)
+        pruneBookCache(File(tmp.root, "nothing"), keep = kept)
         assertEquals(1, File(tmp.root, "s1").listFiles { f -> f.extension == "pdf" }!!.size)
     }
 }

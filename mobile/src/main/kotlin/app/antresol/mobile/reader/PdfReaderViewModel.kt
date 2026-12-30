@@ -14,14 +14,11 @@ import app.antresol.ui.LoadViewModel
 import app.antresol.ui.theme.AntresolColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
 
 /** An open PDF: page sizes in points and on-demand rendering (PdfRenderer allows one page at a time). */
@@ -149,27 +146,6 @@ internal fun pdfRenderSize(pageWidth: Int, pageHeight: Int, widthPx: Int, maxPix
     return width to (width * aspect).toInt().coerceAtLeast(1)
 }
 
-/** The most the cached PDFs of all servers take together; the least recently opened go first. */
-internal const val MAX_CACHED_PDF_BYTES = 500L * 1024 * 1024
-
-/**
- * Deletes the least recently opened PDFs under [books] (a folder per server) until the rest take at most
- * [maxBytes]. A copy counts as opened when its modified time was set (on download and on every open). [keep],
- * the book being opened, is never deleted. A file that cannot be deleted is left; nothing here may fail the reader.
- */
-internal fun prunePdfCache(books: File, keep: File, maxBytes: Long = MAX_CACHED_PDF_BYTES) {
-    runCatching {
-        val pdfs = books.walkTopDown().filter { it.isFile && it.extension == "pdf" }.sortedBy { it.lastModified() }.toList()
-        var total = pdfs.sumOf { it.length() }
-        for (file in pdfs) {
-            if (total <= maxBytes) break
-            if (file == keep) continue
-            val size = file.length()
-            if (file.delete()) total -= size
-        }
-    }
-}
-
 /** A book ready to read in the PDF reader. */
 data class PdfBook(val bookId: Long, val title: String, val document: PdfDocument, val startPage: Int)
 
@@ -214,9 +190,9 @@ class PdfReaderViewModel(
         private suspend fun read(client: AntresolClient, dir: File, bookId: Long, fromStart: Boolean, openPdf: (File) -> PdfDocument): PdfBook {
             val book = client.book(bookId)
             val pdf = book.files.firstOrNull { it.format.equals("PDF", ignoreCase = true) } ?: throw NothingToReadException()
-            val serverDir = File(dir, serverFolder(client.baseUrl))
+            val serverDir = serverBooks(dir, client.baseUrl)
             val document = openCached(client, serverDir, pdf.id, pdf.size, openPdf)
-            withContext(Dispatchers.IO) { prunePdfCache(dir, keep = File(serverDir, "${pdf.id}.pdf")) }
+            withContext(Dispatchers.IO) { pruneBookCache(dir, keep = File(serverDir, "${pdf.id}.pdf")) }
             val progress = book.progress
             return PdfBook(
                 bookId = bookId,
@@ -226,10 +202,6 @@ class PdfReaderViewModel(
             )
         }
 
-        /** File ids are per server: each server gets its own cache folder. */
-        private fun serverFolder(baseUrl: String): String =
-            MessageDigest.getInstance("SHA-1").digest(baseUrl.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
-
         /**
          * Opens the cached copy of [fileId], downloading it when missing, of another size than the
          * server reports (the file was replaced), or unreadable (a corrupt copy is fetched again once).
@@ -237,7 +209,7 @@ class PdfReaderViewModel(
         private suspend fun openCached(client: AntresolClient, dir: File, fileId: Long, size: Long, openPdf: (File) -> PdfDocument): PdfDocument {
             val target = File(dir, "$fileId.pdf")
             val cached = withContext(Dispatchers.IO) {
-                target.takeIf { it.length() > 0 && (size <= 0 || it.length() == size) }?.let { file ->
+                target.takeIf { isCached(it, size) }?.let { file ->
                     runCatching { openPdf(file) }.getOrElse {
                         file.delete()
                         null
@@ -245,25 +217,8 @@ class PdfReaderViewModel(
                 }
             }
             if (cached != null) return cached
-            download(client, fileId, dir, target)
+            downloadBook(client, fileId, target)
             return withContext(Dispatchers.IO) { openPdf(target) }
-        }
-
-        /** Downloads into a temporary file of its own, then moves it into place; a partial download never replaces a good copy. */
-        private suspend fun download(client: AntresolClient, fileId: Long, dir: File, target: File) {
-            val partial = withContext(Dispatchers.IO) {
-                dir.mkdirs()
-                File.createTempFile("pdf-$fileId-", ".part", dir) // a prefix under three letters is refused
-            }
-            try {
-                client.download(fileId, partial)
-                withContext(Dispatchers.IO) {
-                    target.delete()
-                    if (!partial.renameTo(target)) throw IOException("Could not store the book")
-                }
-            } finally {
-                withContext(NonCancellable + Dispatchers.IO) { partial.delete() }
-            }
         }
     }
 }

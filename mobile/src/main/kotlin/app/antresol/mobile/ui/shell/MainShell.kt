@@ -56,6 +56,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -88,10 +89,13 @@ import app.antresol.mobile.MainActivity
 import app.antresol.mobile.R as MobileR
 import app.antresol.mobile.player.LivePlayerActivity
 import app.antresol.mobile.player.VideoPlayerActivity
+import app.antresol.mobile.reader.BookReaderScreen
+import app.antresol.mobile.reader.BookReaderViewModel
 import app.antresol.mobile.reader.ComicReaderScreen
 import app.antresol.mobile.reader.ComicReaderViewModel
 import app.antresol.mobile.reader.PdfReaderScreen
 import app.antresol.mobile.reader.PdfReaderViewModel
+import app.antresol.mobile.reader.ReaderSettings
 import app.antresol.mobile.settings.AppSettings
 import app.antresol.ui.LoadViewModel
 import app.antresol.ui.cache.CacheModel
@@ -284,6 +288,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
         when (action) {
             is BookAction.ReadComic -> navController.navigate(ComicReaderRoute(action.volumeId, action.fromStart))
             is BookAction.ReadPdf -> navController.navigate(PdfReaderRoute(action.bookId, action.fromStart))
+            is BookAction.ReadBook -> navController.navigate(BookReaderRoute(action.bookId, action.fromStart))
             else -> Unit
         }
     }
@@ -304,7 +309,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         playback.resumeAudiobook(book, Resume.audiobookStartMs(book.progress, book.durationMs))
                         showNowPlaying = true
                     }
-                    is BookAction.ReadComic, is BookAction.ReadPdf -> read(action)
+                    is BookAction.ReadComic, is BookAction.ReadPdf, is BookAction.ReadBook -> read(action)
                     is BookAction.Unsupported, null -> open(card)
                 }
             }
@@ -316,7 +321,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
     val back: () -> Unit = { navController.popBackStack() }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val fullScreen = backStack?.destination?.let { it.hasRoute(ComicReaderRoute::class) || it.hasRoute(PdfReaderRoute::class) } == true
+    val fullScreen = backStack?.destination?.let { it.hasRoute(ComicReaderRoute::class) || it.hasRoute(PdfReaderRoute::class) || it.hasRoute(BookReaderRoute::class) } == true
     val miniPlayerSpace = if (playback.current != null) MiniPlayerSpace else 0.dp
     val user = state.user
     CompositionLocalProvider(
@@ -503,6 +508,19 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                         PdfReaderScreen(
                             viewModel = viewModel {
                                 PdfReaderViewModel(client.pinned(), app.appScope, app.pendingWrites, context.cacheDir, route.bookId, route.fromStart)
+                            },
+                            onBack = back,
+                        )
+                    }
+                    // Not [padded]: the page's colour reaches the screen's edges, and the reader keeps clear of them itself.
+                    composable<BookReaderRoute> { entry ->
+                        val route = entry.toRoute<BookReaderRoute>()
+                        BookReaderScreen(
+                            viewModel = viewModel {
+                                BookReaderViewModel(
+                                    client.pinned(), app.appScope, app.pendingWrites, context.cacheDir, route.bookId, route.fromStart,
+                                    saved = createSavedStateHandle(), settings = ReaderSettings(context),
+                                )
                             },
                             onBack = back,
                         )

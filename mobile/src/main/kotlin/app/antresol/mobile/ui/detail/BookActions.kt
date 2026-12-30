@@ -3,6 +3,7 @@ package app.antresol.mobile.ui.detail
 import app.antresol.core.model.BookDetail
 import app.antresol.core.model.Kind
 import app.antresol.core.playback.Resume
+import app.antresol.core.reading.TEXT_BOOK_FORMATS
 
 /** The main button of a book, audiobook or comic page. */
 sealed interface BookAction {
@@ -15,7 +16,10 @@ sealed interface BookAction {
     /** Open book [bookId] in the PDF reader. */
     data class ReadPdf(val bookId: Long, val resume: Boolean, val fromStart: Boolean = false) : BookAction
 
-    /** A book in a format the app cannot open yet (EPUB, FB2…). */
+    /** Open book [bookId] (EPUB, FB2, MOBI, AZW3) in the page reader. */
+    data class ReadBook(val bookId: Long, val resume: Boolean, val fromStart: Boolean = false) : BookAction
+
+    /** A book in a format the app cannot open (DJVU…). */
     data class Unsupported(val format: String) : BookAction
 
     companion object {
@@ -37,8 +41,13 @@ sealed interface BookAction {
                 next?.let { ReadComic(it.id, resume = reading != null) }
             }
             Kind.BOOK -> {
+                // The server names the file the apps read, so that they all keep one place in it.
+                val named = book.files.firstOrNull { it.id == book.readFileId }
+                val text = (named ?: book.files.firstOrNull { it.format.uppercase() in TEXT_BOOK_FORMATS })
+                    ?.takeIf { it.format.uppercase() in TEXT_BOOK_FORMATS }
                 val pdf = book.files.firstOrNull { it.format.equals("PDF", ignoreCase = true) }
                 when {
+                    text != null -> ReadBook(book.card.id, resume = book.progress.inProgress())
                     pdf != null -> ReadPdf(book.card.id, resume = book.progress.inProgress())
                     book.files.isNotEmpty() -> Unsupported(book.files.first().format.uppercase())
                     else -> null

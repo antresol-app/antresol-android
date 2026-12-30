@@ -27,6 +27,17 @@ object AntresolGradients {
 
     val avatarIds: List<String> = avatars.keys.toList()
 
+    /**
+     * The colours of Search's section tiles (the web app's `--tile-*`): a white bold title sits on them, so every
+     * colour holds 3:1 against white — no orange, yellow, green, teal or cyan (1.4–2.1:1).
+     */
+    val tileMovies = Color(0xFFFF375F) to Color(0xFFFF453A)
+    val tileSeries = avatars.getValue("grad-1")
+    val tileMusic = avatars.getValue("grad-6")
+    val tileBooks = Color(0xFF0A84FF) to Color(0xFF5E5CE6)
+    val tileAudiobooks = AntresolColors.BrandStart to AntresolColors.BrandEnd
+    val tileComics = avatars.getValue("grad-8")
+
     fun avatarColors(avatar: String?): Pair<Color, Color> = avatars[avatar] ?: avatars.getValue("grad-8")
 
     fun avatar(avatar: String?): Brush = avatarColors(avatar).let { (from, to) -> cssLinearGradient(145f, from, to) }

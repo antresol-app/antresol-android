@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -438,7 +439,7 @@ private fun SongResults(songs: List<Track>, onPlay: (index: Int) -> Unit, onOpen
 private data class BrowseTile(
     @StringRes val label: Int,
     val icon: ImageVector,
-    val gradient: String,
+    val colors: Pair<Color, Color>,
     val onClick: () -> Unit,
 )
 
@@ -448,12 +449,12 @@ private fun BrowseTiles(onTab: (NavTab) -> Unit, onGrid: OpenGrid) {
     val audiobooks = stringResource(R.string.books_audiobooks)
     val comics = stringResource(R.string.books_comics)
     val tiles = listOf(
-        BrowseTile(UiR.string.nav_movies, MobileIcons.Film, "grad-3") { onTab(NavTab.Movies) },
-        BrowseTile(UiR.string.nav_tv_shows, MobileIcons.Tv, "grad-1") { onTab(NavTab.Shows) },
-        BrowseTile(UiR.string.nav_music, MobileIcons.Music, "grad-6") { onTab(NavTab.Music) },
-        BrowseTile(UiR.string.nav_books, MobileIcons.Book, "grad-5") { onTab(NavTab.Books) },
-        BrowseTile(R.string.books_audiobooks, MobileIcons.Headphones, "grad-4") { onGrid(GridSource.Books(Kind.AUDIOBOOK), audiobooks) },
-        BrowseTile(R.string.books_comics, MobileIcons.Book, "grad-7") { onGrid(GridSource.Books(Kind.COMIC), comics) },
+        BrowseTile(UiR.string.nav_movies, MobileIcons.Film, AntresolGradients.tileMovies) { onTab(NavTab.Movies) },
+        BrowseTile(UiR.string.nav_tv_shows, MobileIcons.Tv, AntresolGradients.tileSeries) { onTab(NavTab.Shows) },
+        BrowseTile(UiR.string.nav_music, MobileIcons.Music, AntresolGradients.tileMusic) { onTab(NavTab.Music) },
+        BrowseTile(UiR.string.nav_books, MobileIcons.Book, AntresolGradients.tileBooks) { onTab(NavTab.Books) },
+        BrowseTile(R.string.books_audiobooks, MobileIcons.Headphones, AntresolGradients.tileAudiobooks) { onGrid(GridSource.Books(Kind.AUDIOBOOK), audiobooks) },
+        BrowseTile(R.string.books_comics, MobileIcons.Book, AntresolGradients.tileComics) { onGrid(GridSource.Books(Kind.COMIC), comics) },
     )
     val columns = if (LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
     Column(Modifier.padding(top = AntresolSpacing.m)) {
@@ -501,12 +502,12 @@ private fun BrowseTileView(tile: BrowseTile, style: TextStyle, modifier: Modifie
         modifier = modifier
             .heightIn(min = 112.dp)
             .clip(AntresolShapes.card)
-            .background(AntresolGradients.avatar(tile.gradient))
+            .background(AntresolGradients.cssLinearGradient(145f, tile.colors.first, tile.colors.second))
             .focusClickable(AntresolShapes.card, onClick = tile.onClick)
             .padding(AntresolSpacing.l),
         verticalArrangement = Arrangement.spacedBy(AntresolSpacing.s, Alignment.Bottom),
     ) {
-        Text(stringResource(tile.label), style = style, maxLines = 2)
-        Icon(tile.icon, contentDescription = null, tint = AntresolColors.Label, modifier = Modifier.size(20.dp).testTag("browse-icon"))
+        Text(stringResource(tile.label), style = style, color = AntresolColors.OnMedia, maxLines = 2)
+        Icon(tile.icon, contentDescription = null, tint = AntresolColors.OnMedia, modifier = Modifier.size(20.dp).testTag("browse-icon"))
     }
 }

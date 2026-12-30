@@ -304,7 +304,7 @@ private fun BrowseRow(focus: FocusMemory, onBrowse: (BrowseTarget) -> Unit) {
 
 @Composable
 private fun BrowseTile(target: BrowseTarget, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val (from, to) = AntresolGradients.avatarColors(target.gradient)
+    val (from, to) = target.colors
     Surface(
         onClick = onClick,
         modifier = modifier.size(width = 176.dp, height = 112.dp),
@@ -342,12 +342,12 @@ private val BrowseTarget.icon: ImageVector
         BrowseTarget.Music -> TvIcons.MusicNote
     }
 
-/** Gradient presets in the design's order: red, violet, pink. */
-private val BrowseTarget.gradient: String
+/** The same colours as the phone's tiles: red, violet, pink. */
+private val BrowseTarget.colors: Pair<Color, Color>
     get() = when (this) {
-        BrowseTarget.Movies -> "grad-3"
-        BrowseTarget.Shows -> "grad-1"
-        BrowseTarget.Music -> "grad-6"
+        BrowseTarget.Movies -> AntresolGradients.tileMovies
+        BrowseTarget.Shows -> AntresolGradients.tileSeries
+        BrowseTarget.Music -> AntresolGradients.tileMusic
     }
 
 private val FIELD_WIDTH = 720.dp

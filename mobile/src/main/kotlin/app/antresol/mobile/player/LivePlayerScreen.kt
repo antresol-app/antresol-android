@@ -51,6 +51,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -220,8 +222,11 @@ fun LivePlayerScreen(
     val density = LocalDensity.current
     // The list under the portrait picture; anew after the full screen, on its current channel.
     val below = remember(fullscreen) { LazyListState() }
-    // While the programme under the picture is in view, the picture's controls do not show it a second time.
-    val detailsBelow by remember(below) { derivedStateOf { !fullscreen && below.firstVisibleItemIndex == 0 } }
+    // While «LIVE» or the progress under the picture is in view, the picture's controls do not show it a second time.
+    // Each row is looked at by itself: their item also holds the list's title, which outlives them in a scroll.
+    val places = remember(below) { LiveBelowPlaces() }
+    val markBelow by remember(places) { derivedStateOf { !fullscreen && below.firstVisibleItemIndex == 0 && places.mark > places.listTop } }
+    val progressBelow by remember(places) { derivedStateOf { !fullscreen && below.firstVisibleItemIndex == 0 && places.progress > places.listTop } }
 
     // Outside the Column's scope, so the overlays inside are the Box's (not ColumnScope's) AnimatedVisibility.
     val picture: @Composable (Modifier) -> Unit = { size ->
@@ -274,7 +279,8 @@ fun LivePlayerScreen(
                         quality = canQuality,
                         channels = state.listed.size > 1,
                         pictureInPicture = canPictureInPicture,
-                        programme = !detailsBelow,
+                        mark = !markBelow,
+                        progress = !progressBelow,
                     ),
                     onClose = onExit,
                     onTracks = { tracks = true; touches++ },
@@ -327,6 +333,7 @@ fun LivePlayerScreen(
                 modifier = Modifier.weight(1f),
                 listState = below,
                 path = viewModel.playbackPath,
+                places = places,
             )
         }
     }
@@ -371,8 +378,10 @@ internal data class LiveControlsUi(
     /** «Качество» is offered (always on our channels; on an external one when its stream has several variants). */
     val quality: Boolean = false,
     val pictureInPicture: Boolean,
-    /** «LIVE» and the programme's times on the picture (not while the page under it says the same). */
-    val programme: Boolean = true,
+    /** «LIVE» or «К эфиру» on the picture (not while the page under it says the same). */
+    val mark: Boolean = true,
+    /** The programme's times on the picture (likewise). */
+    val progress: Boolean = true,
 )
 
 /**
@@ -455,8 +464,8 @@ internal fun LiveControls(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (ui.programme) {
-                LiveEdgeMark(ui.behindLive, onGoLive)
+            if (ui.mark) LiveEdgeMark(ui.behindLive, onGoLive)
+            if (ui.progress) {
                 ProgrammeTimes(state, Modifier.weight(1f).testTag("live-progress"))
             } else {
                 Spacer(Modifier.weight(1f))
@@ -510,6 +519,15 @@ internal fun LiveEdgeMark(behindLive: Boolean, onGoLive: () -> Unit) {
     }
 }
 
+/** Where the page under the portrait picture starts, and the middles of its «LIVE» and its progress (window px). */
+internal class LiveBelowPlaces {
+    var listTop by mutableFloatStateOf(0f)
+    var mark by mutableFloatStateOf(Float.MAX_VALUE)
+    var progress by mutableFloatStateOf(Float.MAX_VALUE)
+}
+
+private fun Modifier.onMiddle(at: (Float) -> Unit) = onGloballyPositioned { at(it.positionInRoot().y + it.size.height / 2f) }
+
 /**
  * Under the picture in portrait, one scrolling column: the channel and the programme on air
  * ([LiveDetails]), then the list's channels with the one on highlighted (scrolled into view).
@@ -525,6 +543,7 @@ internal fun LiveBelow(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     path: app.antresol.core.channels.LivePlaybackPath? = null,
+    places: LiveBelowPlaces = remember { LiveBelowPlaces() },
 ) {
     val nowMs = rememberNowMs()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -535,11 +554,13 @@ internal fun LiveBelow(
     CompositionLocalProvider(app.antresol.ui.channels.LocalReserveChannelLogo provides true) {
         LazyColumn(
             state = listState,
-            modifier = modifier.fillMaxWidth().background(AntresolColors.Background).testTag("live-below"),
+            modifier = modifier.fillMaxWidth().background(AntresolColors.Background)
+                .onGloballyPositioned { places.listTop = it.positionInRoot().y }
+                .testTag("live-below"),
             contentPadding = PaddingValues(bottom = bottom + 16.dp),
         ) {
             item(key = "details") {
-                LiveDetails(state, behindLive, onGoLive, onFavorite, Modifier.padding(horizontal = 20.dp, vertical = 14.dp), path)
+                LiveDetails(state, behindLive, onGoLive, onFavorite, Modifier.padding(horizontal = 20.dp, vertical = 14.dp), path, places)
                 Box(Modifier.fillMaxWidth().height(1.dp).background(AntresolColors.Hairline))
                 if (guide.channels.size > 1) {
                     Text(
@@ -570,6 +591,7 @@ internal fun LiveDetails(
     onFavorite: () -> Unit,
     modifier: Modifier = Modifier,
     path: app.antresol.core.channels.LivePlaybackPath? = null,
+    places: LiveBelowPlaces? = null,
 ) {
     val context = LocalContext.current
     val urls = app.antresol.mobile.ui.LocalMediaUrls.current
@@ -588,7 +610,7 @@ internal fun LiveDetails(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                LiveEdgeMark(behindLive, onGoLive)
+                Box(Modifier.onMiddle { places?.mark = it }) { LiveEdgeMark(behindLive, onGoLive) }
                 RoundIconButton(
                     if (channel.favorite) AntresolIcons.StarFilled else AntresolIcons.Star,
                     stringResource(if (channel.favorite) R.string.tv_favorite_remove else R.string.tv_favorite_add),
@@ -602,7 +624,7 @@ internal fun LiveDetails(
         if (onAir != null && onAir.subtitle.isNotBlank()) {
             Text(onAir.subtitle, style = Antresol.typography.body.copy(color = AntresolColors.LabelSecondary), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (onAir != null) ProgrammeTimes(state, Modifier.padding(top = 6.dp).fillMaxWidth())
+        if (onAir != null) ProgrammeTimes(state, Modifier.padding(top = 6.dp).fillMaxWidth().onMiddle { places?.progress = it })
         if (next != null) {
             Text(
                 stringResource(R.string.tv_next_short, programClock(context, next.start), Channels.programLine(next)),

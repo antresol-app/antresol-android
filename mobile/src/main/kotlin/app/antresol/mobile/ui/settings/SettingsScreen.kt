@@ -6,6 +6,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -139,6 +141,9 @@ class SettingsViewModel(private val client: AntresolClient) : LoadViewModel<Serv
     }
 }
 
+/** The content width of the settings: a group of rows is never wider. */
+private val ContentWidth = 720.dp
+
 /**
  * Settings: the profile (switch, sign out), the server (address, version, change), playback
  * preferences (video quality, autoplay), the app language, this profile's devices and the version.
@@ -174,10 +179,13 @@ fun SettingsScreen(
     val snackbar = remember { SnackbarHostState() }
     NoticeSnackbar(viewModel.notice, snackbar, viewModel::consumeNotice)
     val bottom = LocalBottomBarPadding.current
-    Box(Modifier.fillMaxSize().background(AntresolColors.Background)) {
+    // A tablet's page is one column in the middle of the window (the margins scroll it too); a phone's fills it.
+    val tablet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    BoxWithConstraints(Modifier.fillMaxSize().background(AntresolColors.Background)) {
+        val side = if (tablet) ((maxWidth - ContentWidth - PageGutter * 2) / 2).coerceAtLeast(0.dp) else 0.dp
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag("settings"),
-            contentPadding = PaddingValues(bottom = bottom.calculateBottomPadding() + 24.dp),
+            contentPadding = PaddingValues(start = side, end = side, bottom = bottom.calculateBottomPadding() + 24.dp),
         ) {
             item("top") {
                 BackBar(onBack)
@@ -364,7 +372,7 @@ private fun LazyListScope.group(content: @Composable () -> Unit) {
         Column(
             Modifier
                 .padding(horizontal = PageGutter)
-                .widthIn(max = 720.dp)
+                .widthIn(max = ContentWidth)
                 .fillMaxWidth()
                 .background(AntresolColors.BackgroundElevated, AntresolShapes.card),
         ) { content() }

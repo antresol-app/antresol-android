@@ -5,6 +5,7 @@
     scripts/fake-server.py --addons --cards
     scripts/fake-server.py --addons --offers --catalog [--lang ru] [--long-titles]
     scripts/fake-server.py --addons --long-season 12
+    scripts/fake-server.py --books [--lang ru]
 
 It answers what test-fixtures' FakeServer answers (passwordless profiles, one with a photo, home, grids, a film and
 a series page, trailers) with the same JSON, plus live channels and the programme guide. In an
@@ -58,6 +59,11 @@ its page are a long Russian one. With --catalog (and --addons) the addon has a c
 30 titles a page with an empty page after the first («Documentary»: a title in every third page); a title opens the page of the film off the library, the second one has
 no TMDB title and opens the way's steps.
 
+With --books the library has two small books made here, an EPUB and an FB2, on the Books tab and in Home's Continue
+Watching: `GET /api/books/{id}` with the place saved, `GET /api/stream/{fileId}` (only with the sign-in's token in the
+Authorization header) and `PUT /api/progress/{id}`, which is kept for the run and printed. The EPUB's first chapter tries
+to run scripts and to load a remote picture: a reader that lets it says «SCRIPT RAN» or shows an error.
+
 With --long-season N the first season of «The Test Show» has N episodes (a row longer than the screen).
 
 With --requests the server has kids' requests open («Попросить»): a kid profile (--kid) searches the catalogue
@@ -80,6 +86,7 @@ Daria at 1:12:40 (the prompt has «Resume», two rows and «From Beginning»); �
 profile is at 8:20, Sam at 20:00, and Daria is in the fourth episode at 12:40 (her row names it: «S1 E4»).
 """
 import argparse
+import io
 import json
 import math
 import re
@@ -87,6 +94,7 @@ import struct
 import sys
 import time
 import threading
+import zipfile
 import zlib
 from array import array
 from datetime import datetime, timedelta, timezone
@@ -213,6 +221,8 @@ def tracked_cards():
 def home():
     # Another history has another Continue Watching: what this device watched on its own.
     resume = [movie_card(MOVIE + 10, progress=0.6)] if history["current"] else [episode_card(EPISODES[1], 1, 2, progress=0.4), movie_card(MOVIE, progress=0.3)]
+    if books_state["on"]:
+        resume = [book_card(EPUB_BOOK)] + resume
     return {"hero": [series_card()], "shelves": [
         {"id": "continue", "title": "Continue Watching", "cards": resume},
         {"id": "tracked-new", "title": "New Releases", "cards": tracked_cards()},
@@ -884,6 +894,101 @@ def kid_requests_answer(command, path, query, body, kid):
 IMAGE_CACHE = [("Cache-Control", "private, max-age=604800")]
 
 
+# --books: the two books and the places saved in them (item id -> {locator, fraction}).
+books_state = {"on": False, "progress": {}}
+EPUB_BOOK, FB2_BOOK = 900, 901
+SENTENCES = {
+    "en": ["The keeper climbed the iron stairs before the light failed.", "Below him the sea turned from slate to ink.",
+           "He trimmed the wick and wiped the glass with an old linen cloth.", "Far out a small boat showed a single yellow lamp.",
+           "Nobody had warned him how loud the silence could be at night.", "In the logbook he wrote the hour, the wind and the tide.",
+           "By morning the gulls were arguing over the weed on the rocks."],
+    "ru": ["Смотритель поднялся по железной лестнице, пока не стемнело.", "Внизу море из серого становилось чернильным.",
+           "Он поправил фитиль и протёр стекло старой льняной тряпкой.", "Далеко в море маленькая лодка зажгла жёлтый фонарь.",
+           "Никто не предупредил его, какой громкой бывает ночная тишина.", "В журнал он записал час, ветер и прилив.",
+           "К утру чайки уже спорили из-за водорослей на камнях."],
+}
+CHAPTERS = {"en": ["The Lamp", "The Storm", "The Letter"], "ru": ["Фонарь", "Шторм", "Письмо"]}
+# What a hostile book could try; none of it may do anything.
+HOSTILE = (
+    '<script>document.body.textContent="SCRIPT RAN";parent.webkit.messageHandlers.vault.postMessage({type:"error",message:"script"})</script>'
+    '<img src="x-missing.png" alt="" onerror="document.body.textContent=\'SCRIPT RAN\'"/>'
+    '<img src="https://example.com/tracking-pixel.png" alt=""/>'
+    '<p><a href="https://example.com/about">A link out of the book</a></p>'
+)
+
+
+def paragraphs(lang, chapter, count=24):
+    lines = SENTENCES[lang]
+    return "".join("<p>" + " ".join(lines[(chapter * 3 + p * 2 + i) % len(lines)] for i in range(3 + p % 3)) + "</p>" for p in range(count))
+
+
+def epub():
+    xhtml = ('<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
+             "<head><title>{title}</title></head><body>{body}</body></html>")
+    names = [f"chapter{n}.xhtml" for n in range(1, len(CHAPTERS["en"]) + 1)]
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                   '<rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        items = "".join(f'<item id="c{n}" href="{name}" media-type="application/xhtml+xml" properties="scripted"/>' for n, name in enumerate(names))
+        refs = "".join(f'<itemref idref="c{n}"/>' for n in range(len(names)))
+        z.writestr("book.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">'
+                   '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:fake:900</dc:identifier>'
+                   "<dc:title>The Lighthouse Keeper</dc:title><dc:language>en</dc:language></metadata>"
+                   f'<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>{items}</manifest>'
+                   f"<spine>{refs}</spine></package>")
+        links = "".join(f'<li><a href="{name}">{title}</a></li>' for name, title in zip(names, CHAPTERS["en"]))
+        z.writestr("nav.xhtml", xhtml.format(title="Contents", body=f'<nav epub:type="toc"><ol>{links}</ol></nav>'))
+        for n, (name, title) in enumerate(zip(names, CHAPTERS["en"])):
+            z.writestr(name, xhtml.format(title=title, body=f"<h1>{title}</h1>{HOSTILE if n == 0 else ''}{paragraphs('en', n)}"))
+    return out.getvalue()
+
+
+def fb2():
+    sections = "".join(f"<section><title><p>{title}</p></title>{paragraphs('ru', n)}</section>" for n, title in enumerate(CHAPTERS["ru"]))
+    return ('<?xml version="1.0" encoding="utf-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" '
+            'xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><book-title>Маяк на острове</book-title>'
+            "<lang>ru</lang></title-info></description><body>" + sections + "</body></FictionBook>").encode()
+
+
+BOOKS = {EPUB_BOOK: ("The Lighthouse Keeper", "Nora Vale", 9001, "EPUB", epub), FB2_BOOK: ("Маяк на острове", "Нора Вейл", 9011, "FB2", fb2)}
+
+
+def book_card(i):
+    title, author, *_ = BOOKS[i]
+    fraction = books_state["progress"].get(i, {}).get("fraction", 0)
+    return {"id": i, "kind": "book", "title": title, "subtitle": author, "poster": "", "progress": fraction}
+
+
+def books_answer(handler, command, path, body):
+    """The --books routes: (status, body, content type) or None."""
+    if path == "/api/books/home":
+        return 200, {"shelves": [{"id": "recent", "title": "Recently Added", "cards": [book_card(i) for i in BOOKS]}]}, "application/json"
+    if path == "/api/books":
+        return 200, {"items": [book_card(i) for i in BOOKS], "total": len(BOOKS)}, "application/json"
+    if (match := re.fullmatch(r"/api/books/(\d+)", path)) and int(match[1]) in BOOKS:
+        i = int(match[1])
+        _, author, file_id, kind, make = BOOKS[i]
+        saved = books_state["progress"].get(i)
+        return 200, {"card": book_card(i), "kind": "book", "authors": [author], "readFileId": file_id,
+                     "files": [{"id": file_id, "format": kind, "size": len(make())}], "want": False,
+                     "progress": {**saved, "finished": False} if saved else None}, "application/json"
+    if match := re.fullmatch(r"/api/stream/(\d+)", path):
+        if handler.headers.get("Authorization") != "Bearer test-device-token" or "?" in handler.path:
+            print(f"books: REFUSED {handler.path}", flush=True)
+            return 401, {"error": "unauthorized"}, "application/json"
+        for _, _, file_id, _, make in BOOKS.values():
+            if file_id == int(match[1]):
+                print(f"books: file {file_id} sent", flush=True)
+                return 200, make(), "application/octet-stream"
+    if command == "PUT" and (match := re.fullmatch(r"/api/progress/(\d+)", path)) and int(match[1]) in BOOKS:
+        books_state["progress"][int(match[1])] = {"locator": body.get("locator", ""), "fraction": body.get("fraction", 0)}
+        print(f"books: progress {match[1]} {json.dumps(body)}", flush=True)
+        return 204, b"", "application/json"
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     embed_key = "aqz-KE-bpKQ"
@@ -927,6 +1032,8 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         body = json.loads(raw) if raw.strip() else {}
         kid = ME["isKid"]
+        if books_state["on"] and (reply := books_answer(self, self.command, path, body)) is not None:
+            return self.send(*reply)
         if requests_state["on"] and (reply := kid_requests_answer(self.command, path, query, body, kid)) is not None:
             return self.send(*reply)
         if addon["on"] and not kid and (reply := addon_answer(self.command, path, query, body)) is not None:
@@ -1039,6 +1146,7 @@ if __name__ == "__main__":
     args.add_argument("--requests", action="store_true", help="kids' requests are open (see above): with --kid the profile asks, without it answers")
     args.add_argument("--family", action="store_true", help="other profiles have places in the library's titles («Семья»; see above)")
     args.add_argument("--resume-family", action="store_true", help="the places of the TV player's start prompt (implies --family; see above)")
+    args.add_argument("--books", action="store_true", help="the library has a small EPUB and FB2 to read (see above)")
     args.add_argument("--lyrics", action="store_true", help="the first two tracks have lyrics (synced, with empty and instrumental lines; plain, with blank lines)")
     args.add_argument("--long-titles", action="store_true", help="the first track's title is too long for one line")
     args.add_argument("--lang", choices=["ru", "en"], default="", help="the profile's interface language (default: none chosen, English)")
@@ -1046,6 +1154,7 @@ if __name__ == "__main__":
     ui_language[0] = options.lang
     music_options.update(lyrics=options.lyrics, long_titles=options.long_titles)
     ME["isKid"] = options.kid
+    books_state["on"] = options.books
     requests_state["on"] = options.requests
     family_state["on"] = options.family or options.resume_family
     family_state["resume"] = options.resume_family

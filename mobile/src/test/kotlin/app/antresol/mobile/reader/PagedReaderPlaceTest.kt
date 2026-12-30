@@ -3,9 +3,6 @@ package app.antresol.mobile.reader
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -157,7 +154,8 @@ class PagedReaderPlaceTest {
     @Test
     fun aComicMadeAgainAfterItsProcessWasKilledOpensAtTheServersPage() {
         val restoration = StateRestorationTester(compose)
-        var reader by mutableStateOf(comic())
+        // Not observed: the screen's state is saved first, with the old reader on it.
+        var reader = comic()
         restoration.setContent { AntresolTheme { ComicReaderScreen(reader, onBack = {}, onOpenVolume = {}) } }
         waitUntil { reader.place.page == 2 }
         settle()
@@ -197,7 +195,8 @@ class PagedReaderPlaceTest {
     @Test
     fun aPdfMadeAgainAfterItsProcessWasKilledOpensAtTheServersPage() {
         val restoration = StateRestorationTester(compose)
-        var reader by mutableStateOf(pdf())
+        // Not observed: the screen's state is saved first, with the old reader on it.
+        var reader = pdf()
         restoration.setContent { AntresolTheme { PdfReaderScreen(reader, onBack = {}) } }
         waitUntil { reader.place.page == 2 }
         settle()

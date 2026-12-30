@@ -454,6 +454,9 @@ open class VideoPlayerViewModel(
 
     /** Where the player stood on the last return from the background: not news to the server, see [PlaybackReporter.standing]. */
     private var standingMs: Long? = null
+
+    /** The reporter that was to write [standingMs]. */
+    private var standingBy: PlaybackReporter? = null
     private var recoveries = 0
     private var released = false
     private var startJob: Job? = null
@@ -857,7 +860,7 @@ open class VideoPlayerViewModel(
             isPlaying = { !released && player.isPlaying },
             onSessionLost = ::onSessionLost,
         ).also {
-            standingMs?.let(it::standing)
+            if (standingBy?.unsaved != true) standingMs?.let(it::standing)
             it.start(opened.session)
         }
         preselectSubtitle(opened)
@@ -1105,7 +1108,7 @@ open class VideoPlayerViewModel(
             isPlaying = { !released && player.isPlaying },
             timing = PlaybackTiming(progressInterval = play.progress.every.coerceAtLeast(MIN_PROGRESS_EVERY_SEC).seconds),
         ).also {
-            standingMs?.let(it::standing)
+            if (standingBy?.unsaved != true) standingMs?.let(it::standing)
             it.start(play.session.takeIf { id -> id.isNotBlank() })
         }
         preselectSubtitle(opened)
@@ -1778,6 +1781,7 @@ open class VideoPlayerViewModel(
         // The place left behind was written then; here it is not news, and another device may have gone on from it.
         if (returned && !closed && !released) {
             standingMs = at ?: reportedPositionMs()
+            standingBy = reporter
             standingMs?.let { reporter?.standing(it) }
         }
         if (at == null) {

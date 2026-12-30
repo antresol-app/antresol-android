@@ -377,6 +377,18 @@ class BookReaderViewModelTest {
     }
 
     @Test
+    fun tryAgainOpensAtTheNewerPlaceOfAnotherDevice() {
+        val viewModel = turned()
+        elsewhere(OTHER)
+        viewModel.pageLost()
+        viewModel.retry()
+        waitUntil { viewModel.state is LoadState.Ready }
+        viewModel.attach { scripts += it }
+        viewModel.say(ReaderMessage.Ready)
+        assertEquals(OTHER, openedAt())
+    }
+
+    @Test
     fun aBookAlreadyHereIsNotDownloadedTwice() {
         reader()
         reader()

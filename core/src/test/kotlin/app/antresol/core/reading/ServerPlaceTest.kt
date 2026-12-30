@@ -32,6 +32,9 @@ class ServerPlaceTest {
     /** The server takes the write and the answer is lost. */
     private var answerLost = false
 
+    /** The server answers a question, and a write does not reach it. */
+    private var writesFail = false
+
     private fun place(places: UnsentPlaces = store) = ServerPlace(
         1,
         places,
@@ -40,7 +43,7 @@ class ServerPlaceTest {
             server
         },
         send = { update ->
-            if (!reachable) throw IOException("offline")
+            if (!reachable || writesFail) throw IOException("offline")
             written += update.locator.orEmpty()
             elsewhere(update.locator.orEmpty())
             if (answerLost) throw IOException("no answer")
@@ -162,5 +165,69 @@ class ServerPlaceTest {
         place.sendUnsent()
         assertEquals(emptyList<String>(), written)
         assertEquals(listOf("m"), newer)
+    }
+
+    /** The mark keeps the locator: the server's place looks like the one this device sent. */
+    private fun markedAsReadElsewhere() {
+        server = server.copy(finished = true, updatedAt = "t${++clock}")
+    }
+
+    @Test
+    fun aMarkAsReadMadeElsewhereIsNotUndoneByAPlaceLeftUnsent() = runTest {
+        val place = place()
+        place.opened(server)
+        place.read("b")
+        reachable = false
+        runCatching { place.read("c") }
+        reachable = true
+        markedAsReadElsewhere()
+        place.sendUnsent()
+        assertEquals(listOf("b"), written)
+        assertNull(store.load(1))
+        // The reader is not taken back to where it was.
+        assertEquals(emptyList<String>(), newer)
+    }
+
+    @Test
+    fun aMarkAsReadStandsAlsoForTheNextReader() = runTest {
+        place().apply {
+            opened(server)
+            read("b")
+            reachable = false
+            runCatching { read("c") }
+        }
+        reachable = true
+        markedAsReadElsewhere()
+        val next = place()
+        assertEquals("b", next.opened(server).locator)
+        next.sendUnsent()
+        assertEquals(listOf("b"), written)
+    }
+
+    @Test
+    fun theEndOfTheBookReadHereIsNotAMarkMadeElsewhere() = runTest {
+        val place = place()
+        place.opened(server)
+        place.keep(ProgressUpdate.reader("end", 0.99))
+        place.write(ProgressUpdate.reader("end", 0.99))
+        server = server.copy(finished = true) // as the server counts it at this fraction
+        place.read("b")
+        assertEquals(listOf("end", "b"), written)
+        assertEquals(emptyList<String>(), newer)
+    }
+
+    @Test
+    fun aLostAnswerAndThenALostWriteDoNotTakeTheReaderBack() = runTest {
+        val place = place()
+        place.opened(server)
+        answerLost = true
+        runCatching { place.read("b") } // arrives, no answer
+        answerLost = false
+        writesFail = true
+        runCatching { place.read("c") } // the server is asked, the write does not arrive
+        writesFail = false
+        place.read("d")
+        assertEquals(listOf("b", "d"), written)
+        assertEquals(emptyList<String>(), newer)
     }
 }

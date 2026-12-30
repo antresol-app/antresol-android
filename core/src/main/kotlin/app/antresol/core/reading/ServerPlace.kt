@@ -19,7 +19,14 @@ data class UnsentPlace(
     val seenAt: String? = null,
     /** The locator last put on the wire: it may have arrived with no answer. */
     val sentLocator: String? = null,
-)
+    /** The server counts the book as read at [sentLocator]. */
+    val sentFinished: Boolean = false,
+) {
+    internal val sent: SentPlace? get() = sentLocator?.let { SentPlace(it, sentFinished) }
+}
+
+/** A place put on the wire. [finished]: far enough for the server to count the book as read. */
+internal data class SentPlace(val locator: String, val finished: Boolean)
 
 /**
  * The unsent places of one profile, by book. An implementation keeps them over the process: what could not be sent goes
@@ -34,8 +41,8 @@ abstract class UnsentPlaces {
     /** Held while a place is checked against the server and sent: one at a time. */
     internal val lock = Mutex()
 
-    /** The locator last put on the wire for each book by this process. */
-    internal val sent = HashMap<Long, String>()
+    /** The place last put on the wire for each book by this process. */
+    internal val sent = HashMap<Long, SentPlace>()
 }
 
 /**
@@ -66,7 +73,7 @@ class ServerPlace(
         known = server
         val left = places.load(bookId) ?: return server
         val seen = Progress(locator = left.seenLocator, updatedAt = left.seenAt)
-        if (server.locator == left.locator || server.movedSince(seen, left.sentLocator ?: places.sent[bookId])) {
+        if (server.locator == left.locator || server.movedSince(seen, left.sent ?: places.sent[bookId])) {
             places.remove(bookId)
             return server
         }
@@ -81,7 +88,11 @@ class ServerPlace(
     /** The reader moved: [update] is kept until the server has it. */
     fun keep(update: ProgressUpdate) {
         val locator = update.locator ?: return
-        places.save(bookId, UnsentPlace(locator, update.fraction ?: 0.0, known.locator, known.updatedAt, places.sent[bookId]))
+        val sent = places.sent[bookId]
+        places.save(
+            bookId,
+            UnsentPlace(locator, update.fraction ?: 0.0, known.locator, known.updatedAt, sent?.locator, sent?.finished ?: false),
+        )
     }
 
     /** Sends [update] unless another device has moved on. Throws when the server cannot be asked or written. */
@@ -92,8 +103,16 @@ class ServerPlace(
             known = server
         } else {
             if (server.movedSince(known, places.sent[bookId])) return@withLock newer(server)
-            places.sent[bookId] = locator
-            places.load(bookId)?.let { places.save(bookId, it.copy(sentLocator = locator)) }
+            // What the server has now stays known until the write is there: it may not arrive.
+            known = server
+            val sent = SentPlace(locator, finished = (update.fraction ?: 0.0) >= READ_FROM)
+            places.sent[bookId] = sent
+            places.load(bookId)?.let {
+                places.save(
+                    bookId,
+                    it.copy(seenLocator = server.locator, seenAt = server.updatedAt, sentLocator = locator, sentFinished = sent.finished),
+                )
+            }
             send(update)
             known = Progress(locator = locator)
         }
@@ -117,14 +136,24 @@ class ServerPlace(
     }
 
     private fun newer(server: Progress) {
+        // Marked as read elsewhere at the very place this device sent: the mark stands, and the reader stays where it is.
+        val marked = server.locator == places.sent[bookId]?.locator
         known = server
         places.remove(bookId)
         places.sent.remove(bookId)
-        onNewer(server)
+        if (!marked) onNewer(server)
     }
 
-    private fun Progress.movedSince(seen: Progress, sent: String?): Boolean =
-        locator != sent && (locator != seen.locator || (seen.updatedAt != null && updatedAt != seen.updatedAt))
+    /** At the place this device [sent], only a mark as read made elsewhere is news: the server keeps the locator then. */
+    private fun Progress.movedSince(seen: Progress, sent: SentPlace?): Boolean = when (locator) {
+        sent?.locator -> finished && !sent.finished
+        else -> locator != seen.locator || (seen.updatedAt != null && updatedAt != seen.updatedAt)
+    }
+
+    private companion object {
+        /** The share of a book from which the server counts it as read. */
+        const val READ_FROM = 0.98
+    }
 }
 
 /** The [ServerPlace] of [bookId] for the profile [client] is pinned to. */

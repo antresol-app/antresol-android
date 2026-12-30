@@ -312,6 +312,10 @@ class FakeServer {
 
     /** The bodies of `PUT /api/progress/{id}`, as `id body`, in order. */
     val progressSaves = CopyOnWriteArrayList<String>()
+
+    /** Progress writes are answered with an error and not kept. */
+    @Volatile
+    var progressFails = false
     private val hlsStopped: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** How long the sound of a track is (`GET /api/tracks/{id}/stream`, silence). */
@@ -437,6 +441,7 @@ class FakeServer {
                 if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/adopt"))) return adopt(path, request.body.readUtf8())
                 if (request.method == "POST" && path.matches(Regex("/api/progress/\\d+/own"))) return restoreOwn(path.split('/')[3].toLong())
                 if (request.method == "PUT" && path.matches(Regex("/api/progress/\\d+"))) {
+                    if (progressFails) return MockResponse().setResponseCode(500)
                     progressSaves += "${path.substringAfterLast('/')} ${request.body.readUtf8()}"
                     return MockResponse().setResponseCode(204)
                 }

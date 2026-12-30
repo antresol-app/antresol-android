@@ -67,6 +67,22 @@ class BackgroundReturnTest : PlayerModelTest() {
     }
 
     @Test
+    fun aPlaceThatDidNotReachTheServerIsWrittenOnClose() {
+        val model = film()
+        waitUntil("some seconds in, at ${model.player.currentPosition}") { model.player.currentPosition >= 2_000 }
+        model.togglePlayPause()
+        fake.progressFails = true
+        model.onBackground()
+        idle(1_000)
+        model.onForeground()
+        idle(1_000)
+        fake.progressFails = false
+        val written = fake.progressSaves.size
+        model.close()
+        waitUntil("the place is written") { fake.progressSaves.size > written }
+    }
+
+    @Test
     fun aTrailerIsSoughtToItsPlaceOnReturn() {
         val model = trailer()
         assertSoughtToItsPlace(model.player, model::onBackground, model::onForeground)

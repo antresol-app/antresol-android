@@ -262,6 +262,9 @@ class BookReaderViewModel private constructor(
     fun retry() {
         if (failure == ReaderFailure.BOOK) (state as? LoadState.Ready)?.value?.file?.delete()
         failure = null
+        // The place is asked for again, and the book opens there: another device may have read on.
+        place = null
+        newer = null
         reload()
     }
 

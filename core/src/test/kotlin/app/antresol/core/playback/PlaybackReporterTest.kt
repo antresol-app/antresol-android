@@ -16,8 +16,10 @@ class PlaybackReporterTest {
     private class FakeApi : PlaybackApi {
         val events = mutableListOf<String>()
         var keepaliveError: Exception? = null
+        var progressError: Exception? = null
 
         override suspend fun saveProgress(itemId: Long, positionMs: Long, durationMs: Long) {
+            progressError?.let { throw it }
             events += "progress $itemId $positionMs/$durationMs"
         }
 
@@ -160,5 +162,18 @@ class PlaybackReporterTest {
         position = 20_000 // back again, by the viewer's own seek
         reporter.stop()
         assertEquals(listOf("progress 19 45000/60000", "progress 19 20000/60000"), api.events)
+    }
+
+    @Test
+    fun aPlaceTheServerDidNotGetIsWrittenAfterTheReturnToo() = runTest {
+        val reporter = reporter()
+        playing = false
+        position = 20_000
+        api.progressError = java.io.IOException("no network")
+        reporter.flush() // the app goes to the background
+        reporter.standing(20_000)
+        api.progressError = null
+        reporter.stop()
+        assertEquals(listOf("progress 19 20000/60000"), api.events)
     }
 }

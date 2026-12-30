@@ -87,6 +87,10 @@ class PlaybackReporter(
 
     /** A place that is not written while the player stands on it ([standing]). */
     private var standingMs: Long? = null
+
+    /** The last write did not reach the server: it does not have the place the player left. */
+    var unsaved = false
+        private set
     private var progressJob: Job? = null
     private var keepaliveJob: Job? = null
     private var stopped = false
@@ -142,7 +146,7 @@ class PlaybackReporter(
 
     /**
      * The player is back after a while at [atMs]: the server was told of it then, and another device may have gone on
-     * since. Nothing is written until the player leaves this place.
+     * since. Nothing is written until the player leaves this place, unless that last write failed.
      */
     fun standing(atMs: Long) {
         standingMs = atMs
@@ -177,7 +181,7 @@ class PlaybackReporter(
         val duration = durationMs
         val position = positionMs().coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
         standingMs?.let {
-            if (abs(position - it) < STANDING_SLACK_MS) return@withLock
+            if (!unsaved && abs(position - it) < STANDING_SLACK_MS) return@withLock
             standingMs = null
         }
         val last = lastSavedMs
@@ -185,9 +189,11 @@ class PlaybackReporter(
         try {
             if (final) api.saveFinalProgress(itemId, position, duration) else api.saveProgress(itemId, position, duration)
             lastSavedMs = position
+            unsaved = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            unsaved = true
             onError(e)
         }
     }

@@ -47,12 +47,12 @@ object ReaderRequests {
     }
 
     /**
-     * The web view itself never navigates. A link of a book to the web or to mail that the reader tapped is returned,
-     * to be opened by the phone's own app; anything else is dropped.
+     * The web view itself never navigates. An ordinary web link of a book that the reader tapped is returned, to be
+     * opened by the phone's browser; anything else is dropped.
      */
     fun externalLink(url: String, userGesture: Boolean): String? {
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         val scheme = uri.scheme?.lowercase() ?: return null
-        return url.takeIf { userGesture && scheme in setOf("http", "https", "mailto") && uri.rawAuthority != HOST }
+        return url.takeIf { userGesture && scheme in setOf("http", "https") && !uri.rawAuthority.isNullOrEmpty() && uri.host != HOST }
     }
 }

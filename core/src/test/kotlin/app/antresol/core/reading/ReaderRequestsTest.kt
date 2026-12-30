@@ -40,12 +40,11 @@ class ReaderRequestsTest {
     }
 
     @Test
-    fun onlyATappedWebOrMailLinkLeavesTheReader() {
+    fun onlyATappedWebLinkLeavesTheReader() {
         assertEquals("https://example.com/a", ReaderRequests.externalLink("https://example.com/a", userGesture = true))
-        assertEquals("mailto:a@example.com", ReaderRequests.externalLink("mailto:a@example.com", userGesture = true))
         assertNull(ReaderRequests.externalLink("https://example.com/a", userGesture = false))
         assertNull(ReaderRequests.externalLink(ReaderRequests.PAGE, userGesture = true))
-        for (url in listOf("intent://x#Intent;end", "javascript:alert(1)", "file:///sdcard/a", "antresol://play/1", "tel:1")) {
+        for (url in listOf("intent://x#Intent;end", "javascript:alert(1)", "file:///sdcard/a", "antresol://play/1", "tel:1", "mailto:a@example.com", "https:no-host", "market://details?id=x")) {
             assertNull(url, ReaderRequests.externalLink(url, userGesture = true))
         }
     }

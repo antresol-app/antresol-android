@@ -2,11 +2,13 @@ package app.antresol.mobile.reader
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceError
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
 import android.webkit.WebResourceRequest
@@ -24,7 +26,8 @@ import kotlin.math.abs
 /**
  * The reader page in a web view. It is given only what [ReaderRequests] lists, from the app's assets and the downloaded
  * [book]: no network, no files, no navigation and no session. It talks through a message port handed to the page's main
- * window alone, so nothing of the app is within reach of the frames that show the book.
+ * window alone, so nothing of the app is within reach of the frames that show the book. [onGone]: this web view cannot
+ * show the page any more.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
 internal class ReaderWebPage(
@@ -107,6 +110,16 @@ internal class ReaderWebPage(
         port = ours
     }
 
+    /** The main frame is not on the reader page: it goes back there. When the page itself fails, this web view is done with. */
+    private fun lost(url: String) {
+        if (destroyed) return
+        if (url == ReaderRequests.PAGE) return onGone()
+        port?.close()
+        port = null
+        view.stopLoading()
+        view.loadUrl(ReaderRequests.PAGE)
+    }
+
     /** What [url] gets; never null, so the web view asks nobody else. */
     internal fun respond(url: String): WebResourceResponse = runCatching {
         when (val served = ReaderRequests.serve(url, fileId)) {
@@ -132,6 +145,19 @@ internal class ReaderWebPage(
             if (!request.isForMainFrame && request.url.scheme in FRAME_SCHEMES) return false
             ReaderRequests.externalLink(url, request.hasGesture())?.let(onExternalLink)
             return true
+        }
+
+        // Whatever took the reader page's place (an error page, a navigation nobody is asked about) is not left there.
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            if (url != ReaderRequests.PAGE) lost(url)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) lost(request.url.toString())
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+            if (request.isForMainFrame) lost(request.url.toString())
         }
 
         override fun onPageFinished(view: WebView, url: String) {

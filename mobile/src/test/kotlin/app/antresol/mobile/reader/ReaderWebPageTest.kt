@@ -3,6 +3,7 @@ package app.antresol.mobile.reader
 import android.content.Context
 import android.net.Uri
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.antresol.core.reading.ReaderRequests
@@ -24,6 +25,7 @@ class ReaderWebPageTest {
     val folder = TemporaryFolder()
 
     private val outside = mutableListOf<String>()
+    private var gone = 0
 
     private fun page(): ReaderWebPage = ReaderWebPage(
         ApplicationProvider.getApplicationContext<Context>(),
@@ -32,7 +34,7 @@ class ReaderWebPageTest {
         onMessage = {},
         onDrag = {},
         onExternalLink = { outside += it },
-        onGone = {},
+        onGone = { gone++ },
     )
 
     private fun ReaderWebPage.body(url: String): Pair<Int, String> =
@@ -68,6 +70,40 @@ class ReaderWebPageTest {
         for (url in listOf("https://example.com/pixel.png", "http://192.0.2.1/api/me", ReaderRequests.bookUrl(701), "${ReaderRequests.ORIGIN}/reader/assets/nothing.js")) {
             assertEquals(url, 404 to "", page.body(url))
         }
+    }
+
+    private fun request(url: String, mainFrame: Boolean = true) = object : WebResourceRequest {
+        override fun getUrl() = Uri.parse(url)
+        override fun isForMainFrame() = mainFrame
+        override fun isRedirect() = false
+        override fun hasGesture() = false
+        override fun getMethod() = "GET"
+        override fun getRequestHeaders() = emptyMap<String, String>()
+    }
+
+    @Test
+    fun theReaderIsNeverLeftOnAnErrorPage() {
+        val view = page().view
+        val client = shadowOf(view).webViewClient
+        val notFound = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
+
+        view.loadUrl("about:blank")
+        client.onReceivedHttpError(view, request("${ReaderRequests.ORIGIN}/form"), notFound)
+        assertEquals(ReaderRequests.PAGE, shadowOf(view).lastLoadedUrl)
+
+        view.loadUrl("about:blank")
+        client.onPageStarted(view, "data:text/html,x", null)
+        assertEquals(ReaderRequests.PAGE, shadowOf(view).lastLoadedUrl)
+
+        // A frame of the book that fails is the book's own business.
+        view.loadUrl("about:blank")
+        client.onReceivedHttpError(view, request("${ReaderRequests.ORIGIN}/x", mainFrame = false), notFound)
+        assertEquals("about:blank", shadowOf(view).lastLoadedUrl)
+        assertEquals(0, gone)
+
+        // The reader page itself failing is the end of this web view.
+        client.onReceivedHttpError(view, request(ReaderRequests.PAGE), notFound)
+        assertEquals(1, gone)
     }
 
     @Test

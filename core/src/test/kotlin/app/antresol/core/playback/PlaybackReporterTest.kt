@@ -10,6 +10,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaybackReporterTest {
@@ -21,6 +23,11 @@ class PlaybackReporterTest {
         override suspend fun saveProgress(itemId: Long, positionMs: Long, durationMs: Long) {
             progressError?.let { throw it }
             events += "progress $itemId $positionMs/$durationMs"
+        }
+
+        override suspend fun saveLeftProgress(itemId: Long, positionMs: Long, durationMs: Long, leftAt: Instant) {
+            progressError?.let { throw it }
+            events += "left $itemId $positionMs/$durationMs at $leftAt"
         }
 
         override suspend fun keepalive(session: String) {
@@ -36,6 +43,7 @@ class PlaybackReporterTest {
     private var position = 0L
     private var playing = true
     private val api = FakeApi()
+    private var clock = Instant.parse("2026-12-30T10:00:00Z")
 
     private fun TestScope.reporter(durationMs: Long = 60_000, onLost: (String) -> Unit = {}) = PlaybackReporter(
         api = api,
@@ -45,6 +53,7 @@ class PlaybackReporterTest {
         positionMs = { position },
         isPlaying = { playing },
         onSessionLost = onLost,
+        now = { clock },
     )
 
     @Test
@@ -169,11 +178,25 @@ class PlaybackReporterTest {
         val reporter = reporter()
         playing = false
         position = 20_000
-        api.progressError = java.io.IOException("no network")
+        api.progressError = IOException("no network")
         reporter.flush() // the app goes to the background
+        clock = clock.plusSeconds(600)
         reporter.standing(20_000)
+        reporter.flush() // still no network
         api.progressError = null
         reporter.stop()
-        assertEquals(listOf("progress 19 20000/60000"), api.events)
+        // As of the time it was left: a place watched to meanwhile elsewhere is newer, and the server keeps it.
+        assertEquals(listOf("left 19 20000/60000 at 2026-12-30T10:00:00Z"), api.events)
+    }
+
+    @Test
+    fun aStreamOpenedAgainWritesWhatTheOneBeforeCouldNot() = runTest {
+        val reporter = reporter()
+        playing = false
+        position = 20_000
+        reporter.standing(20_000, unsavedSince = clock)
+        reporter.flush()
+        reporter.stop()
+        assertEquals(listOf("left 19 20000/60000 at 2026-12-30T10:00:00Z"), api.events)
     }
 }

@@ -120,6 +120,7 @@ class BookReaderViewModel private constructor(
 
     init {
         server.onNewer = ::takeNewer
+        server.onMarked = saver::forget
     }
 
     /** The web page takes calls through [evaluate] from now on. */
@@ -263,6 +264,8 @@ class BookReaderViewModel private constructor(
         if (failure == ReaderFailure.BOOK) (state as? LoadState.Ready)?.value?.file?.delete()
         failure = null
         // The place is asked for again, and the book opens there: another device may have read on.
+        // What was not sent is kept by the store, and goes if nobody has.
+        saver.forget()
         place = null
         newer = null
         reload()

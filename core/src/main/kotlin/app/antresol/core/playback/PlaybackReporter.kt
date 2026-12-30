@@ -10,6 +10,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.Duration
@@ -21,6 +22,10 @@ interface PlaybackApi {
 
     /** The last write of a playback (the player closes): the same as [saveProgress] unless the server tells the two apart. */
     suspend fun saveFinalProgress(itemId: Long, positionMs: Long, durationMs: Long) = saveProgress(itemId, positionMs, durationMs)
+
+    /** A write that failed when the player was left at [leftAt], made again: a server that keeps times takes nothing newer back. */
+    suspend fun saveLeftProgress(itemId: Long, positionMs: Long, durationMs: Long, leftAt: Instant) =
+        saveFinalProgress(itemId, positionMs, durationMs)
     suspend fun keepalive(session: String)
     suspend fun stopSession(session: String)
 }
@@ -34,6 +39,9 @@ fun AntresolClient.playbackApi(): PlaybackApi {
     return object : PlaybackApi {
         override suspend fun saveProgress(itemId: Long, positionMs: Long, durationMs: Long) =
             client.saveProgress(itemId, ProgressUpdate.playback(positionMs, durationMs))
+
+        override suspend fun saveLeftProgress(itemId: Long, positionMs: Long, durationMs: Long, leftAt: Instant) =
+            client.saveProgress(itemId, ProgressUpdate.playback(positionMs, durationMs).copy(updatedAt = leftAt.toString()))
 
         override suspend fun keepalive(session: String) {
             client.hlsKeepalive(session)
@@ -81,6 +89,7 @@ class PlaybackReporter(
     private val onSessionLost: (session: String) -> Unit = {},
     /** Non-fatal errors from background writes (network failures, server errors). */
     private val onError: (Throwable) -> Unit = {},
+    private val now: () -> Instant = Instant::now,
 ) {
     private val saveLock = Mutex()
     private var lastSavedMs: Long? = null
@@ -88,8 +97,9 @@ class PlaybackReporter(
     /** A place that is not written while the player stands on it ([standing]). */
     private var standingMs: Long? = null
 
-    /** The last write did not reach the server: it does not have the place the player left. */
-    var unsaved = false
+    /** When the last write failed to reach the server, which does not have that place; null when it has. */
+    @Volatile
+    var unsavedSince: Instant? = null
         private set
     private var progressJob: Job? = null
     private var keepaliveJob: Job? = null
@@ -146,10 +156,12 @@ class PlaybackReporter(
 
     /**
      * The player is back after a while at [atMs]: the server was told of it then, and another device may have gone on
-     * since. Nothing is written until the player leaves this place, unless that last write failed.
+     * since. Nothing is written until the player leaves this place, unless that last write failed
+     * (of this reporter, or [unsavedSince] of the one before it): then it is made again as of its own time.
      */
-    fun standing(atMs: Long) {
+    fun standing(atMs: Long, unsavedSince: Instant? = null) {
         standingMs = atMs
+        if (unsavedSince != null) this.unsavedSince = unsavedSince
     }
 
     /** Saves the current position if it changed at all. Call on pause and when the app goes to background. */
@@ -180,20 +192,26 @@ class PlaybackReporter(
     private suspend fun save(minDelta: Long, final: Boolean = false) = saveLock.withLock {
         val duration = durationMs
         val position = positionMs().coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
+        var leftAt: Instant? = null
         standingMs?.let {
-            if (!unsaved && abs(position - it) < STANDING_SLACK_MS) return@withLock
-            standingMs = null
+            if (abs(position - it) < STANDING_SLACK_MS) {
+                leftAt = unsavedSince ?: return@withLock
+            } else {
+                standingMs = null
+            }
         }
         val last = lastSavedMs
         if (last != null && abs(position - last) < minDelta) return@withLock
         try {
-            if (final) api.saveFinalProgress(itemId, position, duration) else api.saveProgress(itemId, position, duration)
+            val left = leftAt
+            if (left != null) api.saveLeftProgress(itemId, position, duration, left)
+            else if (final) api.saveFinalProgress(itemId, position, duration) else api.saveProgress(itemId, position, duration)
             lastSavedMs = position
-            unsaved = false
+            unsavedSince = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            unsaved = true
+            unsavedSince = leftAt ?: now()
             onError(e)
         }
     }

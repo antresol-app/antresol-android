@@ -860,7 +860,7 @@ open class VideoPlayerViewModel(
             isPlaying = { !released && player.isPlaying },
             onSessionLost = ::onSessionLost,
         ).also {
-            if (standingBy?.unsaved != true) standingMs?.let(it::standing)
+            standingMs?.let { at -> it.standing(at, standingBy?.unsavedSince) }
             it.start(opened.session)
         }
         preselectSubtitle(opened)
@@ -1108,7 +1108,7 @@ open class VideoPlayerViewModel(
             isPlaying = { !released && player.isPlaying },
             timing = PlaybackTiming(progressInterval = play.progress.every.coerceAtLeast(MIN_PROGRESS_EVERY_SEC).seconds),
         ).also {
-            if (standingBy?.unsaved != true) standingMs?.let(it::standing)
+            standingMs?.let { at -> it.standing(at, standingBy?.unsavedSince) }
             it.start(play.session.takeIf { id -> id.isNotBlank() })
         }
         preselectSubtitle(opened)

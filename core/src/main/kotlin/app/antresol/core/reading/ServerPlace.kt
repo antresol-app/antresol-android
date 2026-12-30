@@ -60,6 +60,9 @@ class ServerPlace(
     /** The server holds a newer place of another device: what was unsent is gone, and the reader should go there. */
     var onNewer: (Progress) -> Unit = {}
 
+    /** Another device marked the book as read at the place this one sent: what was unsent is gone, and the reader stays. */
+    var onMarked: () -> Unit = {}
+
     private var known = Progress()
 
     /** What an earlier reader could not send and is still worth sending, or null. */
@@ -95,14 +98,23 @@ class ServerPlace(
         )
     }
 
-    /** Sends [update] unless another device has moved on. Throws when the server cannot be asked or written. */
-    suspend fun write(update: ProgressUpdate) = places.lock.withLock {
-        val locator = update.locator ?: return@withLock
+    /** Sends what an earlier reader could not, with no reader open: the server is asked for its place first. */
+    suspend fun sendLeft() = places.lock.withLock {
         val server = ask()
+        opened(server)
+        unsent?.let { write(it, server) }
+    }
+
+    /** Sends [update] unless another device has moved on. Throws when the server cannot be asked or written. */
+    suspend fun write(update: ProgressUpdate) = places.lock.withLock { write(update, ask()) }
+
+    /** [server]: its answer just now, asked for under the lock. */
+    private suspend fun write(update: ProgressUpdate, server: Progress) {
+        val locator = update.locator ?: return
         if (server.locator == locator) {
             known = server
         } else {
-            if (server.movedSince(known, places.sent[bookId])) return@withLock newer(server)
+            if (server.movedSince(known, places.sent[bookId])) return newer(server)
             // What the server has now stays known until the write is there: it may not arrive.
             known = server
             val sent = SentPlace(locator, finished = (update.fraction ?: 0.0) >= READ_FROM)
@@ -117,7 +129,7 @@ class ServerPlace(
             known = Progress(locator = locator)
         }
         // It is there; what was read meanwhile stays, as read on from here.
-        val left = places.load(bookId) ?: return@withLock
+        val left = places.load(bookId) ?: return
         if (left.locator == locator) {
             places.remove(bookId)
         } else {
@@ -136,17 +148,17 @@ class ServerPlace(
     }
 
     private fun newer(server: Progress) {
-        // Marked as read elsewhere at the very place this device sent: the mark stands, and the reader stays where it is.
-        val marked = server.locator == places.sent[bookId]?.locator
+        // Marked as read elsewhere at the very place this device last put there: the mark stands, and the reader stays where it is.
+        val marked = server.finished && !known.finished && (server.locator == known.locator || server.locator == places.sent[bookId]?.locator)
         known = server
         places.remove(bookId)
         places.sent.remove(bookId)
-        if (!marked) onNewer(server)
+        if (marked) onMarked() else onNewer(server)
     }
 
     /** At the place this device [sent], only a mark as read made elsewhere is news: the server keeps the locator then. */
     private fun Progress.movedSince(seen: Progress, sent: SentPlace?): Boolean = when (locator) {
-        sent?.locator -> finished && !sent.finished
+        sent?.locator -> finished && !sent.finished && updatedAt != seen.updatedAt
         else -> locator != seen.locator || (seen.updatedAt != null && updatedAt != seen.updatedAt)
     }
 
@@ -169,8 +181,7 @@ suspend fun sendUnsentPlaces(client: AntresolClient, places: UnsentPlaces) {
         val place = serverPlace(client, bookId, places)
         attempt {
             try {
-                place.opened(client.progress(bookId))
-                place.sendUnsent()
+                place.sendLeft()
             } catch (e: ApiException) {
                 if (e.isNotFound) places.remove(bookId)
                 throw e

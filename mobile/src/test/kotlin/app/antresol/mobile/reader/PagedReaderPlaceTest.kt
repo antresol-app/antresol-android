@@ -58,6 +58,14 @@ class PagedReaderPlaceTest {
     private var savedAt = 1
     private val written = CopyOnWriteArrayList<String>()
 
+    /** Another device marked the book as read: the server keeps the page. */
+    @Volatile
+    private var marked = false
+
+    /** The server refuses writes. */
+    @Volatile
+    private var refusing = false
+
     @Before
     fun setUp() {
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("antresol_reader_places", Context.MODE_PRIVATE).edit().clear().commit()
@@ -68,13 +76,14 @@ class PagedReaderPlaceTest {
                 val path = request.path!!
                 fun json(body: String) = MockResponse().setHeader("Content-Type", "application/json").setBody(body)
                 return when {
+                    request.method == "PUT" && refusing -> MockResponse().setResponseCode(503)
                     request.method == "PUT" -> {
                         val locator = Regex("page:\\d+").find(request.body.readUtf8())!!.value
                         written += locator
                         elsewhere(locator.removePrefix("page:").toInt())
                         MockResponse().setResponseCode(204)
                     }
-                    path.startsWith("/api/progress/") -> json("""{"locator":"page:$page","fraction":0.3,"updatedAt":"2026-12-30T10:00:${10 + savedAt}Z"}""")
+                    path.startsWith("/api/progress/") -> json("""{"locator":"page:$page","fraction":0.3,"finished":$marked,"updatedAt":"2026-12-30T10:00:${10 + savedAt}Z"}""")
                     path.startsWith("/api/books/") -> json("""{"card":{"id":1,"kind":"book","title":"Book"},"readFileId":7,"files":[{"id":7,"format":"PDF","size":4}]}""")
                     path.startsWith("/api/comics/") -> json("""{"count":10}""")
                     else -> MockResponse().setBody("book")
@@ -131,6 +140,25 @@ class PagedReaderPlaceTest {
     private fun turnTheComicsPage() {
         compose.onNodeWithTag("comic-pager").performTouchInput { swipeLeft() }
         settle()
+    }
+
+    @Test
+    fun aComicMarkedAsReadElsewhereStaysReadOverAPageNotSent() {
+        val reader = comic()
+        compose.setContent { AntresolTheme { ComicReaderScreen(reader, onBack = {}, onOpenVolume = {}) } }
+        waitUntil { reader.place.page == 2 }
+        turnTheComicsPage()
+        refusing = true
+        turnTheComicsPage()
+        away()
+        refusing = false
+        marked = true
+        savedAt++
+        back()
+        settle()
+        away()
+        assertEquals(listOf("page:4"), written.toList())
+        assertEquals("the reader stays where it is", 4, reader.place.page)
     }
 
     @Test

@@ -47,6 +47,11 @@ class PagedPlace(
 
     init {
         server.onNewer = ::takeNewer
+        // The page on screen is not to be written over the mark.
+        server.onMarked = {
+            saver.forget()
+            page?.let { saver.opened(it, count, onServer = true) }
+        }
     }
 
     /** The screen is on page [index] of [total] without the reader having turned there: it opened, or was brought there. */

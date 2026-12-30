@@ -63,6 +63,10 @@ class BookReaderViewModelTest {
     @Volatile
     private var savedAt = 1
 
+    /** Another device marked the book as read: the server keeps the locator. */
+    @Volatile
+    private var marked = false
+
     /** The server refuses writes. */
     @Volatile
     private var refusing = false
@@ -84,7 +88,7 @@ class BookReaderViewModelTest {
                         MockResponse().setResponseCode(204)
                     }
                     request.path!!.startsWith("/api/progress/") -> MockResponse().setHeader("Content-Type", "application/json")
-                        .setBody("""{"locator":"$place","fraction":0.4,"updatedAt":"2026-12-30T10:00:${10 + savedAt}Z"}""")
+                        .setBody("""{"locator":"$place","fraction":0.4,"finished":$marked,"updatedAt":"2026-12-30T10:00:${10 + savedAt}Z"}""")
                     request.path!!.startsWith("/api/books/") -> MockResponse().setHeader("Content-Type", "application/json").setBody(
                         """{"card":{"id":1,"kind":"book","title":"Lighthouse"},"readFileId":700,"files":$files}""",
                     )
@@ -104,6 +108,11 @@ class BookReaderViewModelTest {
     /** Another device (or a write of this one) saves [locator]. */
     private fun elsewhere(locator: String) {
         place = locator
+        savedAt++
+    }
+
+    private fun markedAsReadElsewhere() {
+        marked = true
         savedAt++
     }
 
@@ -386,6 +395,44 @@ class BookReaderViewModelTest {
         viewModel.attach { scripts += it }
         viewModel.say(ReaderMessage.Ready)
         assertEquals(OTHER, openedAt())
+    }
+
+    @Test
+    fun afterTryAgainAPlaceNotSentDoesNotGoOverANewerOne() {
+        val viewModel = turned()
+        refusing = true
+        viewModel.turn(forward = true)
+        viewModel.shows(SETTLED, 0.5)
+        settle()
+        refusing = false
+        elsewhere(OTHER)
+        viewModel.pageLost()
+        viewModel.retry()
+        waitUntil { viewModel.state is LoadState.Ready }
+        viewModel.attach { scripts += it }
+        viewModel.say(ReaderMessage.Ready)
+        assertEquals(OTHER, openedAt())
+        viewModel.flush()
+        settle()
+        assertEquals(1, saved.size)
+    }
+
+    @Test
+    fun aMarkAsReadMadeElsewhereIsNotUndoneByAPageNotSent() {
+        val viewModel = turned()
+        refusing = true
+        viewModel.turn(forward = true)
+        viewModel.shows(SETTLED, 0.5)
+        viewModel.flush()
+        settle()
+        refusing = false
+        markedAsReadElsewhere()
+        viewModel.back()
+        settle()
+        viewModel.flush()
+        settle()
+        assertEquals(1, saved.size)
+        assertFalse("the reader stays where it is", scripts.any { "goTo(" in it })
     }
 
     @Test

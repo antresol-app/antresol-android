@@ -27,6 +27,7 @@ class ServerPlaceTest {
     private var clock = 1
     private val written = mutableListOf<String>()
     private val newer = mutableListOf<String>()
+    private var marks = 0
     private var reachable = true
 
     /** The server takes the write and the answer is lost. */
@@ -48,7 +49,10 @@ class ServerPlaceTest {
             elsewhere(update.locator.orEmpty())
             if (answerLost) throw IOException("no answer")
         },
-    ).also { it.onNewer = { progress -> newer += progress.locator } }
+    ).also {
+        it.onNewer = { progress -> newer += progress.locator }
+        it.onMarked = { marks++ }
+    }
 
     /** Another device (or this one's write) saves [locator]. */
     private fun elsewhere(locator: String) {
@@ -184,8 +188,9 @@ class ServerPlaceTest {
         place.sendUnsent()
         assertEquals(listOf("b"), written)
         assertNull(store.load(1))
-        // The reader is not taken back to where it was.
+        // The reader is not taken back to where it was, and hears that what it holds is not to be sent.
         assertEquals(emptyList<String>(), newer)
+        assertEquals(1, marks)
     }
 
     @Test
@@ -229,5 +234,47 @@ class ServerPlaceTest {
         place.read("d")
         assertEquals(listOf("b", "d"), written)
         assertEquals(emptyList<String>(), newer)
+    }
+
+    @Test
+    fun aBookReadAgainAfterTheMarkIsWritten() = runTest {
+        place().apply {
+            opened(server)
+            read("b")
+        }
+        markedAsReadElsewhere()
+        val again = place()
+        again.opened(server) // the mark is known from here on
+        again.read("c")
+        assertEquals(listOf("b", "c"), written)
+        assertEquals(0, marks)
+    }
+
+    @Test
+    fun aPlaceLeftIsSentWithoutAReader() = runTest {
+        place().apply {
+            opened(server)
+            reachable = false
+            runCatching { read("b") }
+        }
+        reachable = true
+        place().sendLeft()
+        assertEquals(listOf("b"), written)
+        assertNull(store.load(1))
+    }
+
+    @Test
+    fun aMarkMadeAfterAWriteThatDidNotArriveKeepsTheReaderToo() = runTest {
+        val place = place()
+        place.opened(server)
+        place.read("b")
+        writesFail = true
+        runCatching { place.read("c") }
+        writesFail = false
+        markedAsReadElsewhere()
+        place.check()
+        assertEquals(emptyList<String>(), newer)
+        assertEquals(1, marks)
+        assertNull(store.load(1))
     }
 }

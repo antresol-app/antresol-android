@@ -1,0 +1,12 @@
+--- a/web/src/vendor/foliate/paginator.js
++++ b/web/src/vendor/foliate/paginator.js
+@@ -802,6 +802,9 @@
+             element[scrollProp] + delta))
+     }
+     snap(vx, vy) {
++        // A tap ends a touch and clicks: its page turn has already started when this runs, and on a screen with
++        // fractional pixels the page is never exactly "there", so snapping would slide it straight back.
++        if (this.#locked) return
+         const velocity = this.#vertical ? vy : vx
+         const [offset, a, b] = this.#scrollBounds
+         const { start, end, pages, size } = this

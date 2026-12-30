@@ -782,7 +782,7 @@ var makeBook = async (file) => {
 	if (file.isDirectory) {
 		const loader = await makeDirectoryLoader(file);
 		const { EPUB } = await __vitePreload(async () => {
-			const { EPUB } = await import("./epub-DUlXqKcj.js");
+			const { EPUB } = await import("./epub-CMUSQadb.js");
 			return { EPUB };
 		}, [], import.meta.url);
 		book = await new EPUB(loader).init();
@@ -805,7 +805,7 @@ var makeBook = async (file) => {
 			book = await makeFB2(await loader.loadBlob((entry ?? entries[0]).filename));
 		} else {
 			const { EPUB } = await __vitePreload(async () => {
-				const { EPUB } = await import("./epub-DUlXqKcj.js");
+				const { EPUB } = await import("./epub-CMUSQadb.js");
 				return { EPUB };
 			}, [], import.meta.url);
 			book = await new EPUB(loader).init();
@@ -975,7 +975,7 @@ var View = class extends HTMLElement {
 			await __vitePreload(() => import("./fixed-layout-Bl92TiDh.js"), [], import.meta.url);
 			this.renderer = document.createElement("foliate-fxl");
 		} else {
-			await __vitePreload(() => import("./paginator-CM9q943g.js"), [], import.meta.url);
+			await __vitePreload(() => import("./paginator-BS_p6lst.js"), [], import.meta.url);
 			this.renderer = document.createElement("foliate-paginator");
 		}
 		this.renderer.setAttribute("exportparts", "head,foot,filter");

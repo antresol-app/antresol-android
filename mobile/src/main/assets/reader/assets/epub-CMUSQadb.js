@@ -1,4 +1,4 @@
-import { i as toRange, n as parse, r as toElement, t as fromElements } from "./reader-native-CRmyTLZj.js";
+import { i as toRange, n as parse, r as toElement, t as fromElements } from "./reader-native-DHrHeeEr.js";
 // src/vendor/foliate/epub.js
 var NS = {
 	CONTAINER: "urn:oasis:names:tc:opendocument:xmlns:container",

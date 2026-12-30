@@ -29,5 +29,16 @@ class BookReaderAssetsTest {
         assertTrue(File(reader, "licenses/MPL-2.0.txt").readText().startsWith("Mozilla Public License Version 2.0"))
     }
 
+    /**
+     * A tap turned the page and the end of the same touch slid it back, wherever a page is a fraction of a pixel wide
+     * (most Android screens): scripts/reader-page.patch makes the page leave a turn under way alone.
+     */
+    @Test
+    fun theEndOfATapDoesNotUndoItsPageTurn() {
+        val paginator = File(reader, "assets").listFiles()!!.single { it.name.startsWith("paginator-") }.readText()
+        val snap = paginator.substringAfter("snap(vx, vy) {").substringBefore("#onTouchStart(e) {")
+        assertTrue("snap must give way to a turn", "if (this.#locked) return" in snap)
+    }
+
     private fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 }

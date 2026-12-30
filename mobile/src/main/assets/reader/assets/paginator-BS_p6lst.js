@@ -687,6 +687,7 @@ var Paginator = class extends HTMLElement {
 		element[scrollProp] = Math.max(min, Math.min(max, element[scrollProp] + delta));
 	}
 	snap(vx, vy) {
+		if (this.#locked) return;
 		const velocity = this.#vertical ? vy : vx;
 		const [offset, a, b] = this.#scrollBounds;
 		const { start, end, pages, size } = this;

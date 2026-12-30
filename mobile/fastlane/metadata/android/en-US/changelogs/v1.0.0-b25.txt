@@ -1,0 +1,21 @@
+Phones and tablets
+• EPUB and FB2 reader
+• Phones on their side, small screens, split screen and large fonts: controls, sheets, tab labels and page titles fit
+• Player: steadier seek bar, a readable current chapter, better TalkBack
+• Zoomed comic and PDF pages are sharp, and the reader's bar opens from TalkBack and a keyboard
+• LIVE and the programme's progress are shown once on a channel's page
+• The pull-to-refresh sign no longer stays on a page
+
+Android TV and Google TV
+• Seasons after the tenth can be reached with the remote
+• Music says “Listen”, its buttons wrap instead of being cut off, lyrics scroll with the remote
+• A title page opens at its top and names a genre once
+• Many focus and layout fixes in the live player, side panels and profiles
+• Comics no longer open on the TV: read them in a browser or on a phone
+
+Both
+• A paused film shows the same frame after you go Home and back
+• Your place is kept when you leave right after seeking or move on to the next episode
+• Music: a track that won't play gives way to the next one; Play works again after the end or an error
+• Kids are told once, five minutes before the day's screen time runs out, and see a clearer empty page
+• Channels, trailers, addons, finding the server and TV setup from a phone are more reliable

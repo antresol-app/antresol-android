@@ -41,6 +41,8 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.node.observeReads
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +81,10 @@ data class TileLook(
  * `Surface`, which keeps five watchers of interactions, two animations and three layers for every one, focused or not, and
  * composes its content again with focus. This one is four modifiers: at rest nothing of it runs, and focus only draws.
  * The content is not cut to [TileLook.shape].
+ *
+ * With a [label] the tile is one node of the semantics tree: a screen reader says the label (and what [modifier] adds, such
+ * as a state) and the content adds nothing. A long list needs it: while any accessibility service is on, a button remapper
+ * too, Compose walks and sorts every node on the screen several times for every step of a held key.
  */
 @Composable
 fun TileSurface(
@@ -87,6 +93,7 @@ fun TileSurface(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     focus: TileFocus = remember { TileFocus() },
+    label: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Box(
@@ -94,9 +101,11 @@ fun TileSurface(
             .then(TileKeysElement(focus, onClick, onLongClick))
             .focusable()
             .semantics(mergeDescendants = true) {
+                if (label != null) contentDescription = label
                 onClick { onClick(); true }
-                onLongClick { onLongClick?.invoke(); onLongClick != null }
+                if (onLongClick != null) onLongClick { onLongClick(); true }
             }
+            .then(if (label != null) Modifier.clearAndSetSemantics {} else Modifier)
             .then(TileScaleElement(focus, look.focusedScale))
             .then(TileDrawElement(focus, look)),
         content = content,

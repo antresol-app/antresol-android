@@ -256,7 +256,7 @@ class TvWaysUiTest {
         shot("ways-tv-search")
         assertTrue(fake.addonCalls.any { it.startsWith("GET app/search?q=far") })
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movie 1 (in the library) → Far Away Film (not)
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or androidx.compose.ui.test.hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("way-primary"))
         waitFor(hasTestTag("way-keep-keep"))
@@ -300,7 +300,7 @@ class TvWaysUiTest {
         waitFor(hasText("Find and watch"))
         settle()
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movie 1 → Far Away Film
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or androidx.compose.ui.test.hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
         settle()
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<AntresolTvApp>()
         app.ways.invalidate()
@@ -824,7 +824,7 @@ class TvWaysUiTest {
         settle()
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movie 1 → Far Away Film
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // → Far Away Show
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Show") or androidx.compose.ui.test.hasContentDescription("Far Away Show")))
+        waitFor(isFocused() and hasContentDescription("Far Away Show"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("way-primary"))
         waitFor(hasTestTag("episode-1-2"))

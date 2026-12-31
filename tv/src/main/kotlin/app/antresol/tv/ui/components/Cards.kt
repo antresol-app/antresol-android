@@ -24,9 +24,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +114,7 @@ fun MediaCard(
             onLongClick = onLongClick,
             outline = outline,
             focus = focus,
+            label = card.title,
             modifier = surfaceModifier
                 .semantics { if (spoken.isNotEmpty()) stateDescription = spoken }
                 .fillMaxWidth()
@@ -180,11 +179,7 @@ private fun TileArtwork(url: String?, title: String, shape: Shape, fallbackUrl: 
                     if (model == url) failed = true
                     missing = true
                 },
-            )
-            .semantics {
-                contentDescription = title
-                role = Role.Image
-            },
+            ),
     ) {
         if (missing) ArtworkTitle(title, Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() })
     }
@@ -193,7 +188,7 @@ private fun TileArtwork(url: String?, title: String, shape: Shape, fallbackUrl: 
 /** How long a tile waits for its picture before its title stands in for it. */
 private const val PLACEHOLDER_TITLE_MS = 300L
 
-/** The focusable artwork frame of every card: 1.04 lift, white edge and soft glow on focus. */
+/** The focusable artwork frame of every card: 1.04 lift, white edge and soft glow on focus. [label]: see [TileSurface]. */
 @Composable
 fun CardSurface(
     onClick: () -> Unit,
@@ -201,6 +196,7 @@ fun CardSurface(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     focus: TileFocus = remember { TileFocus() },
+    label: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     TileSurface(
@@ -215,6 +211,7 @@ fun CardSurface(
         look = if (outline === CircleShape) RoundCardLook else if (outline === AntresolShapes.card) CardLook else cardLook(outline),
         modifier = modifier,
         focus = focus,
+        label = label,
         content = content,
     )
 }
@@ -240,7 +237,8 @@ private val CaptionTitle = AntresolColors.Label.copy(alpha = 0.88f)
 private fun CardCaption(card: Card, focus: TileFocus, showBadges: Boolean, centered: Boolean) {
     val typography = Antresol.typography
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        // The tile says all of it.
+        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

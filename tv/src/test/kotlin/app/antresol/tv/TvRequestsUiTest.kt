@@ -92,7 +92,7 @@ class TvRequestsUiTest {
         settle()
         repeat(3) { key(KeyEvent.KEYCODE_DPAD_DOWN) } // the field → the scope pills → the library row → the ask row
         waitFor(hasText("Find and Ask"))
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
     }
 
     /** From the Switch Profile button to the first row of the list: right (the nearest row), then up to the top. */
@@ -146,7 +146,7 @@ class TvRequestsUiTest {
         waitFor(hasText("Find and Ask"))
         waitFor(hasContentDescription("Waiting")) // the card's badge
         // …and Back lands on the card that was opened.
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
         settle()
         shot("requests-tv-search-asked")
         assertEquals(1, fake.requests.count { it == "POST /api/requests" })
@@ -158,7 +158,7 @@ class TvRequestsUiTest {
         searchFor("far")
         toTheAskRow()
         key(KeyEvent.KEYCODE_DPAD_RIGHT, times = 2) // Far Away Show → Grown-up Film
-        waitFor(isFocused() and hasAnyDescendant(hasText("Grown-up Film") or hasContentDescription("Grown-up Film")))
+        waitFor(isFocused() and hasContentDescription("Grown-up Film"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("request-ask"))
         waitFor(hasText("This is 16+, and this profile allows up to 6+"))

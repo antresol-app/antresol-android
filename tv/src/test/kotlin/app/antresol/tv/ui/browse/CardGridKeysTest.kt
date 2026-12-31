@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,7 +39,7 @@ class CardGridKeysTest {
     @After
     fun tearDown() = server.shutdown()
 
-    private val cards get() = hasClickAction() and hasText("Film ", substring = true)
+    private val cards get() = hasClickAction() and hasContentDescription("Film ", substring = true)
 
     /** The grid of [count] films, with focus on film 3 (the third column). */
     private fun show(count: Int = 60, kind: GridKind = GridKind.Movies) {
@@ -93,7 +93,7 @@ class CardGridKeysTest {
 
     private fun focusedNode() = compose.onAllNodes(isFocused() and cards).fetchSemanticsNodes().singleOrNull()
 
-    private fun focused(): Int? = focusedNode()?.config?.getOrNull(SemanticsProperties.Text)?.first { it.text.startsWith("Film ") }?.text?.substringAfter("Film ")?.toInt()
+    private fun focused(): Int? = focusedNode()?.config?.getOrNull(SemanticsProperties.ContentDescription)?.first()?.substringAfter("Film ")?.toInt()
 
     private fun assertWhole(step: String) {
         val bounds = focusedNode()!!.boundsInRoot

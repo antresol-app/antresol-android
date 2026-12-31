@@ -83,7 +83,7 @@ class TvOnlineHomeUiTest {
     /** Down from the hero into Continue Watching: the addon's own place comes first, then the member's. */
     private fun toContinue() {
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
     }
 
     @Test
@@ -95,7 +95,7 @@ class TvOnlineHomeUiTest {
         settle()
         shot("online-tv-continue")
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Show") or hasContentDescription("Far Away Show")))
+        waitFor(isFocused() and hasContentDescription("Far Away Show"))
     }
 
     @Test
@@ -123,7 +123,7 @@ class TvOnlineHomeUiTest {
         start()
         toContinue()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Show") or hasContentDescription("Far Away Show")))
+        waitFor(isFocused() and hasContentDescription("Far Away Show"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitUntil { runs.isNotEmpty() }
         assertEquals(listOf("series ${FakeServer.OUTSIDE_SERIES_TMDB} 2 alpha"), fake.adoptedTitles.toList())
@@ -213,7 +213,7 @@ class TvOnlineHomeUiTest {
         waitFor(hasText("Find and watch"))
         settle()
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Movie 1 (in the library) → Far Away Film (not)
-        waitFor(isFocused() and hasAnyDescendant(hasText("Far Away Film") or hasContentDescription("Far Away Film")))
+        waitFor(isFocused() and hasContentDescription("Far Away Film"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("way-primary"))
     }

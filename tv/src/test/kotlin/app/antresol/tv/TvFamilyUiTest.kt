@@ -101,7 +101,7 @@ class TvFamilyUiTest {
         waitFor(hasText("Movies & Shows"))
         settle()
         repeat(2) { key(KeyEvent.KEYCODE_DPAD_DOWN) } // the field → the scope pills → the library row
-        waitFor(isFocused() and hasAnyDescendant(hasText("Movie 1") or androidx.compose.ui.test.hasContentDescription("Movie 1")))
+        waitFor(isFocused() and androidx.compose.ui.test.hasContentDescription("Movie 1"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("page/detail"))
         waitFor(hasText("Movie 1"))

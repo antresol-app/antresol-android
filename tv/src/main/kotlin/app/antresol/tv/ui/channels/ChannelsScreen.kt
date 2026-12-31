@@ -602,7 +602,7 @@ private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
  * and its progress, and (when the row is tall, [still]) the programme's still at its end.
  */
 @Composable
-private fun TvChannelRow(
+internal fun TvChannelRow(
     channel: Channel,
     numberWidth: Dp,
     nowMs: Long,
@@ -628,10 +628,10 @@ private fun TvChannelRow(
         onLongClick = onLongClick,
         focus = focus,
         look = RowLook,
+        label = description,
         modifier = modifier
             .fillMaxWidth()
-            .height(height)
-            .semantics { contentDescription = description },
+            .height(height),
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),

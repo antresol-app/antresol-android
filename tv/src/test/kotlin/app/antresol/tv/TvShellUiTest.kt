@@ -157,7 +157,7 @@ class TvShellUiTest {
         assertTrue(compose.onAllNodes(hasTestTag("page/detail"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         // A plain click on the same card still resumes.
         key(KeyEvent.KEYCODE_BACK)
-        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Episode 2") or hasText("Episode 2")))
+        waitFor(isFocused() and hasContentDescription("Episode 2"))
     }
 
     /** Back from deep in a grid returns to its first card; only from the top does it go to Home. */
@@ -171,7 +171,7 @@ class TvShellUiTest {
         key(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
         check(focusedTitle() != "Movie 1") { "did not move into the grid" }
         key(KeyEvent.KEYCODE_BACK)
-        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Movie 1") or hasText("Movie 1")))
+        waitFor(isFocused() and hasContentDescription("Movie 1"))
         key(KeyEvent.KEYCODE_BACK)
         waitFor(hasText("Continue Watching"))
     }
@@ -210,7 +210,7 @@ class TvShellUiTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Movie 1"))
         key(KeyEvent.KEYCODE_DPAD_DOWN)
-        waitFor(isFocused() and hasAnyDescendant(hasContentDescription("Movie 1") or hasText("Movie 1")))
+        waitFor(isFocused() and hasContentDescription("Movie 1"))
     }
 
     /** Items 2, 3, 11: grids keep equal gutters, stay below the nav while scrolled, watched cards are dimmed with the eye. */

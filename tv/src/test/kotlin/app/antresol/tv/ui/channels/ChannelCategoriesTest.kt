@@ -59,7 +59,7 @@ class ChannelCategoriesTest {
                 ChannelsScreen(viewModel, onWatch = { _, _ -> }, onScrolledToTop = {}, canTakeFocus = { true })
             }
         }
-        waitFor { viewModel.channels != null && compose.onAllNodesWithText("Channel 1").fetchSemanticsNodes().isNotEmpty() }
+        waitFor { viewModel.channels != null && compose.onAllNodesWithText("Channel 1", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         return viewModel
     }
 

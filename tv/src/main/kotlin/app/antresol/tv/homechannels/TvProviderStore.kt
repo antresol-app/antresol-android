@@ -1,6 +1,7 @@
 package app.antresol.tv.homechannels
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -188,7 +189,7 @@ class TvProviderStore(
             // Two channels can only come from two runs racing: keep the first.
             channels.drop(1).forEach { helper.deletePreviewChannel(it.id) }
             if (current.displayName?.toString() != name || current.description?.toString() != description) {
-                helper.updatePreviewChannel(current.id, PreviewChannel.Builder().setDisplayName(name).setDescription(description).build())
+                rename(current.id, name, description)
             }
             prefs.channelId = current.id
             return ChannelState(current.id, current.isBrowsable)
@@ -203,6 +204,22 @@ class TvProviderStore(
         if (id < 0) return null
         prefs.channelId = id
         return ChannelState(id, browsable = false)
+    }
+
+    /**
+     * Writes the channel's two texts and no other column. Not through [PreviewChannelHelper]: it takes only a whole
+     * channel (its builder refuses one without an app link). A refusal is left for the next run: the programs go on.
+     */
+    private fun rename(channelId: Long, name: String, description: String) {
+        val texts = ContentValues().apply {
+            put(TvContractCompat.Channels.COLUMN_DISPLAY_NAME, name)
+            put(TvContractCompat.Channels.COLUMN_DESCRIPTION, description)
+        }
+        try {
+            resolver.update(TvContractCompat.buildChannelUri(channelId), texts, null, null)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "The channel refused its new name", e)
+        }
     }
 
     override fun clearPrograms(): Int {

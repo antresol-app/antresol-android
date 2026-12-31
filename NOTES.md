@@ -1861,6 +1861,42 @@ To measure again: the release build is `profileable`, so `atrace -a app.antresol
 `scripts/fake-server.py --movies 400 --channels 300`; a held key on an emulator is a virtual keyboard made with `adb shell hid`.
 Do not use `uiautomator dump` on a real box while measuring: it left that one under load until a reboot.
 
+### With an accessibility service on (31 December)
+
+A button remapper is an accessibility service. With one on, the same box fell from 42-60 fps to 8-12 in the grid and from 60 to 16-19
+in the channel list: `checkForSemanticsChanges` took about 30 % of the main thread.
+
+Cause, in compose-ui 1.7.6 (`AndroidComposeViewAccessibilityDelegateCompat`): any service that is on makes `isEnabled` true, whatever
+it wants. Every change of semantics then posts a check, and the first thing a check reads, `currentSemanticsNodes`, finds all nodes on
+the screen anew and sorts them for the reading order (hence the time inside `sendAccessibilitySemanticsStructureChangeEvents`). A step
+of a held key makes two or three checks: focus moved, a new row came, and the batch of moved nodes every 100 ms. The cost is nodes
+times checks.
+
+- A card and a channel row are one node: `TileSurface(label = ...)` says it all, picture and caption say nothing (a caption is still
+  one empty node). Accessibility nodes on screen: grid 95 → 53, channels 94 → 56. `TileSpokenTest` reads what a screen reader gets. A test looks for
+  a card's title on the focused tile, not in its descendants.
+- `ScreenEvents`: the batch comes every 500 ms when every service that is on has visual feedback only (public
+  `setAccessibilityEventBatchIntervalMillis`). The tree a service reads is current at any time.
+
+Main-thread time of a key held for 2 s (emulator, same profile, medians of 4 runs, builds taken in turn):
+
+| | grid | of it, checks | events sent | channels | of it, checks |
+| --- | --- | --- | --- | --- | --- |
+| service off, before / after | 205 / 184 ms | 0 | 0 | 195 / 204 ms | 0 |
+| service on, before | 354 ms | 97 ms | 1050 | 332 ms | 91 ms |
+| one node per tile | 310 ms | 61 ms | 1092 | 323 ms | 89 ms |
+| + events twice a second | 281 ms | 52 ms | 429 | 267 ms | 66 ms |
+
+Runs of one build differ by 10-20 %, the channel list's more; another round gave 379 → 286 ms and 313 → 247 ms for one node per tile alone.
+
+Tried and left out: the channel card at the right as one node (checks 71 → 61 ms, the whole within the noise, and its lines would be
+read as one). There is no public way to tell Compose that a service needs nothing.
+
+A newer Compose does the same walk, cheaper. Measured on top of one node per tile with ui 1.11.4 (BOM 2026.06.01), the checks took 35
+instead of 53 ms in the grid, 32 instead of 66 in the channel list. It is the newest line that builds with this Gradle plugin (1.12
+wants AGP 9.1 and compileSdk 37). Not taken here, an upgrade is a round of its own: AGP 8.7.3's lint crashes on it (the test build
+skipped lint), and two tests of `FocusRequestersTest` fail (an abandoned focus request leaves something behind).
+
 ## Kid requests («Попросить», TV and phone)
 
 A kid profile asks a parent for a title the library does not have, as the web does (docs/API.md section 14).

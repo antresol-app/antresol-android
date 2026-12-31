@@ -43,6 +43,7 @@ import app.antresol.tv.settings.LaunchProfilePolicy
 import app.antresol.tv.settings.TvSettings
 import app.antresol.tv.ui.components.DesignCanvas
 import app.antresol.tv.ui.components.PointerClicks
+import app.antresol.tv.ui.components.ScreenEvents
 import app.antresol.tv.ui.root.AntresolTvRoot
 import app.antresol.ui.components.BrandSplash
 import app.antresol.ui.theme.AntresolColors
@@ -258,6 +259,7 @@ fun AntresolTvTheme(content: @Composable () -> Unit) {
                     error = AntresolColors.Red,
                 ),
             ) {
+                ScreenEvents()
                 PointerClicks(content)
             }
         }

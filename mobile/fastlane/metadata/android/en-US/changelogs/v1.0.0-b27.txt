@@ -1,0 +1,3 @@
+- The next episode starts with the voice and subtitles you chose, also when you chose them in the browser or on another device. «Off» is remembered too.
+- An automatic skip of an intro or credits first shows its button for two seconds while it fills, then jumps.
+- Phone: a tap on a cast member opens their page (needs Antresol 0.8.125 on the server).

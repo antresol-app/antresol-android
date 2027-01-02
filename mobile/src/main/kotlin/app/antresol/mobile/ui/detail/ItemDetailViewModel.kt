@@ -228,6 +228,23 @@ class ItemDetailViewModel(
         if (title == null) viewModelScope.launch { trailers = Trailers.fetch(client, id) }
     }
 
+    private var personJob: Job? = null
+
+    /** Opens the page of cast member [id] where the server says it is; what it refuses is shown in its words. */
+    fun openPerson(id: Long, open: (String) -> Unit) {
+        // A second tap while the first is on its way would open the page twice.
+        if (personJob?.isActive == true) return
+        personJob = viewModelScope.launch {
+            try {
+                open(client.personUrl(id))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                refusal = e
+            }
+        }
+    }
+
     /** Shows string resource [res] once (an episode that is not in the library was tapped). */
     fun showNotice(res: Int) {
         notice = res

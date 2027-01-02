@@ -99,6 +99,10 @@ import app.antresol.core.model.TokenRequest
 import app.antresol.core.model.TokenResponse
 import app.antresol.core.model.Track
 import app.antresol.core.model.TrackChoice
+import app.antresol.core.model.TrackPrefs
+import app.antresol.core.model.PersonLink
+import app.antresol.core.model.RememberSubtitleRequest
+import app.antresol.core.model.RememberSubtitleOffRequest
 import app.antresol.core.model.TrackList
 import app.antresol.core.model.TrailerList
 import app.antresol.core.model.TrailerPlay
@@ -187,7 +191,7 @@ class AntresolClient(
     val dataSaverOn: Boolean get() = dataSaver()
 
     /** The language the app asks the server for now (`Accept-Language`, and `?lang=` of the event stream). */
-    internal val serverLanguage: String get() = language()
+    val serverLanguage: String get() = language()
 
     /**
      * The event stream's `401` for the token it sent: reported like the one of any call, so the app's usual
@@ -663,6 +667,19 @@ class AntresolClient(
 
     /** `GET /api/me/screen-time`: how much of today a kid profile has left. */
     suspend fun screenTime(): ScreenTime = get("api/me/screen-time")
+
+    /** `GET /api/items/{id}/track-prefs`: the profile's defaults and what it chose in the item's series (404 on older servers). */
+    suspend fun trackPrefs(itemId: Long): TrackPrefs = get("api/items/$itemId/track-prefs")
+
+    /** Where the page of cast member [id] is; 403 for a kid, 404 on older servers. */
+    suspend fun personUrl(id: Long): String = get<PersonLink>("api/people/$id").url
+
+    /** `PUT /api/items/{id}/track-prefs`: subtitles chosen in an episode, or [subtitle] null for «off». */
+    suspend fun rememberSubtitle(itemId: Long, subtitle: TrackChoice?) = sendNoContent(
+        "PUT",
+        url("api/items/$itemId/track-prefs"),
+        if (subtitle != null) jsonBody(RememberSubtitleRequest(subtitle)) else jsonBody(RememberSubtitleOffRequest(true)),
+    )
 
     /** `PUT /api/items/{id}/track-prefs`: a voice chosen in an episode, kept for its series (a movie keeps nothing). */
     suspend fun rememberAudio(itemId: Long, audio: TrackChoice) =

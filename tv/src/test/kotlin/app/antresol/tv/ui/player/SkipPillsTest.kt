@@ -101,6 +101,19 @@ class SkipPillsTest {
     }
 
     @Test
+    fun aPillAboutToSkipByItselfFillsAndOkSkipsAtOnce() {
+        pill = SkipPill.Skip("intro", alone = true, action = SkipAction.Seek(150_000), fill = 0.5f)
+        show()
+        shot("skip-intro-filling-controls")
+        key(KeyEvent.KEYCODE_BACK)
+        compose.onNodeWithTag(SkipTags.SKIP).assertIsFocused()
+        shot("skip-intro-filling-alone")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(1, presses)
+        assertEquals(0, toggles)
+    }
+
+    @Test
     fun aPillPastItsEightSecondsShowsOnlyWithTheControls() {
         pill = SkipPill.Skip("recap", alone = false, action = SkipAction.Seek(40_000))
         show()

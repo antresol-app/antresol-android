@@ -41,6 +41,9 @@ object AntresolColors {
     /** The part of a slider's track that is not filled. */
     val SliderTrack = Label.copy(alpha = 0.25f)
 
+    /** The part of a dark pill its countdown has filled. */
+    val CountdownFill = Label.copy(alpha = 0.18f)
+
     /** Behind video, comic and book pages: the screen around the picture. */
     val Letterbox = Color(0xFF000000)
 

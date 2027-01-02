@@ -50,6 +50,7 @@ class VideoSession(
     caps: PlaybackCaps,
     quality: String = Quality.AUTO,
     audioIndex: Int? = null,
+    audioSrc: String? = null,
 ) {
     /** The caps sent with every open; lowered when the device failed to play what it claimed. */
     var caps: PlaybackCaps = caps
@@ -62,7 +63,7 @@ class VideoSession(
         private set
 
     /** The `src` of the external or cleaned track asked for (see [PlayRequest.audioSrc]). */
-    var audioSrc: String? = null
+    var audioSrc: String? = audioSrc
         private set
 
     /** «Усиление диалогов» sent with every open (see [EnhanceDialogue]). */

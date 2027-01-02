@@ -86,20 +86,101 @@ class SkipSegmentsTest {
     }
 
     @Test
-    fun autoSkipSeeksPastARecapOnceWithANote() {
+    fun autoSkipFillsThePillThenSeeksPastARecapOnceWithANote() {
         val t = SkipTracker(episode)
         val auto = AutoSkip(recap = true)
-        // paused: nothing by itself
-        assertNull(t.at(1.0, playing = false, auto = auto).auto)
-        val step = t.at(1.5, auto = auto)
+        // the normal pill at once, not yet filled; nothing jumps
+        val first = t.at(1.0, nowMs = 0, auto = auto)
+        assertNull(first.auto)
+        assertEquals(SkipPill.Skip("recap", alone = true, action = SkipAction.Seek(40_000), fill = 0f), first.pill)
+        assertEquals(0.5f, (t.at(2.0, nowMs = 1_000, auto = auto).pill as SkipPill.Skip).fill)
+        assertNull(t.at(2.5, nowMs = 1_500, auto = auto).auto)
+        val step = t.at(3.0, nowMs = 2_000, auto = auto)
         assertEquals(SkipTracker.Auto.Skipped(40_000, SkipNote("recap", 0)), step.auto)
         assertNull(step.pill)
         // «Вернуть» seeks back into it: it is not skipped again, the pill is offered instead
-        val back = t.at(0.5, auto = auto)
+        val back = t.at(0.5, nowMs = 5_000, auto = auto)
         assertNull(back.auto)
         assertEquals("recap", (back.pill as SkipPill.Skip).kind)
+        assertNull((back.pill as SkipPill.Skip).fill)
+        assertNull(t.at(1.5, nowMs = 10_000, auto = auto).auto)
         // the intro is not auto-skipped with only the recap on
-        assertNull(t.at(70.0, auto = auto).auto)
+        assertNull((t.at(70.0, nowMs = 11_000, auto = auto).pill as SkipPill.Skip).fill)
+        assertNull(t.at(73.0, nowMs = 14_000, auto = auto).auto)
+    }
+
+    @Test
+    fun aPauseStopsTheFillOfAnAutomaticSkip() {
+        val t = SkipTracker(episode)
+        val auto = AutoSkip(intro = true)
+        t.at(60.0, nowMs = 0, auto = auto)
+        t.at(61.0, nowMs = 1_000, auto = auto)
+        val paused = t.at(61.0, nowMs = 30_000, playing = false, auto = auto)
+        assertNull(paused.auto)
+        // still filled as far as it was, and still up although the 8 s are long past
+        assertEquals(SkipPill.Skip("intro", alone = true, action = SkipAction.Seek(150_000), fill = 0.5f), paused.pill)
+        assertNull(t.at(61.0, nowMs = 60_000, auto = auto).auto)
+        assertEquals(SkipTracker.Auto.Skipped(150_000, SkipNote("intro", 60_000)), t.at(62.0, nowMs = 61_000, auto = auto).auto)
+    }
+
+    @Test
+    fun aSeekOutOfTheSegmentCancelsTheAutomaticSkip() {
+        val t = SkipTracker(episode)
+        val auto = AutoSkip(intro = true)
+        t.at(60.0, nowMs = 0, auto = auto)
+        t.at(61.5, nowMs = 1_500, auto = auto)
+        assertNull(t.at(45.0, nowMs = 2_000, auto = auto).auto)
+        assertNull(t.at(46.0, nowMs = 3_000, auto = auto).auto)
+        // back in: it was not skipped, so the wait starts afresh
+        val again = t.at(60.0, nowMs = 4_000, auto = auto)
+        assertNull(again.auto)
+        assertEquals(0f, (again.pill as SkipPill.Skip).fill)
+        assertNull(t.at(61.0, nowMs = 5_000, auto = auto).auto)
+        assertTrue(t.at(62.0, nowMs = 6_000, auto = auto).auto is SkipTracker.Auto.Skipped)
+    }
+
+    @Test
+    fun aPressedPillIsNotSkippedAgainByItself() {
+        val t = SkipTracker(episode)
+        val auto = AutoSkip(intro = true)
+        t.at(60.0, nowMs = 0, auto = auto)
+        t.pressed()
+        // the seek lands a moment before the segment's end: no second jump
+        assertNull(t.at(61.0, nowMs = 1_000, auto = auto).auto)
+        assertNull(t.at(63.0, nowMs = 2_500, auto = auto).auto)
+        assertNull((t.at(64.0, nowMs = 3_500, auto = auto).pill as SkipPill.Skip).fill)
+    }
+
+    @Test
+    fun turnedOnInTheMiddleOfASegmentItStillWaits() {
+        val t = SkipTracker(episode)
+        t.at(60.0, nowMs = 0)
+        t.at(70.0, nowMs = 1_000)
+        t.at(70.0, nowMs = 2_500)
+        val auto = AutoSkip(intro = true)
+        assertNull(t.at(71.0, nowMs = 3_000, auto = auto).auto)
+        assertNull(t.at(72.0, nowMs = 4_000, auto = auto).auto)
+        assertTrue(t.at(73.0, nowMs = 5_000, auto = auto).auto is SkipTracker.Auto.Skipped)
+    }
+
+    @Test
+    fun autoCreditsWaitTwoSecondsInsteadOfTen() {
+        val auto = AutoSkip(credits = true)
+        // also on a device that does not play the next episode by itself: the profile asked to skip the credits
+        for (autoplay in listOf(true, false)) {
+            val t = SkipTracker(episode)
+            val first = t.at(2500.0, nowMs = 0, autoplay = autoplay, auto = auto)
+            assertNull(first.auto)
+            assertEquals(SkipPill.Next(0f, countdown = true), first.pill)
+            assertEquals(0.5f, (t.at(2501.0, nowMs = 1_000, autoplay = autoplay, auto = auto).pill as SkipPill.Next).fill)
+            assertEquals(SkipTracker.Auto.Next, t.at(2502.0, nowMs = 2_000, autoplay = autoplay, auto = auto).auto)
+        }
+        // «Смотреть титры» still cancels
+        val t = SkipTracker(episode)
+        t.at(2500.0, nowMs = 0, auto = auto)
+        t.creditsDismissed = true
+        assertNull(t.at(2502.0, nowMs = 1_500, auto = auto).auto)
+        assertNull(t.at(2512.0, nowMs = 12_000, auto = auto).auto)
     }
 
     @Test
@@ -190,12 +271,23 @@ class SkipSegmentsTest {
     @Test
     fun autoCreditsGoesToNextOrEndUnlessASceneFollows() {
         val auto = AutoSkip(credits = true)
-        assertEquals(SkipTracker.Auto.Next, SkipTracker(episode).at(2500.0, auto = auto).auto)
-        assertEquals(SkipTracker.Auto.End, SkipTracker(episode).at(2500.0, hasNext = false, auto = auto).auto)
-        assertNull(SkipTracker(episode).at(2500.0, duration = 2700.0, auto = auto).auto)
+        fun after2s(hasNext: Boolean, duration: Double): SkipTracker.Step {
+            val t = SkipTracker(episode)
+            t.at(2500.0, nowMs = 0, duration = duration, hasNext = hasNext, auto = auto)
+            t.at(2501.0, nowMs = 1_000, duration = duration, hasNext = hasNext, auto = auto)
+            return t.at(2502.0, nowMs = 2_000, duration = duration, hasNext = hasNext, auto = auto)
+        }
+        assertEquals(SkipTracker.Auto.Next, after2s(hasNext = true, duration = 2600.0).auto)
+        assertEquals(SkipTracker.Auto.End, after2s(hasNext = false, duration = 2600.0).auto)
+        assertNull(after2s(hasNext = true, duration = 2700.0).auto)
+        // a film's credits: the pill fills too
+        val film = SkipTracker(episode)
+        assertEquals(0f, (film.at(2500.0, duration = 2590.5, hasNext = false, auto = auto).pill as SkipPill.Skip).fill)
         // a press of «Следующая серия» after the automatic one does nothing
         val t = SkipTracker(episode)
-        t.at(2500.0, auto = auto)
+        t.at(2500.0, nowMs = 0, auto = auto)
+        t.at(2501.0, nowMs = 1_000, auto = auto)
+        t.at(2502.0, nowMs = 2_000, auto = auto)
         assertFalse(t.takeNext())
     }
 }

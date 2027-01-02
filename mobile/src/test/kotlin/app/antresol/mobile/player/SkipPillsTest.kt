@@ -87,6 +87,15 @@ class SkipPillsTest {
     }
 
     @Test
+    fun aPillAboutToSkipByItselfFillsAndTapsAtOnce() {
+        pill = SkipPill.Skip("intro", alone = true, action = SkipAction.Seek(150_000), fill = 0.5f)
+        show()
+        shot("skip-intro-filling")
+        compose.onNodeWithText("Пропустить вступление").performClick()
+        assertEquals(1, presses)
+    }
+
+    @Test
     fun nextEpisodeAndWatchCredits() {
         pill = SkipPill.Next(fill = 0.4f, countdown = true)
         show()

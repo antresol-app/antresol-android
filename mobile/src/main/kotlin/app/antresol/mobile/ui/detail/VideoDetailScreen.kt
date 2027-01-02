@@ -1,5 +1,8 @@
 package app.antresol.mobile.ui.detail
 
+import android.net.Uri
+import android.content.Intent
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,6 +161,8 @@ fun VideoDetailScreen(
     onOpenLibraryItem: (Card) -> Unit = {},
     /** Plays from a page that shows a Family member's own mark: the player does not offer the mark again. */
     onPlayMarkShown: (itemId: Long, mode: ResumeMode) -> Unit = onPlay,
+    /** A tap on a cast member opens their page in the browser; off for a kid, whose app keeps to itself. */
+    peopleLinks: Boolean = false,
 ) {
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -175,6 +180,12 @@ fun VideoDetailScreen(
     val notices = remember(scope, snackbar) { NoticeSnackbars(scope, snackbar) }
     // A refused own mark: the server's (or the addon's) own words, as iOS and the TV show them.
     val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val onPerson: ((Long) -> Unit)? = if (peopleLinks) {
+        { id -> viewModel.openPerson(id) { url -> openOutside(context, url) } }
+    } else {
+        null
+    }
     viewModel.refusal?.let { error ->
         LaunchedEffect(error) {
             viewModel.consumeRefusal()
@@ -195,7 +206,7 @@ fun VideoDetailScreen(
         when (val state = viewModel.state) {
             LoadState.Loading -> DetailStateBox(onBack, art = poster?.let { { PosterLoadingArt(it) } }) { LoadingView() }
             is LoadState.Failed -> DetailStateBox(onBack) { ErrorView(state.error, onRetry = viewModel::reload) }
-            is LoadState.Ready -> VideoDetailContent(state.value, viewModel, onOpen, onBack, onPlay, poster, onPlayMarkShown)
+            is LoadState.Ready -> VideoDetailContent(state.value, viewModel, onOpen, onBack, onPlay, poster, onPlayMarkShown, onPerson)
         }
         SnackbarHost(
             snackbar,
@@ -217,6 +228,7 @@ private fun VideoDetailContent(
     onPlay: (itemId: Long, mode: ResumeMode) -> Unit,
     poster: OpenedPoster?,
     onPlayMarkShown: (itemId: Long, mode: ResumeMode) -> Unit = onPlay,
+    onPerson: ((Long) -> Unit)? = null,
 ) {
     val item = detail.item
     val urls = LocalMediaUrls.current
@@ -631,7 +643,7 @@ private fun VideoDetailContent(
             }
         }
         item.files.firstOrNull()?.let { file -> item("file") { FileDetails(file) } }
-        if (item.cast.isNotEmpty()) item("cast") { CastRow(item.cast) }
+        if (item.cast.isNotEmpty()) item("cast") { CastRow(item.cast, onPerson) }
     }
 }
 
@@ -993,7 +1005,7 @@ private fun FileDetails(file: FileInfo) {
 }
 
 @Composable
-private fun CastRow(cast: List<CastMember>) {
+private fun CastRow(cast: List<CastMember>, onPerson: ((Long) -> Unit)?) {
     val urls = LocalMediaUrls.current
     Column(Modifier.padding(top = 20.dp)) {
         SectionTitle(stringResource(UiR.string.detail_cast))
@@ -1003,7 +1015,13 @@ private fun CastRow(cast: List<CastMember>) {
         ) {
             // The same person can be listed twice: the position keeps keys unique.
             itemsIndexed(cast, key = { index, member -> "$index-${member.name}" }) { _, member ->
-                Column(Modifier.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val id = member.id
+                val opens = if (id != null && onPerson != null) {
+                    Modifier.clip(AntresolShapes.card).focusClickable(AntresolShapes.card) { onPerson(id) }
+                } else {
+                    Modifier
+                }
+                Column(Modifier.width(84.dp).then(opens), horizontalAlignment = Alignment.CenterHorizontally) {
                     CastPhoto(member, urls?.image(member.photo), size = 64.dp)
                     Text(member.name, style = Antresol.typography.caption.copy(color = AntresolColors.Label), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     member.character?.takeIf { it.isNotBlank() }?.let {
@@ -1024,4 +1042,11 @@ internal fun VideoDetail.titleFamilyKind(): FamilyKind? = when {
     item.kind == Kind.MOVIE -> FamilyKind.Movie
     item.kind == Kind.SERIES -> FamilyKind.Series
     else -> null
+}
+
+/** A person's page in the phone's browser; nothing happens when there is none, or for an address that is no web page. */
+private fun openOutside(context: Context, url: String) {
+    val address = Uri.parse(url)
+    if (address.scheme != "https" && address.scheme != "http") return
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, address).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

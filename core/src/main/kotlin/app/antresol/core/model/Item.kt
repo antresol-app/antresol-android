@@ -39,7 +39,13 @@ data class CastMember(
     val character: String? = null,
     /** Server-relative photo path (`/api/images/cast/<name>`), `""` when none. Needs the Bearer header. */
     val photo: String = "",
+    /** TMDB person id for `GET /api/people/{id}`; null when unknown (and on older servers). */
+    val id: Long? = null,
 )
+
+/** `GET /api/people/{id}`: where the person's own page is (IMDb, else TMDB). */
+@Serializable
+data class PersonLink(val url: String)
 
 @Serializable
 data class ItemActions(
@@ -136,6 +142,31 @@ data class TrackChoice(
 internal data class RememberAudioRequest(val audio: TrackChoice)
 
 fun AudioTrack.asChoice() = TrackChoice(lang, title, AudioTrack.KIND_CLEANED.takeIf { isCleaned })
+
+fun SubTrack.asChoice() = TrackChoice(lang, title)
+
+/** Body of `PUT /api/items/{id}/track-prefs` for subtitles. */
+@Serializable
+internal data class RememberSubtitleRequest(val subtitle: TrackChoice)
+
+/** Body of `PUT /api/items/{id}/track-prefs` for subtitles turned off. */
+@Serializable
+internal data class RememberSubtitleOffRequest(val subtitleOff: Boolean)
+
+/** What the profile chose in the episodes of a series. */
+@Serializable
+data class SeriesTracks(
+    val audio: TrackChoice? = null,
+    val subtitle: TrackChoice? = null,
+    val subtitlesOff: Boolean = false,
+)
+
+/** `GET /api/items/{id}/track-prefs`: what the player needs before it starts an item. */
+@Serializable
+data class TrackPrefs(
+    val prefs: PlaybackPrefs,
+    val series: SeriesTracks? = null,
+)
 
 @Serializable
 data class SubTrack(

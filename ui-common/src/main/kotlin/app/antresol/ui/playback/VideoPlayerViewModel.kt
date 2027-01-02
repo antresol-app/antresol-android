@@ -42,6 +42,11 @@ import app.antresol.core.family.returnToOwnMark
 import app.antresol.core.family.familyApi
 import app.antresol.core.model.AudioTrack
 import app.antresol.core.model.asChoice
+import app.antresol.core.model.TrackPrefs
+import app.antresol.core.playback.ChosenTracks
+import app.antresol.core.playback.SubtitleChoice
+import app.antresol.core.playback.TrackPicker
+import app.antresol.core.playback.forInterface
 import app.antresol.core.model.DialogueState
 import app.antresol.core.model.EnhanceDialogue
 import app.antresol.core.model.AutoSkip
@@ -71,7 +76,6 @@ import app.antresol.core.playback.SkipPill
 import app.antresol.core.playback.SkipSegments
 import app.antresol.core.playback.SkipTracker
 import app.antresol.core.playback.SubtitleFetch
-import app.antresol.core.playback.SubtitleLanguages
 import app.antresol.core.playback.SubtitlePart
 import app.antresol.core.playback.VideoSession
 import app.antresol.core.playback.VideoSource
@@ -486,6 +490,26 @@ open class VideoPlayerViewModel(
     private var stopping: Job? = null
     private var remembering: Job? = null
 
+    private val deviceTracks = DeviceTrackChoice(context)
+
+    /** The title (a series, a film, a way's show) [chosenTracks] and the series part of [savedTracks] belong to. */
+    private var tracksTitle = ""
+
+    /** What was picked by hand in this player for that title. */
+    private var chosenTracks = ChosenTracks()
+
+    /** The server's last `track-prefs` answer: it serves the next episode too when that one's cannot be read. */
+    private var savedTracks: TrackPrefs? = null
+
+    /** The answer for the item that starts (its id), waited for before its first stream. */
+    private var trackPrefsLoad: Pair<Long, Deferred<TrackPrefs?>>? = null
+
+    /** The subtitles [preselectSubtitle] asked for last: shown, or still on their way. */
+    private var autoSubtitle: SubTrack? = null
+
+    /** The finer ticks of a pill that is filling towards an automatic skip. */
+    private var fillJob: Job? = null
+
     /** The final write and stop for this player started ([close]). */
     private var closed = false
 
@@ -625,6 +649,8 @@ open class VideoPlayerViewModel(
                 currentItemId = detail.id
                 playingNow?.keep(detail.id)
                 family.load(detail.id)
+                tracksFor("item:${detail.seriesId ?: detail.id}")
+                trackPrefsLoad = detail.id to viewModelScope.async { loadTrackPrefs(detail.id) }
                 val others = if (askFamily && mode != ResumeMode.FromStart && mode != ResumeMode.Chosen && startAtMs == null) {
                     async { familyOnStart(detail, acrossEpisodes = mode == ResumeMode.Resume || detail.id != itemId) }
                 } else {
@@ -820,13 +846,40 @@ open class VideoPlayerViewModel(
         }
     }
 
-    private suspend fun begin(file: FileInfo, startMs: Long) = beginStream(
-        startMs = startMs,
-        fallbackDurationMs = file.durationMs ?: 0L,
-        reportApi = client.playbackApi(),
-        reportItemId = currentItemId,
-        newSession = { caps -> VideoSession(client.videoApi(), file.id, caps, quality = options.defaultQuality) },
-    )
+    private suspend fun begin(file: FileInfo, startMs: Long) {
+        // Before the first stream: it is asked for in the voice it starts with, not opened a second time.
+        trackPrefsLoad?.takeIf { it.first == currentItemId }?.second?.await()?.let { savedTracks = it }
+        val voice = TrackPicker.startAudio(file.audio, savedTracks, chosenTracks, deviceTracks.audio)
+        beginStream(
+            startMs = startMs,
+            fallbackDurationMs = file.durationMs ?: 0L,
+            reportApi = client.playbackApi(),
+            reportItemId = currentItemId,
+            newSession = { caps ->
+                VideoSession(
+                    client.videoApi(), file.id, caps,
+                    quality = options.defaultQuality, audioIndex = voice?.index, audioSrc = voice?.src?.ifEmpty { null },
+                )
+            },
+        )
+    }
+
+    /** A video of [title] starts: what was picked or read for another one does not come along (the profile's languages do). */
+    private fun tracksFor(title: String) {
+        if (title == tracksTitle) return
+        tracksTitle = title
+        chosenTracks = ChosenTracks()
+        savedTracks = savedTracks?.copy(series = null)
+    }
+
+    /**
+     * The item's `track-prefs`, asked after the choices still being sent; null when it cannot be read in
+     * [TRACK_PREFS_WAIT_MS] (or the server has no such call).
+     */
+    private suspend fun loadTrackPrefs(itemId: Long): TrackPrefs? = withTimeoutOrNull(TRACK_PREFS_WAIT_MS) {
+        remembering?.join()
+        attempt { client.trackPrefs(itemId) }
+    }?.let { it.copy(prefs = it.prefs.forInterface(client.serverLanguage)) }
 
     /**
      * Opens a stream through a [VideoSession] built by [newSession] (a library file, or an input of
@@ -848,7 +901,14 @@ open class VideoPlayerViewModel(
         rawSubtitles.clear()
         loadedSubtitles.clear()
         wholeSubtitles.clear()
-        val opened = openOrStop(newSession) { newSession.open(startMs) }
+        var opened = openOrStop(newSession) { newSession.open(startMs) }
+        // An addon's input lists its tracks only once opened: the voice picked by hand is asked for before anything plays.
+        if (currentWay != null) {
+            val voice = TrackPicker.startAudio(opened.play.audio, null, chosenTracks, null)
+            if (voice != null && voice.index != opened.play.audioIndex) {
+                opened = openOrStop(newSession) { newSession.open(startMs, audioIndex = voice.index, audioSrc = voice.src.ifEmpty { null }) }
+            }
+        }
         val duration = opened.play.durationMs.takeIf { it > 0 } ?: fallbackDurationMs
         stateDuration(duration)
         reporter = PlaybackReporter(
@@ -881,6 +941,8 @@ open class VideoPlayerViewModel(
         pendingStart = { startWay(way, startAtMs) }
         currentWay = way
         pictureShown = false
+        val target = way.call?.target
+        tracksFor(target?.let { "way:${it.kind}:${it.tmdbId.takeIf { id -> id > 0 } ?: it.ref ?: it.title}" } ?: "way:${way.display.title}")
         playingNow?.keep(way.call)
         item = way.display.toItem(context)
         findWayNext(way)
@@ -1014,6 +1076,8 @@ open class VideoPlayerViewModel(
     private fun switchWay(next: WayPlayback) {
         if (closed || released) return
         val at = reportedPositionMs()
+        // Another voice-over may be what was just chosen in the way's sheet: the one picked before does not override it.
+        chosenTracks = chosenTracks.copy(audio = null)
         currentWay = next
         pictureShown = false
         playingNow?.keep(next.call)
@@ -1381,14 +1445,32 @@ open class VideoPlayerViewModel(
         reopen(currentFileMs(), audioIndex = track.index, audioSrc = track.src.ifEmpty { null })
     }
 
-    /** A voice picked in a library video is told to the server, as the web player does: it is kept for the series. */
+    /** A voice picked in the menu. */
     private fun rememberAudio(track: AudioTrack) {
+        val choice = track.asChoice()
+        chosenTracks = chosenTracks.copy(audio = choice)
+        TrackPicker.langKey(track.lang).takeIf { it.isNotEmpty() }?.let { deviceTracks.audio = it }
+        remember { client.rememberAudio(it, choice) }
+    }
+
+    /** Subtitles picked in the menu, null for «off». */
+    private fun rememberSubtitle(track: SubTrack?) {
+        val choice = track?.asChoice()
+        chosenTracks = chosenTracks.copy(subtitle = choice?.let(SubtitleChoice::Track) ?: SubtitleChoice.Off)
+        val language = track?.let { TrackPicker.langKey(it.lang) }
+        // "" is «off»: a track of no known language is not that.
+        if (track == null || !language.isNullOrEmpty()) deviceTracks.subtitle = language.orEmpty()
+        remember { client.rememberSubtitle(it, choice) }
+    }
+
+    /** A choice in a library video is told to the server, as the web player does: it is kept for the series. */
+    private fun remember(send: suspend (itemId: Long) -> Unit) {
         val id = currentItemId.takeIf { currentWay == null && it > 0 } ?: return
         val before = remembering
         // One after another: the last pick wins there too.
         remembering = appScope.launch {
             before?.join()
-            attempt { client.rememberAudio(id, track.asChoice()) }
+            attempt { send(id) }
         }
     }
 
@@ -1409,20 +1491,46 @@ open class VideoPlayerViewModel(
         reopen(currentFileMs(), quality = value)
     }
 
+    /** The subtitles the video starts with: picked by hand, remembered for the series, the profile's or the device's setting. */
+    private fun startSubtitle(play: PlayResponse): SubTrack? {
+        val playing = play.audio.firstOrNull { it.index == play.audioIndex }
+            ?: play.audio.firstOrNull { it.isDefault }
+            ?: play.audio.firstOrNull()
+        val saved = savedTracks.takeIf { currentWay == null }
+        return TrackPicker.startSubtitle(play.subtitles, playing, saved, chosenTracks, deviceTracks.subtitle, options.subtitleLanguage)
+    }
+
+    /** Another voice plays: forced lines and «foreign speech» subtitles go with it (only while none was picked by hand). */
+    private suspend fun followAudio(opened: VideoSource) {
+        if (currentWay != null || savedTracks == null || chosenTracks.subtitle != null) return
+        // Against what was asked for, not what shows: the old voice's text may still be on its way.
+        if (startSubtitle(opened.play)?.url == autoSubtitle?.url) return
+        subtitleJob?.cancel()
+        selectedSubtitle = null
+        preselectSubtitle(opened)
+    }
+
     /**
-     * Turns on the subtitle language chosen in the settings, if the video has it. The start waits [SUBTITLE_WAIT_MS] at most
+     * Turns on the subtitles of [startSubtitle]. The start waits [SUBTITLE_WAIT_MS] at most
      * for the text (the server may still be extracting it, which takes minutes): a later one is attached once it arrives.
      */
     private suspend fun preselectSubtitle(opened: VideoSource) {
-        val track = SubtitleLanguages.preferred(opened.play.subtitles, options.subtitleLanguage) ?: return
-        val url = track.url ?: return
+        val track = startSubtitle(opened.play)
+        autoSubtitle = track
+        val url = track?.url ?: return
         subtitleJob?.cancel()
+        val picked = chosenTracks.subtitle
         val fetch = viewModelScope.async { runCatching { firstSubtitles(url) } }
         val early = try {
             withTimeoutOrNull(SUBTITLE_WAIT_MS) { fetch.await() }
         } catch (e: CancellationException) {
             fetch.cancel()
             throw e
+        }
+        // «Off» or another track picked while this waited (after a voice change the menu is open to it): that stays.
+        if (chosenTracks.subtitle != picked) {
+            fetch.cancel()
+            return
         }
         if (early != null) early.onSuccess { selectedSubtitle = track }
         // Choosing another track (or none) ends this, and the asking with it.
@@ -1459,11 +1567,13 @@ open class VideoPlayerViewModel(
         subtitleJob?.cancel()
         streamTextChoice = null
         if (track == null) {
+            rememberSubtitle(null)
             selectedSubtitle = null
             applyTextSelection()
             return
         }
         val url = track.url ?: return
+        rememberSubtitle(track)
         subtitleJob = viewModelScope.launch {
             try {
                 // a track that was only partly there when it was last asked for is asked for again
@@ -1644,7 +1754,10 @@ open class VideoPlayerViewModel(
     fun pressSkip() {
         when (val pill = skipPill ?: return) {
             is SkipPill.Next -> if (skip?.takeNext() == true) playNext()
-            is SkipPill.Skip -> runSkip(pill.action)
+            is SkipPill.Skip -> {
+                skip?.pressed()
+                runSkip(pill.action)
+            }
         }
     }
 
@@ -1701,6 +1814,7 @@ open class VideoPlayerViewModel(
         skipPill = null
         skipNote = null
         skipNoteJob?.cancel()
+        fillJob?.cancel()
     }
 
     /** On a position tick: the pill of the segment playing, and what «Пропускать сам» does by itself. */
@@ -1717,6 +1831,13 @@ open class VideoPlayerViewModel(
             autoSkip = autoSkip,
         )
         skipPill = step.pill
+        if (step.waiting && player.isPlaying && fillJob?.isActive != true) {
+            fillJob = viewModelScope.launch {
+                delay(FILL_TICK_MS)
+                fillJob = null
+                updateSkip(currentFileMs())
+            }
+        }
         when (val auto = step.auto) {
             is SkipTracker.Auto.Skipped -> {
                 showSkipNote(auto.note)
@@ -1907,6 +2028,7 @@ open class VideoPlayerViewModel(
                 }
                 if (pendingReopen != null) continue // Superseded: the next open replaces this session.
                 reporter?.attachSession(opened.session)
+                if (request.audioIndex != null) followAudio(opened)
                 val playerMs = if (opened.isHls) (request.fileMs - opened.timeline.startMs).coerceAtLeast(0) else request.fileMs
                 load(opened, playerMs, request.playWhenReady && !backgrounded)
                 // Went to background meanwhile (onBackground skipped the switch): give the slot back now.
@@ -2011,16 +2133,37 @@ open class VideoPlayerViewModel(
         val text = ownGroups(tracks, C.TRACK_TYPE_TEXT)
         streamText = OwnTracks.text(text)
         streamTextSelected = OwnTracks.selected(text)
+        carryStreamChoice()
+    }
+
+    /** The next episode of an addon's stream: what was picked by hand, when the tracks inside it have it. */
+    private fun carryStreamChoice() {
+        val audio = chosenTracks.audio
+        if (streamAudioChoice == null && audio != null) {
+            TrackPicker.matchAudio(streamAudio, audio)?.let {
+                streamAudioChoice = it.index
+                applyStreamAudio()
+            }
+        }
+        val subtitle = (chosenTracks.subtitle as? SubtitleChoice.Track)?.track ?: return
+        // Tracks inside the stream are offered only when its answer lists none.
+        if (streamTextChoice != null || source?.play?.subtitles?.isNotEmpty() != false) return
+        TrackPicker.matchSubtitle(streamText, subtitle)?.let {
+            streamTextChoice = it.index
+            applyTextSelection()
+        }
     }
 
     /** Plays [track] of [streamAudio]: the stream itself switches, nothing is asked of the server. */
     fun selectStreamAudio(track: AudioTrack) {
+        rememberAudio(track)
         streamAudioChoice = track.index
         applyStreamAudio()
     }
 
     /** Shows [track] of [streamText], or none ([track] null). */
     fun selectStreamText(track: SubTrack?) {
+        rememberSubtitle(track)
         subtitleJob?.cancel()
         selectedSubtitle = null
         streamTextChoice = track?.index
@@ -2168,6 +2311,10 @@ open class VideoPlayerViewModel(
         private const val SCREEN_TIME_POLL_MS = 30_000L
         private const val SCREEN_TIME_WARN_SEC = 5 * 60L
         private const val TICK_MS = 500L
+        private const val FILL_TICK_MS = 100L
+
+        /** How long the start waits for the item's track choices before it plays without them. */
+        private const val TRACK_PREFS_WAIT_MS = 4_000L
         private const val SEEK_SETTLE_MS = 700L
 
         /** How long the start waits for the subtitles before it plays without them. */

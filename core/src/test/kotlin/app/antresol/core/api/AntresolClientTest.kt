@@ -12,6 +12,7 @@ import app.antresol.core.model.PlaylistPatch
 import app.antresol.core.model.ProfileMember
 import app.antresol.core.model.ProgressUpdate
 import app.antresol.core.model.ShuffleSource
+import app.antresol.core.model.TrackChoice
 import app.antresol.core.session.TvSignInMode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -634,6 +635,31 @@ class AntresolClientTest {
         assertEquals("PUT /api/items/12/track-prefs", "${put.method} ${put.path}")
         assertEquals("""{"audio":{"lang":"rus","title":"Studio"}}""", put.body.readUtf8())
         assertEquals("""{"audio":{"lang":"rus","title":"Studio","kind":"cleaned"}}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun trackPrefsAreReadAndSubtitleChoicesSent() = runTest {
+        enqueue("""{"prefs":{"audioLangs":["ru"],"subMode":"off","subLangs":[]},"series":null,"offsets":{}}""")
+        repeat(2) { enqueue(code = 204) }
+        assertEquals(listOf("ru"), client.trackPrefs(12).prefs.audioLangs)
+        client.rememberSubtitle(12, TrackChoice("eng", "Full (SDH)"))
+        client.rememberSubtitle(12, null)
+
+        assertEquals("/api/items/12/track-prefs", server.takeRequest().path)
+        val put = server.takeRequest()
+        assertEquals("PUT /api/items/12/track-prefs", "${put.method} ${put.path}")
+        assertEquals("""{"subtitle":{"lang":"eng","title":"Full (SDH)"}}""", put.body.readUtf8())
+        assertEquals("""{"subtitleOff":true}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
+    fun aCastMembersIdAndThePersonsPage() = runTest {
+        enqueue("""{"id":7,"kind":"movie","cast":[{"id":31,"name":"A"},{"name":"B"}]}""")
+        enqueue("""{"url":"https://www.imdb.com/name/nm0000031/"}""")
+        assertEquals(listOf(31L, null), client.item(7).cast.map { it.id })
+        assertEquals("https://www.imdb.com/name/nm0000031/", client.personUrl(31))
+        server.takeRequest()
+        assertEquals("/api/people/31", server.takeRequest().path)
     }
 
     @Test

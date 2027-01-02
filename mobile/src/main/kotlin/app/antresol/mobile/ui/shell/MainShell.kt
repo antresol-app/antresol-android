@@ -451,6 +451,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                     onPlay = playVideo,
                                     onPlayWay = playWay,
                                     onPlayMarkShown = playVideoMarkShown,
+                                    peopleLinks = user?.isKid == false,
                                 )
                             } else {
                                 MediaDetailScreen(
@@ -475,6 +476,7 @@ private fun ShellContent(session: SessionManager, state: AuthState.SignedIn) {
                                 onPlay = playVideo,
                                 onPlayWay = playWay,
                                 onPlayMarkShown = playVideoMarkShown,
+                                peopleLinks = user?.isKid == false,
                                 // The library has it after all: its own page replaces this one.
                                 onOpenLibraryItem = { card ->
                                     navController.navigate(DetailRoute(card)) { popUpTo<TitleRoute> { inclusive = true } }

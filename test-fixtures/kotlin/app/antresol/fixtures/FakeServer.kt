@@ -287,6 +287,31 @@ class FakeServer {
     /** Library files play: `POST /api/play/{fileId}` answers a direct stream of the 30 s clip (else 404, and nothing plays). */
     @Volatile var playable = false
 
+    /** `GET /api/items/{id}/track-prefs`; null: a server without the call (404). */
+    @Volatile var trackPrefsJson: String? = null
+
+    /** The bodies of `PUT /api/items/{id}/track-prefs`, as `id body`, in order. */
+    val remembered = CopyOnWriteArrayList<String>()
+
+    /** The audio tracks (a JSON array) of every episode's file and of the play answer. */
+    @Volatile var audioJson = "[]"
+
+    /** The subtitle tracks (the inside of a JSON array, `{id}` for the file's id) of the play answer; null: see [subtitleDelayMs]. */
+    @Volatile var subtitlesJson: String? = null
+
+    /** The skip segments (the inside of a JSON array) of the play answer. */
+    @Volatile var segmentsJson = ""
+
+    /** The profile's «Пропускать сам» of intros is on. */
+    @Volatile var autoSkipIntro = false
+
+    /** The cast carries the server's person ids, and `GET /api/people/{id}` answers. */
+    @Volatile var castIds = false
+
+    /** The default track of [audioJson]; -1 for none. */
+    private fun defaultAudio(): String = Regex("""\{[^{}]*\}""").findAll(audioJson).map { it.value }
+        .firstOrNull { "\"default\":true" in it }?.let { Regex(""""index":(\d+)""").find(it)?.groupValues?.get(1) } ?: "-1"
+
     /** The clip a library file and a trailer are served as: `no-seek-index.mkv` is one the player cannot seek in. */
     @Volatile var clip = "trailer-sample.mp4"
 
@@ -447,14 +472,16 @@ class FakeServer {
                 }
                 if (request.method == "POST" && path.matches(Regex("/api/play/\\d+"))) {
                     val fileId = path.substringAfterLast('/')
-                    plays += "$fileId ${request.body.readUtf8()}"
+                    val asked = request.body.readUtf8()
+                    plays += "$fileId $asked"
                     if (!playable) return MockResponse().setResponseCode(404).setBody("""{"error":"not found"}""")
-                    val subtitles = if (subtitleDelayMs == null) "" else
+                    val subtitles = subtitlesJson?.replace("{id}", fileId) ?: if (subtitleDelayMs == null) "" else
                         """{"index":0,"lang":"en","label":"English","codec":"webvtt","external":true,"url":"/api/subtitles/$fileId.vtt"}"""
                     val stream = if (hls) """"mode":"remux","url":"/api/hls/h${plays.size}/index.m3u8"""" else """"mode":"direct","url":"/api/stream/$fileId""""
+                    val audioIndex = Regex(""""audioIndex":(\d+)""").find(asked)?.groupValues?.get(1) ?: defaultAudio()
                     return json(
-                        """{$stream,"startSec":$startSec,"durationMs":30000,"audio":[],"audioIndex":-1,
-                            "subtitles":[$subtitles],"quality":{"selected":"auto","applied":"auto"}}""",
+                        """{$stream,"startSec":$startSec,"durationMs":30000,"audio":$audioJson,"audioIndex":$audioIndex,
+                            "subtitles":[$subtitles],"segments":[$segmentsJson],"quality":{"selected":"auto","applied":"auto"}}""",
                     )
                 }
                 if (request.method == "POST" && path.matches(Regex("/api/title/(movie|series)/\\d+/offers"))) {
@@ -472,7 +499,8 @@ class FakeServer {
                     return addon(request.method.orEmpty(), path, request.body.readUtf8())
                 }
                 if (path == "/api/addons/web") return json("[]")
-                return answer(request.method.orEmpty(), path)
+                val body = if (request.method == "PUT") request.body.readUtf8() else ""
+                return answer(request.method.orEmpty(), path, body)
             }
         }
         server.start()
@@ -486,7 +514,7 @@ class FakeServer {
         server.shutdown()
     }
 
-    private fun answer(method: String, fullPath: String): MockResponse {
+    private fun answer(method: String, fullPath: String, body: String = ""): MockResponse {
         val path = fullPath.substringBefore('?')
         val query = fullPath.substringAfter('?', "")
         if (path.startsWith("/api/images/frame/") && framesBusy) {
@@ -540,11 +568,19 @@ class FakeServer {
                 MockResponse().setResponseCode(platformStatus).setBody(if (platformStatus in 200..299) "" else """{"error":"not found"}""")
             path == "/api/me/devices" -> json(devicesJson)
             path == "/api/me/ui-language" -> json("""{"language":"","effective":"$uiLanguage"}""")
-            path == "/api/me/playback-prefs" -> json("""{"audioLangs":[],"subMode":"off","subLangs":[]}""")
+            path == "/api/me/playback-prefs" ->
+                json("""{"audioLangs":[],"subMode":"off","subLangs":[],"autoSkip":{"intro":$autoSkipIntro}}""")
             path == "/api/home" -> json(if (emptyHome) """{"hero":[],"shelves":[]}""" else home())
             path == "/api/search" -> json("""{"library":[${if (searchLibraryEmpty) "" else movieCard(MOVIE_ID)}],"albums":[],"artists":[],"songs":[]}""")
             path == "/api/items" -> json(if ("kind=series" in query) shows() else movies())
             path.matches(Regex("/api/items/\\d+/trailers")) -> json(trailers(path.split('/')[3].toLong()))
+            path.matches(Regex("/api/items/\\d+/track-prefs")) && method == "PUT" -> {
+                remembered += "${path.split('/')[3]} $body"
+                MockResponse().setResponseCode(204)
+            }
+            path.matches(Regex("/api/items/\\d+/track-prefs")) && trackPrefsJson != null -> json(trackPrefsJson!!)
+            castIds && path.matches(Regex("/api/people/\\d+")) ->
+                json("""{"url":"https://www.imdb.com/name/nm000000${path.substringAfterLast('/')}/"}""")
             path.matches(Regex("/api/items/\\d+/family")) -> json(familyJson(path.split('/')[3].toLong()))
             path.matches(Regex("/api/items/\\d+")) -> {
                 val id = path.substringAfterLast('/').toLong()
@@ -576,6 +612,13 @@ class FakeServer {
         return """{"title":{"kind":"series","tmdbId":$SERIES_TMDB,"name":"The Test Show","poster":"/api/images/local/$SERIES_ID/poster","status":"Returning Series","itemId":$SERIES_ID},
             "episodes":[$entries],
             "animeSeasons":[{"season":1,"name":"Season 1","episodes":[[1,1],[1,2]]},{"season":2,"name":"Season 2","episodes":[[1,3],[1,4],[1,5],[1,6]]}]}"""
+    }
+
+    /** The movies' cast; with [castIds] every second member (from the first) has a person id. */
+    private fun cast(): String {
+        if (!castIds) return CAST
+        var n = 0
+        return CAST.replace(Regex("""\{"name"""")) { if (n++ % 2 == 0) """{"id":$n,"name"""" else it.value }
     }
 
     private fun me(): String = ME.replace(
@@ -1181,7 +1224,7 @@ class FakeServer {
             {"id":$SERIES_ID,"kind":"series","title":"The Test Show","year":2021,"poster":"/api/images/local/$SERIES_ID/poster",
              ${if (addons || animeSeasons) """"tmdbId":$SERIES_TMDB,""" else ""}
              "backdrop":"/api/images/local/$SERIES_ID/backdrop"${logoField(SERIES_ID)},"overview":"${if (longHeader) "A test series about testing things on a television, told at length. ".repeat(8) else "A test series about testing things on a television."}"${if (longHeader) ""","originalTitle":"The Original Test Show"""" else ""},
-             "genres":["Drama","Comedy"],"rating":"16+","cast":$CAST,
+             "genres":["Drama","Comedy"],"rating":"16+","cast":${cast()},
              "seasons":[
                {"id":${SERIES_ID + 1},"number":1,"title":"Season 1","episodes":[
                  ${seasonOne.mapIndexed { i, e -> episodeCard(e, 1, i + 1, progress = if (i == 1) 0.4 else 0.0, watched = i == 0, guide = true) }.joinToString(",")}
@@ -1192,12 +1235,12 @@ class FakeServer {
              ],
              "next":${episodeCard(EPISODE_IDS[1], 1, 2, progress = 0.4, guide = true)}}
         """.trimIndent()
-        in EPISODE_IDS, in MORE_EPISODES..MORE_EPISODES + 99 -> """{"id":$id,"kind":"episode","title":"Episode","seriesId":$SERIES_ID,"files":[{"id":${id + 1000},"durationMs":2700000}]}"""
+        in EPISODE_IDS, in MORE_EPISODES..MORE_EPISODES + 99 -> """{"id":$id,"kind":"episode","title":"Episode","seriesId":$SERIES_ID,"files":[{"id":${id + 1000},"durationMs":2700000,"audio":$audioJson}]}"""
         else -> """
             {"id":$id,"kind":"movie","title":"Movie ${id - MOVIE_ID + 1}","year":2019,"poster":"/api/images/local/$id/poster",
              ${if (addons) """"tmdbId":${MOVIE_TMDB + (id - MOVIE_ID)},""" else ""}
              "backdrop":"/api/images/local/$id/backdrop","overview":"A test movie.","genres":["Adventure"],"runtime":104,
-             "cast":$CAST,"files":[{"id":${id + 1000},"durationMs":6240000,"audio":[],"subs":[]}],"actions":{"play":true}}
+             "cast":${cast()},"files":[{"id":${id + 1000},"durationMs":6240000,"audio":[],"subs":[]}],"actions":{"play":true}}
         """.trimIndent()
     }
 

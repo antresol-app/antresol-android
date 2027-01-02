@@ -113,6 +113,7 @@ internal fun SkipPills(skip: SkipOverlay, controlsVisible: Boolean, focus: Focus
                 ),
                 onClick = skip.onPress,
                 icon = AntresolIcons.SkipAhead,
+                progress = pill.fill,
                 modifier = Modifier.focusRequester(focus).testTag(SkipTags.SKIP),
             )
             // Focus entering the pair (Up from the seek bar) lands on «Следующая серия», not on its neighbour.

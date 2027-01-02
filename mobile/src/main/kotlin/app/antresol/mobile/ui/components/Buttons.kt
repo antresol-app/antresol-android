@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,7 +57,9 @@ fun GlassPillButton(
     onLongClick: (() -> Unit)? = null,
     /** On or off, for a pill that switches something; the icon alone shows it, so a screen reader is told. */
     checked: Boolean? = null,
-) = PillButton(text, onClick, modifier.checked(checked), icon, enabled, AntresolColors.Glass, AntresolColors.Label, AntresolColors.GlassBorder, onLongClick)
+    /** 0…1 of the pill shaded from the left: a countdown that presses the button when it is full. */
+    progress: Float? = null,
+) = PillButton(text, onClick, modifier.checked(checked), icon, enabled, AntresolColors.Glass, AntresolColors.Label, AntresolColors.GlassBorder, onLongClick, progress = progress)
 
 /** Tells a screen reader whether the button is on; null: it is not a switch. */
 internal fun Modifier.checked(checked: Boolean?): Modifier =
@@ -84,6 +87,7 @@ private fun PillButton(
     border: Color?,
     onLongClick: (() -> Unit)? = null,
     detail: String? = null,
+    progress: Float? = null,
 ) {
     Row(
         modifier = modifier
@@ -97,6 +101,13 @@ private fun PillButton(
             }
             .clip(AntresolShapes.pill)
             .background(fill)
+            .then(
+                if (progress != null) {
+                    Modifier.drawBehind { drawRect(AntresolColors.CountdownFill, size = size.copy(width = size.width * progress.coerceIn(0f, 1f))) }
+                } else {
+                    Modifier
+                },
+            )
             .then(if (border != null) Modifier.border(1.dp, border, AntresolShapes.pill) else Modifier)
             .focusClickable(AntresolShapes.pill, enabled = enabled, onLongClick = onLongClick, onClick = onClick)
             // 14 dp keeps "Перемешать" whole in a half-width pill on a 360 dp phone.

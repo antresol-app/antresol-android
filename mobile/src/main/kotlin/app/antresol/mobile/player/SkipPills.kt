@@ -88,6 +88,7 @@ internal fun SkipPills(
                 ),
                 icon = AntresolIcons.SkipAhead,
                 onClick = onPress,
+                progress = pill.fill,
                 modifier = Modifier.testTag(SkipTags.SKIP),
             )
             is SkipPill.Next -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

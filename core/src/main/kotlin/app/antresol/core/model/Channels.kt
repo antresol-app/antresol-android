@@ -236,6 +236,8 @@ data class PlaybackPrefs(
     val subMode: String = "off",
     val subLangs: List<String> = emptyList(),
     val preferCleaned: Boolean = false,
+    /** The profile saved its own (false: the household's languages). */
+    val custom: Boolean = false,
     /** «Пропускать сам»: the profile's, on every device; absent on older servers (all off). */
     val autoSkip: AutoSkip = AutoSkip(),
 ) {

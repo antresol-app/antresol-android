@@ -182,6 +182,9 @@ class TvRequestsUiTest {
         settle()
         key(KeyEvent.KEYCODE_DPAD_DOWN) // the only row: the album
         assertTrue(fake.requests.contains("GET /api/requests/search?q=far&kind=music"))
+        // An album comes without a picture: its drawn cover names the artist, as the caption under it does.
+        waitUntil { compose.onAllNodes(hasText("Test Artist"), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        shot("requests-tv-album-cover")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasText("Ask a Parent"))
         assertFocusedText("Ask a Parent")

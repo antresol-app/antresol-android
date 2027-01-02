@@ -35,6 +35,7 @@ import app.antresol.ui.components.BadgeRow
 import app.antresol.ui.components.ProgressBar
 import app.antresol.ui.components.WatchedMarkOverlay
 import app.antresol.ui.components.WatchedStyle
+import app.antresol.ui.components.drawnCoverAuthor
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolMotion
 import app.antresol.ui.theme.AntresolShapes
@@ -136,6 +137,7 @@ fun MediaCard(
                 fallbackUrl = if (style == CardStyle.Wide) urls?.image(card.wideFallback) else null,
                 fitsBox = MediaUrls.artworkFitsTile(card.kind, wideTile = style == CardStyle.Wide),
                 title = card.title,
+                author = card.drawnCoverAuthor,
                 shape = artShape,
                 modifier = Modifier
                     .posterBounds(posterKey.takeIf { zooms }, artShape)

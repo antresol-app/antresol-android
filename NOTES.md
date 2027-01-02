@@ -2530,3 +2530,14 @@ Every reader's place goes through `ServerPlace` (`:core`, `reading`): it keeps t
 move is kept on the device (`UnsentPlaces`) until the server has it, and goes at the next start, sign-in or opening if nobody has read on since.
 The server's clock is never compared with the phone's. The comic and PDF screens do not save their scroll with the screen's state: a restored
 page would pass for a turn. A player back from the background does not write the place it stood on again (`PlaybackReporter.standing`).
+
+## Drawn covers and a one-line «Play»
+
+- A book or an album without a picture (none given, or its address fails) is a drawn cover: the title and, smaller, the
+  author on the gradient (`ArtworkImage(author = …)`, `ui-common/.../PosterImage.kt`). The title takes the largest size at
+  which it stands whole in four lines with no word cut; a square box gives the author one line, a tall one two. Used by the
+  phone's search cards (author: the card's `detail` without its year) and by the phone and TV tiles of books, audiobooks
+  and albums (author: `Card.subtitle`). Boxes narrower than 96 dp keep the initial. A card's `poster` may be a server path
+  or an absolute address; the loader adds the Bearer header for the server only.
+- «Play» of a title off the library has no second line with the offer's details; the list beside it tells them.
+  Tests: `CoverTitleTest` (`mobile/build/screenshots/covers*.png`), `PhoneCardsUiTest`, `PhoneWaysUiTest`, `TvWaysUiTest`.

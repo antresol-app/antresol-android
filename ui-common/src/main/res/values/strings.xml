@@ -332,8 +332,6 @@
     <string name="offer_dub">Dubbed</string>
     <string name="offer_multi">Multi-voice</string>
     <string name="offer_single">Single voice</string>
-    <string name="offer_searching">Finding the best source…</string>
-    <string name="offer_no_habit">No “%1$s” yet</string>
     <string name="offer_play_online">Play online</string>
 
     <!-- An addon's catalogue inside Movies and TV Shows -->

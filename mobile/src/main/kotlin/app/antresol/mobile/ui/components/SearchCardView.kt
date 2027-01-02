@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.antresol.core.model.SearchCard
@@ -46,6 +47,12 @@ internal fun coverAspect(art: String?): Float? = when (art) {
     "square" -> 1f
     else -> null
 }
+
+/** The author a drawn cover names: the card's second line («author · year») without its year. */
+internal fun coverAuthor(detail: String?): String =
+    detail.orEmpty().split(" · ").map { it.trim() }.filterNot { it.isEmpty() || YEAR.matches(it) }.joinToString(" · ")
+
+private val YEAR = Regex("""\d{4}""")
 
 /**
  * A card of an addon's search: the 16:9 picture (a book's or an album's cover beside the words instead), the title, its
@@ -89,11 +96,14 @@ fun SearchCardView(
         } else {
             // A cover is drawn whole in its own frame, the words beside it: a book's cover cut to 16:9 shows no book.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Without a picture the cover is drawn with the title and the author on it, as a book's is.
                 ArtworkImage(
                     url = imageUrl,
-                    title = "",
+                    title = card.title,
+                    author = coverAuthor(card.detail),
                     shape = AntresolShapes.smallCard,
-                    modifier = Modifier.width(CoverWidth).aspectRatio(cover).testTag("search-card-cover"),
+                    // The words beside it say it: a screen reader hears them once. What is drawn inside is cleared too.
+                    modifier = Modifier.width(CoverWidth).aspectRatio(cover).testTag("search-card-cover").clearAndSetSemantics {},
                 )
                 CardWords(card, Modifier.weight(1f), lines = 3)
             }

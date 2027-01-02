@@ -14,4 +14,13 @@ class SearchCardCoverTest {
         assertNull(coverAspect(null))
         assertNull(coverAspect("panorama"))
     }
+
+    /** The second line of a card is «author · year»: a drawn cover takes the author alone. */
+    @Test
+    fun theCoversAuthorIsTheSecondLineWithoutItsYear() {
+        assertEquals("Ann Author", coverAuthor("Ann Author · 2001"))
+        assertEquals("Ann Author", coverAuthor("Ann Author"))
+        assertEquals("", coverAuthor("2001"))
+        assertEquals("", coverAuthor(null))
+    }
 }

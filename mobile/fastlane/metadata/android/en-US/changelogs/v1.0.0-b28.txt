@@ -1,0 +1,2 @@
+- Books and albums without a cover show their title and author on a drawn one.
+- The Play button says only Play; the source list next to it has the details.

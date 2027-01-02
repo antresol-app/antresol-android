@@ -64,7 +64,6 @@ import app.antresol.core.ways.BestOfferState
 import app.antresol.core.ways.OfferRow
 import app.antresol.core.ways.WayInstead
 import app.antresol.core.ways.offerSubject
-import app.antresol.ui.ways.OfferTexts
 import app.antresol.ui.ways.offersState
 import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
@@ -462,7 +461,6 @@ private fun DetailContent(
                                         keep = offer.keep,
                                         states = wayStates,
                                         busy = wayBusy,
-                                        detail = OfferTexts.line(resourcesOfPage, offers.shown?.offer, offers.lacking, offers.searching).ifEmpty { null },
                                         waiting = offers.waiting,
                                         instead = offers.instead,
                                         onInstead = { bestOffer?.playInstead() },
@@ -888,7 +886,6 @@ private fun VideoActions(
             val working = ways.waiting || ways.busy?.isFor(null, null) == true
             PillButton(
                 text = if (working) stringResource(R.string.way_busy) else stringResource(R.string.action_play),
-                detail = ways.detail,
                 onClick = { ways.onPlay(primaryWay) },
                 // Hold OK: the menu of the ways, as the chevron beside it.
                 onLongClick = { ways.onMenu(WAY_PRIMARY_KEY) },
@@ -1169,8 +1166,6 @@ private class WaysRowState(
     val keep: List<AddonWay>,
     val states: Map<String, app.antresol.core.model.WayState>,
     val busy: WayRun?,
-    /** What «Play» starts («4K HDR · Dubbed»); null when nothing is known. */
-    val detail: String?,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean,
     /** The stream offered beside a slow start while it is under way, what plays it and the arrow presses so far. */

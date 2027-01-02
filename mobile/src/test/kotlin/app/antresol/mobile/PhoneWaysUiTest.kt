@@ -269,15 +269,15 @@ class PhoneWaysUiTest {
         fake.offerJson("o-next", resolution = 1080, voice = "Original", label = "Second source"),
     )
 
-    /** What can start a title off the library: «Play» says what it starts and starts it; the list beside it picks another. */
+    /** What can start a title off the library: «Play» starts the best of it; the list beside it says the rest and picks another. */
     @Test
     fun playStartsTheBestOfferAndARowOfTheListIsTheTitlesChoice() {
         fake.offers = { twoOffers() }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · Dubbed"))
         waitFor(hasTestTag("ways-more"))
         settle()
+        assertPlaySaysOnly("Play")
         shot("offers-phone-title")
         compose.onNode(hasTestTag("ways-more")).performClick()
         waitFor(hasTestTag("offers-sheet"))
@@ -292,16 +292,24 @@ class PhoneWaysUiTest {
         assertEquals("Original", app.wayDefaults.offer("movie", FakeServer.OUTSIDE_TMDB)?.sound)
     }
 
-    /** The habitual voice no offer has, under «Play» of a narrow phone: one line, ending in an ellipsis where it must. */
+    /** The button is the word alone on a narrow phone too: what the stream is, and what it lacks, the list tells. */
     @Test
     @Config(qualifiers = "ru-w320dp-h640dp-port-xhdpi")
-    fun theHabitualVoiceThatIsNotThereIsSaidUnderPlay() {
+    fun playSaysOnlyPlayWhateverTheOfferIs() {
         fake.offers = { fake.offersAnswer(fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed"), lacking = "Studio") }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · «Studio» пока нет · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         settle()
+        assertPlaySaysOnly("Смотреть")
+        val density = compose.activity.resources.displayMetrics.density
+        assertEquals(50f, compose.onNode(hasTestTag("way-primary")).fetchSemanticsNode().size.height / density, 0.5f)
         shot("offers-phone-habit")
+    }
+
+    private fun assertPlaySaysOnly(word: String) {
+        val texts = compose.onNode(hasTestTag("way-primary")).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf(word), texts)
     }
 
     /** A slow start in the habit's voice: «Play online» beside it, the main button after 25 s, and it plays in its place. */
@@ -316,7 +324,7 @@ class PhoneWaysUiTest {
         fake.heldRef = "o-live"
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("1080p · Habit"))
+        waitFor(hasTestTag("ways-more"))
         compose.onNode(hasTestTag("way-primary")).performClick()
         waitFor(hasTestTag("play-instead"))
         waitFor(hasText("Play online · Original"))
@@ -334,7 +342,7 @@ class PhoneWaysUiTest {
         fake.offers = { twoOffers() }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         compose.onNode(hasTestTag("way-primary")).performClick()
         waitUntil { runs().isNotEmpty() }
         assertTrue(runs().single(), runs().single().contains("\"ref\":\"o-best\"") && !runs().single().contains("quick"))

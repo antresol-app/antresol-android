@@ -6,7 +6,7 @@ import app.antresol.core.model.RankedOffer
 import app.antresol.ui.R
 import app.antresol.ui.format.TrackLabels
 
-/** The words of an offer: what the button says under «Watch» and what a row of the list says. */
+/** The words of an offer: what a row of the list says, and the button beside a slow start. */
 object OfferTexts {
     private val CLASSES = mapOf(2160 to "4K", 1440 to "1440p", 1080 to "1080p", 720 to "720p", 480 to "480p")
 
@@ -34,18 +34,4 @@ object OfferTexts {
     /** «Включить онлайн · Дубляж»: the button beside a slow start, for the stream [offer]. */
     fun playOnline(resources: Resources, offer: RankedOffer): String =
         listOf(resources.getString(R.string.offer_play_online), voice(resources, offer)).filter { it.isNotEmpty() }.joinToString(" · ")
-
-    /**
-     * «4K HDR · Дубляж», the line under «Watch»; "" when nothing of it is known. [lacking] is the series' habitual voice
-     * no offer is in: said in the sound's place, before the voice that will play. [offer] null: nothing known to start.
-     * [searching]: a press waits for a better one to come.
-     */
-    fun line(resources: Resources, offer: RankedOffer?, lacking: String = "", searching: Boolean = false): String {
-        if (searching) return resources.getString(R.string.offer_searching)
-        return listOf(
-            offer?.let(::quality).orEmpty(),
-            if (lacking.isEmpty()) "" else resources.getString(R.string.offer_no_habit, lacking),
-            offer?.let { voice(resources, it) }.orEmpty(),
-        ).filter { it.isNotEmpty() }.joinToString(" · ")
-    }
 }

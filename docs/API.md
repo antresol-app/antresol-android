@@ -1311,7 +1311,7 @@ stick names the 1080p of its interface while it shows video in 4K). The apps ask
 1.5 s while `more`, at most 20 s, only while the page is shown, and keep an answer 5 minutes. An offer counts when a way
 to watch here has its `addonId` and `way`; it starts with that way's `run` and its `ref`.
 
-«Play» says under it what it starts (`class`, HDR or Dolby Vision, voice; unknown parts left out) and starts it. In this
+The button says only «Play»: what an offer is (`class`, HDR or Dolby Vision, voice) is told by the list beside it. In this
 order: the offer picked by hand for the title, else the way picked for it (today's `quick` run); a title watched in
 already goes on with today's `quick` run; else the first offer (`start: prepare` only once nothing more may come).
 Pressed before the answer it waits at most 2.5 s, then does what it would with what is there. A start the app chose that

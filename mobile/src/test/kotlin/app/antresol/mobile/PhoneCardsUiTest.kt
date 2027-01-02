@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -278,6 +279,55 @@ class PhoneCardsUiTest {
         settle()
         shot("card-tablet-states-end")
     }
+
+    /**
+     * A book or an album without a picture is a drawn cover: its title and, smaller, its author. A picture the server
+     * keeps and one at an absolute address both load; an address that fails leaves the drawn cover.
+     */
+    @Test
+    @Config(qualifiers = "ru-w360dp-h1600dp-port-xhdpi")
+    fun aCardWithoutAPictureIsADrawnCover() {
+        fake.searchLibraryEmpty = true
+        start()
+        // The same server by another name: an absolute address that is not the server the app talks to.
+        val elsewhere = fake.baseUrl.replace("localhost", "127.0.0.1")
+        fun card(ref: String, title: String, detail: String, art: String, poster: String) =
+            """{"ref":"$ref","way":"fetch","label":"Download","title":"$title","detail":"$detail","art":"$art","poster":"$poster"}"""
+        fake.cardsAnswer = """{"titles":[],"cards":[${
+            listOf(
+                card("a", "Ведьмак . Комплект из 4 книг . The Witcher", "Алексей Примерный · 2015", "portrait", ""),
+                card("b", "Что-то кончается, что-то начинается", "Алексей Примерный", "portrait", "/api/no-such-cover"),
+                card("c", "Server cover", "Ann Author · 2001", "portrait", "/api/images/local/71/poster"),
+                card("d", "Elsewhere cover", "Bob Writer", "square", "$elsewhere/api/images/local/72/poster"),
+                card("e", "Nameless record", "1999", "square", ""),
+            ).joinToString(",")
+        }]}"""
+        paste()
+        waitFor(hasTestTag("search-card-cover"))
+        waitUntil { exists(cover("Nameless record")) }
+        settle()
+        fun onCover(title: String, text: String) = exists(hasText(text) and hasAnyAncestor(cover(title)))
+        val witcher = "Ведьмак . Комплект из 4 книг . The Witcher"
+        assertTrue(onCover(witcher, witcher))
+        assertTrue("the author without the year", onCover(witcher, "Алексей Примерный"))
+        val ends = "Что-то кончается, что-то начинается"
+        waitUntil { fake.requests.any { it.startsWith("GET /api/no-such-cover") } }
+        settle()
+        assertTrue(onCover(ends, ends))
+        // A screen reader hears the words once, from beside the cover: neither the drawn ones nor the picture's name.
+        assertEquals(1, compose.onAllNodes(hasText(ends)).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasContentDescription(ends)).fetchSemanticsNodes().size)
+        waitUntil { listOf("71", "72").all { id -> fake.requests.any { it.startsWith("GET /api/images/local/$id/poster") } } }
+        waitUntil { !exists(hasText("Ann Author") and hasAnyAncestor(hasTestTag("search-card-cover"))) }
+        waitUntil { !exists(hasText("Bob Writer") and hasAnyAncestor(hasTestTag("search-card-cover"))) }
+        // A year alone is nobody's name.
+        assertTrue(!exists(hasText("1999") and hasAnyAncestor(hasTestTag("search-card-cover"))))
+        shot("card-phone-covers-ru")
+    }
+
+    /** The drawn or loaded cover of the card titled [title]. */
+    private fun cover(title: String): SemanticsMatcher =
+        hasTestTag("search-card-cover") and hasAnyAncestor(hasTestTag("search-card") and hasAnyDescendant(hasText(title, substring = true)))
 
     /** The node tagged [tag] in the card whose title starts [title]. */
     private fun inCard(title: String, tag: String): SemanticsMatcher =

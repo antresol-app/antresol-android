@@ -40,6 +40,7 @@ import app.antresol.ui.components.BadgeStrip
 import app.antresol.ui.components.ProgressBar
 import app.antresol.ui.components.WatchedMarkOverlay
 import app.antresol.ui.components.WatchedStyle
+import app.antresol.ui.components.drawnCoverAuthor
 import app.antresol.ui.components.tileImage
 import app.antresol.ui.theme.Antresol
 import app.antresol.ui.theme.AntresolColors
@@ -123,6 +124,7 @@ fun MediaCard(
             TileArtwork(
                 url = image,
                 title = card.title,
+                author = card.drawnCoverAuthor,
                 shape = outline,
                 fallbackUrl = if (shape == CardShape.Wide) urls?.image(card.wideFallback) else null,
                 fitsBox = MediaUrls.artworkFitsTile(card.kind, wideTile = shape == CardShape.Wide),
@@ -149,7 +151,7 @@ fun MediaCard(
  * composed only when the picture is missing or late: most come at once, and a title nobody sees costs as much as the caption.
  */
 @Composable
-private fun TileArtwork(url: String?, title: String, shape: Shape, fallbackUrl: String?, fitsBox: Boolean, alpha: () -> Float) {
+private fun TileArtwork(url: String?, title: String, author: String?, shape: Shape, fallbackUrl: String?, fitsBox: Boolean, alpha: () -> Float) {
     var failed by remember(url) { mutableStateOf(false) }
     val model = if (failed && fallbackUrl != null) fallbackUrl else url
     var missing by remember(model) { mutableStateOf(model == null) }
@@ -181,7 +183,7 @@ private fun TileArtwork(url: String?, title: String, shape: Shape, fallbackUrl: 
                 },
             ),
     ) {
-        if (missing) ArtworkTitle(title, Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() })
+        if (missing) ArtworkTitle(title, Modifier.matchParentSize().graphicsLayer { this.alpha = alpha() }, author)
     }
 }
 

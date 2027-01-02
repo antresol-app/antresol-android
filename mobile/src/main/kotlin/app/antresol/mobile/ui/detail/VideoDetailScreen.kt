@@ -76,7 +76,6 @@ import app.antresol.core.model.Trailer
 import app.antresol.core.model.KidAsk
 import app.antresol.core.ways.offerSubject
 import app.antresol.core.ways.defaultWay
-import app.antresol.ui.ways.OfferTexts
 import app.antresol.ui.ways.offersState
 import app.antresol.core.ways.WayCall
 import app.antresol.core.ways.WayPlayback
@@ -316,7 +315,6 @@ private fun VideoDetailContent(
     }
     LaunchedEffect(bestOffer, offerSubject) { bestOffer?.attach(offerSubject) }
     var offersSheet by remember { mutableStateOf(false) }
-    val resources = LocalContext.current.resources
     // «Вернуться к своей отметке»: a Family member's own mark in the library item, or in an addon's history of a title off it.
     LaunchedEffect(wayTarget, offer) { if (detail.outsideLibrary) viewModel.loadAddonOwnMark(wayTarget) }
     val ownMark = detail.ownMark ?: viewModel.addonOwnMark.takeIf { detail.outsideLibrary }
@@ -344,7 +342,7 @@ private fun VideoDetailContent(
     val rowWays = WaysRowState(
         primary = primaryWay,
         showMore = watchWays.size > (if (primaryWay != null) 1 else 0) || offers.rows.isNotEmpty(),
-        detail = OfferTexts.line(resources, offers.shown?.offer, offers.lacking, offers.searching).ifEmpty { null },
+        offered = offers.shown != null || offers.searching,
         waiting = offers.waiting,
         instead = offers.instead,
         onInstead = { bestOffer?.playInstead() },
@@ -739,18 +737,16 @@ private fun PlayRow(
                 // Only a run of this very button (the title itself) shows «Opening…»; one of an episode does not.
                 val working = ways.waiting || ways.busy?.isFor(null, null) == true
                 val current = own?.addonCurrent
-                // With something known to start: «Play» and, under it, what it starts.
-                val detail = ways.detail?.ifEmpty { null }.takeIf { family == null || current == null }
+                // With something known to start: «Play» alone, the list beside it says what it can start.
                 val label = when {
-                    ways.detail != null && (family == null || current == null) -> stringResource(UiR.string.action_play)
+                    ways.offered && (family == null || current == null) -> stringResource(UiR.string.action_play)
                     family == null || current == null -> primary.label
                     current.episode > 0 -> FamilyTexts.viaFamily(resources, family, 0L, stringResource(UiR.string.detail_resume_episode, current.season, current.episode))
                     else -> FamilyTexts.viaFamily(resources, family, current.positionMs, stringResource(UiR.string.action_resume))
                 }
                 PrimaryPillButton(
                     text = if (working) stringResource(UiR.string.way_busy) else label,
-                    detail = detail,
-                    icon = if (ways.detail != null) AntresolIcons.Play else wayIcon(primary.icon),
+                    icon = if (ways.offered) AntresolIcons.Play else wayIcon(primary.icon),
                     enabled = ways.busy == null,
                     onClick = { ways.onRun(primary) },
                     onLongClick = { ways.onChoose(primary) },
@@ -824,8 +820,8 @@ private class WaysRowState(
     val keep: List<AddonWay>,
     val states: Map<String, app.antresol.core.model.WayState>,
     val busy: app.antresol.core.model.WayRun?,
-    /** What «Play» starts («4K HDR · Dubbed», "" when nothing of it is known); null without an offer. */
-    val detail: String?,
+    /** There is an offer for «Play» to start, or one is still looked for. */
+    val offered: Boolean,
     /** «Play» was pressed and waits for the offers. */
     val waiting: Boolean,
     /** The stream offered beside a slow start while it is under way. */

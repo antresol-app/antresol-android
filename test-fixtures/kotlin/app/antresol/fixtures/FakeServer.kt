@@ -131,6 +131,9 @@ class FakeServer {
      */
     @Volatile var searchCards: Boolean = false
 
+    /** With [searchCards]: the addon's answer in place of the usual four cards. */
+    @Volatile var cardsAnswer: String? = null
+
     /** The state of the way of each card, by the card's ref (a `WayState` as JSON); a ref not here is as its card says. */
     val cardStates = ConcurrentHashMap<String, String>()
 
@@ -816,7 +819,7 @@ class FakeServer {
                    ${catalogLabel?.let { ""","catalog":{"label":"$it","kinds":["movie","series"]}""" }.orEmpty()}}""",
             )
             path == "/api/addons/alpha/x/app/search" && searchCards && query.substringAfter("q=").startsWith("http") ->
-                json(CARDS_SEARCH).setBodyDelay(addonSearchDelayMs, TimeUnit.MILLISECONDS)
+                json(cardsAnswer ?: CARDS_SEARCH).setBodyDelay(addonSearchDelayMs, TimeUnit.MILLISECONDS)
             bodyOf("way") == CARD_WAY && path.startsWith("/api/addons/alpha/x/app/") -> card(path.substringAfterLast('/'), bodyOf("ref").orEmpty())
             path == "/api/addons/alpha/x/app/state" && query.startsWith("ref=") ->
                 cardState(URLDecoder.decode(query.removePrefix("ref="), "UTF-8"))

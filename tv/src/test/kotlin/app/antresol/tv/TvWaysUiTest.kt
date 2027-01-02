@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.assert
@@ -320,15 +321,16 @@ class TvWaysUiTest {
 
     private fun runs() = fake.addonCalls.filter { it.startsWith("POST app/run") }
 
-    /** What can start a title off the library: «Play» says what it starts and starts it, with no choice on the way. */
+    /** What can start a title off the library: «Play» starts the best of it, with no choice on the way. */
     @Test
-    fun playStartsTheBestOfferAndSaysWhatItIs() {
+    fun playStartsTheBestOffer() {
         fake.offers = { twoOffers() }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         assertFocusedText("Play")
         settle()
+        assertPlaySaysOnlyPlay()
         shot("offers-tv-title")
         assertTrue(fake.offerAsks.single().startsWith("/api/title/movie/${FakeServer.OUTSIDE_TMDB}/offers"))
         assertTrue(fake.offerAsks.single().contains("\"videoCodecs\""))
@@ -338,15 +340,25 @@ class TvWaysUiTest {
         assertTrue(run, run.contains("\"ref\":\"o-best\"") && !run.contains("quick"))
     }
 
-    /** The habitual voice no offer has is said under «Play», before the voice that plays. */
+    /** The button is the word alone: what the stream is, and what it lacks, the list tells. */
     @Test
-    fun theHabitualVoiceThatIsNotThereIsSaidUnderPlay() {
+    fun playSaysOnlyPlayWhateverTheOfferIs() {
         fake.offers = { fake.offersAnswer(fake.offerJson("o-best", resolution = 2160, hdr = true, voice = "Dubbed"), lacking = "Studio") }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · No “Studio” yet · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         settle()
+        assertPlaySaysOnlyPlay()
+        assertFocusedText("Play")
+        // As tall as the round button beside it: the pill did not change its height.
+        fun height(tag: String) = compose.onNode(hasTestTag(tag)).fetchSemanticsNode().size.height
+        assertEquals(height("ways-more"), height("way-primary"))
         shot("offers-tv-habit")
+    }
+
+    private fun assertPlaySaysOnlyPlay() {
+        val texts = compose.onNode(hasTestTag("way-primary")).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        assertEquals(listOf("Play"), texts)
     }
 
     private fun liveAndStream() = fake.offersAnswer(
@@ -361,7 +373,7 @@ class TvWaysUiTest {
         fake.heldRef = "o-live"
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("1080p · Habit"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("play-instead"))
         waitFor(hasText("Play online · Original"))
@@ -382,7 +394,7 @@ class TvWaysUiTest {
         fake.heldRef = "o-live"
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("1080p · Habit"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitFor(hasTestTag("play-instead"))
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -401,7 +413,7 @@ class TvWaysUiTest {
         fake.inputPendingAsks = 1_000
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("1080p · Habit"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         waitUntil { fake.requests.contains("POST /api/play/input/in-1") }
         waitFor(hasTestTag("play-instead"))
@@ -421,7 +433,7 @@ class TvWaysUiTest {
         fake.offers = { twoOffers() }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_RIGHT) // Play → the chevron
         assertFocusedDescription("More ways to watch")
         key(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -455,7 +467,7 @@ class TvWaysUiTest {
         }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("1080p · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertFocusedText("Dubbed")
@@ -469,8 +481,13 @@ class TvWaysUiTest {
         assertTrue("the new row is below", original.top > dubbed.top)
         key(KeyEvent.KEYCODE_BACK)
         assertFocusedDescription("More ways to watch")
-        // Closed, the button says what the server ranks first now.
-        waitFor(hasText("4K · Original"))
+        // Closed, «Play» starts what the server ranks first now.
+        settle()
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertFocusedText("Play")
+        key(KeyEvent.KEYCODE_DPAD_CENTER)
+        waitUntil { runs().isNotEmpty() }
+        assertTrue(runs().single(), runs().single().contains("\"ref\":\"o-better\""))
     }
 
     /** «Audio & quality…» under the rows: today's sheet of the one way. */
@@ -479,7 +496,7 @@ class TvWaysUiTest {
         fake.offers = { twoOffers() }
         start()
         openTitleOffTheLibrary()
-        waitFor(hasText("4K HDR · Dubbed"))
+        waitFor(hasTestTag("ways-more"))
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         key(KeyEvent.KEYCODE_DPAD_CENTER)
         assertFocusedText("Dubbed")

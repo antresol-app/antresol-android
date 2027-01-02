@@ -15,16 +15,12 @@ class OfferTextsTest {
     private val resources = ApplicationProvider.getApplicationContext<Application>().resources
     private val offer = RankedOffer(addonId = "alpha", way = "watch", ref = "r", label = "Source")
 
-    private fun line(o: RankedOffer) = OfferTexts.line(resources, o)
-
     @Test
-    fun thePictureAndTheVoiceWithUnknownPartsLeftOut() {
-        assertEquals("4K HDR · Дубляж", line(offer.copy(resolution = 2160, hdr = true, dub = "dub")))
-        assertEquals("4K Dolby Vision · Studio", line(offer.copy(resolution = 2160, hdr = true, dv = true, studio = "Studio")))
-        assertEquals("1440p · Многоголосый", line(offer.copy(resolution = 1440, dub = "multi")))
-        assertEquals("720p", line(offer.copy(resolution = 720)))
-        assertEquals("Одноголосый", line(offer.copy(dub = "single")))
-        assertEquals("", line(offer))
+    fun thePictureWithUnknownPartsLeftOut() {
+        assertEquals("4K HDR", OfferTexts.quality(offer.copy(resolution = 2160, hdr = true)))
+        assertEquals("4K Dolby Vision", OfferTexts.quality(offer.copy(resolution = 2160, hdr = true, dv = true)))
+        assertEquals("720p", OfferTexts.quality(offer.copy(resolution = 720)))
+        assertEquals("", OfferTexts.quality(offer))
     }
 
     @Test
@@ -34,14 +30,6 @@ class OfferTextsTest {
         assertEquals("Оригинал", voice(offer.copy(original = true, studio = "S", dub = "dub")))
         assertEquals("S", voice(offer.copy(studio = "S", dub = "dub")))
         assertEquals("Дубляж", voice(offer.copy(dub = "dub", voiceLang = "en")))
-    }
-
-    @Test
-    fun theHabitualVoiceThatIsNotThereStandsBeforeTheOneThatPlays() {
-        val dubbed = offer.copy(resolution = 1080, dub = "dub")
-        assertEquals("1080p · «Studio» пока нет · Дубляж", OfferTexts.line(resources, dubbed, "Studio"))
-        assertEquals("«Studio» пока нет", OfferTexts.line(resources, null, "Studio"))
-        assertEquals("", OfferTexts.line(resources, null))
     }
 
     @Test

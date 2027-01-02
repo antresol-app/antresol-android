@@ -330,8 +330,6 @@
     <string name="offer_dub">Дубляж</string>
     <string name="offer_multi">Многоголосый</string>
     <string name="offer_single">Одноголосый</string>
-    <string name="offer_searching">Ищем лучший вариант…</string>
-    <string name="offer_no_habit">«%1$s» пока нет</string>
     <string name="offer_play_online">Включить онлайн</string>
 
     <!-- An addon's catalogue inside Movies and TV Shows -->
